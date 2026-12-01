@@ -22,6 +22,7 @@ public final class WakeService extends Service {
             """;
     private static WakeService current;
     private static volatile int commandSessions;
+    private static boolean offlineWorker;
     private volatile boolean capturing;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean running;
@@ -38,13 +39,15 @@ public final class WakeService extends Service {
         assert commandSessions >= 0;
     }
 
+    static void setOfflineWorker(boolean active) { offlineWorker = active; }
+
     static void whenMicrophoneReleased(Handler handler, java.util.function.BooleanSupplier active,
                                        Runnable ready, Runnable busy) {
         long deadline = SystemClock.elapsedRealtime() + 2000;
         Runnable check = new Runnable() {
             @Override public void run() {
                 if (!active.getAsBoolean()) return;
-                if (current == null || !current.capturing) ready.run();
+                if (!offlineWorker && (current == null || !current.capturing)) ready.run();
                 else if (SystemClock.elapsedRealtime() >= deadline) busy.run();
                 else handler.postDelayed(this, 25);
             }
@@ -103,7 +106,7 @@ public final class WakeService extends Service {
                     throw new SecurityException("Microphone permission revoked");
                 }
                 boolean detected = false;
-                boolean silentStream = false;
+                boolean retryCapture = false;
                 AudioRecord mic = null;
                 capturing = true;
                 try {
@@ -119,9 +122,16 @@ public final class WakeService extends Service {
                     int zeroSamples = 0;
                     while (running && commandSessions == 0 && pausedUntil <= SystemClock.elapsedRealtime()
                             && power.isInteractive() && !keyguard.isKeyguardLocked()) {
-                        int count = mic.read(audio, 0, audio.length);
+                        int count = mic.read(audio, 0, audio.length, AudioRecord.READ_NON_BLOCKING);
+                        if (count == AudioRecord.ERROR_DEAD_OBJECT) {
+                            retryCapture = true;
+                            break;
+                        }
                         if (count < 0) throw new IllegalStateException("AudioRecord read: " + count);
-                        if (count == 0) continue;
+                        if (count == 0) {
+                            Thread.sleep(20);
+                            continue;
+                        }
                         zeroSamples += count;
                         for (int i = 0; i < count; i++) {
                             if (audio[i] != 0) {
@@ -132,7 +142,7 @@ public final class WakeService extends Service {
                         }
                         // A stream of exact zeros can persist after the emulator loses its host input.
                         if (zeroSamples >= 4 * SAMPLE_RATE) {
-                            silentStream = true;
+                            retryCapture = true;
                             break;
                         }
                         boolean complete = recognizer.acceptWaveForm(audio, count);
@@ -147,13 +157,17 @@ public final class WakeService extends Service {
                     if (mic != null) mic.release();
                     capturing = false;
                 }
-                if (running && silentStream) {
+                if (running && retryCapture) {
                     Thread.sleep(retryDelay);
                     retryDelay = Math.min(retryDelay * 2, 4000);
                 }
                 if (running && detected) {
                     handler.post(() -> {
                         if (!running) return;
+                        if (commandSessions != 0) {
+                            pausedUntil = 0;
+                            return;
+                        }
                         Log.i("Jovi", "Wake phrase detected");
                         try {
                             if (!TikTokService.showWakePanel()) pausedUntil = 0;

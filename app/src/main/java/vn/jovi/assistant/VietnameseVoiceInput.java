@@ -14,13 +14,15 @@ import org.json.JSONObject;
 import org.vosk.Model;
 import org.vosk.Recognizer;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
 
 final class VietnameseVoiceInput {
     private static final int SAMPLE_RATE = 16000;
-    private static final Set<String> OPEN_COMMANDS = Set.of("open youtube", "open tiktok",
-            "open messenger", "open zalo", "open whatsapp", "open messages");
+    private static final Set<String> OPEN_COMMANDS = new HashSet<>(Arrays.asList("open youtube", "open tiktok",
+            "open messenger", "open zalo", "open whatsapp", "open messages"));
     private static final String OPEN_GRAMMAR = openGrammar();
 
     private static String openGrammar() {
@@ -58,6 +60,7 @@ final class VietnameseVoiceInput {
         WakeService.pauseForCommand();
         WakeService.whenMicrophoneReleased(handler, () -> !cancelled, () -> {
             recordingStarted = true;
+            WakeService.setOfflineWorker(true);
             new Thread(this::recognize, "Jovi Vietnamese speech").start();
         }, () -> finish("", R.string.voice_busy));
     }
@@ -93,7 +96,10 @@ final class VietnameseVoiceInput {
         }
         String phrase = text;
         int errorMessage = message;
-        handler.post(() -> finish(phrase, errorMessage));
+        handler.post(() -> {
+            WakeService.setOfflineWorker(false);
+            finish(phrase, errorMessage);
+        });
     }
 
     @SuppressLint("MissingPermission") // Both voice entry points check RECORD_AUDIO before starting.
@@ -116,12 +122,15 @@ final class VietnameseVoiceInput {
             long lastPreview = 0;
             String preview = "";
             while (!cancelled && SystemClock.elapsedRealtime() < deadline) {
-                int count = mic.read(samples, 0, samples.length);
+                int count = mic.read(samples, 0, samples.length, AudioRecord.READ_NON_BLOCKING);
                 if (count < 0) throw new IllegalStateException("AudioRecord read: " + count);
-                if (count == 0) continue;
+                if (count == 0) {
+                    Thread.sleep(20);
+                    continue;
+                }
                 if (appOpener != null && appOpener.acceptWaveForm(samples, count)) {
                     JSONObject segment = new JSONObject(appOpener.getResult());
-                    if (!segment.optString("text").isBlank()) openResult = segment;
+                    if (!segment.optString("text").trim().isEmpty()) openResult = segment;
                 }
                 if (recognizer.acceptWaveForm(samples, count)) {
                     String text = new JSONObject(recognizer.getResult()).optString("text").trim();
@@ -131,7 +140,7 @@ final class VietnameseVoiceInput {
                 if (partial != null && now - lastPreview >= 250) {
                     lastPreview = now;
                     String words = new JSONObject(recognizer.getPartialResult()).optString("partial");
-                    if (!words.isBlank() && !words.equals(preview)) {
+                    if (!words.trim().isEmpty() && !words.equals(preview)) {
                         preview = words;
                         handler.post(() -> { if (!cancelled) partial.accept(words); });
                     }
@@ -148,8 +157,7 @@ final class VietnameseVoiceInput {
     private static String chooseResult(String text, Recognizer appOpener, JSONObject completed)
             throws org.json.JSONException {
         if (appOpener == null || OPEN_COMMANDS.contains(CommandParser.appCommand(text))) return text;
-        String words = CommandParser.command(text);
-        if (!words.isEmpty() && !CommandParser.soundsLikeOpenCommand(words)) return text;
+        if (!mayUseOpenGrammar(text)) return text;
 
         JSONObject result = completed == null ? new JSONObject(appOpener.getFinalResult()) : completed;
         String candidate = result.optString("text");
@@ -164,6 +172,13 @@ final class VietnameseVoiceInput {
             total += confidence;
         }
         return total / details.length() >= 0.8 ? candidate : text;
+    }
+
+    static boolean mayUseOpenGrammar(String text) {
+        return switch (CommandParser.command(text)) {
+            case "", "mở", "mở ứng dụng", "vào", "vào ứng dụng", "open", "open the app" -> true;
+            default -> false;
+        };
     }
 
     private void finish(String text, int message) {

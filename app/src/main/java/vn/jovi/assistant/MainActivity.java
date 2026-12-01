@@ -86,6 +86,18 @@ public final class MainActivity extends Activity {
         setupSize.topMargin = dp(12);
         settings.addView(setup, setupSize);
         setup.setOnClickListener(view -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        Button health = action(getString(R.string.health_setup), 0xffd7ecff, 0xff123358);
+        settings.addView(health, new LinearLayout.LayoutParams(setupSize));
+        health.setOnClickListener(view -> startActivity(new Intent(this, HealthActivity.class)));
+        Button blocked = action(getString(R.string.blocked_apps), 0xffd7ecff, 0xff123358);
+        settings.addView(blocked, new LinearLayout.LayoutParams(setupSize));
+        blocked.setOnClickListener(view -> chooseBlockedApps());
+        Button read = action(getString(R.string.reader_file), 0xffd7ecff, 0xff123358);
+        settings.addView(read, new LinearLayout.LayoutParams(setupSize));
+        read.setOnClickListener(view -> ReaderActivity.run(this, "read file", status::setText));
+        Button messages = action(getString(R.string.reader_messages), 0xffd7ecff, 0xff123358);
+        settings.addView(messages, new LinearLayout.LayoutParams(setupSize));
+        messages.setOnClickListener(view -> ReaderActivity.run(this, "read latest message", status::setText));
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             Button language = action(getString(R.string.language), 0xffd7ecff, 0xff123358);
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
@@ -251,7 +263,8 @@ public final class MainActivity extends Activity {
 
     private void startSystemVoice() {
         if (systemVoicePending) return;
-        if (voice != null) voice.close();
+        TikTokService.dismissWakePanel();
+        VoiceInput.closeActive();
         systemVoicePending = true;
         WakeService.pauseForCommand();
         WakeService.whenMicrophoneReleased(status.getHandler(), () -> systemVoicePending,
@@ -291,23 +304,54 @@ public final class MainActivity extends Activity {
         if (code != 3) return;
         finishSystemVoice();
         if (result != RESULT_OK || data == null) return;
-        var phrases = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
-        if (phrases == null || phrases.isEmpty()) {
+        String phrase = VoiceInput.firstPhrase(data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS));
+        if (phrase == null) {
             status.setText(R.string.no_command);
             return;
         }
-        runCommand(phrases.get(0));
+        runCommand(phrase);
     }
 
     private void startListening() {
         if (systemVoicePending) return;
+        TikTokService.dismissWakePanel();
         if (voice == null) voice = new VoiceInput(this);
         status.setText(R.string.voice_preparing);
         voice.listen(() -> status.setText(R.string.listening), this::runCommand, status::setText);
     }
 
     private void runCommand(String phrase) {
+        if (ReaderActivity.run(this, phrase, status::setText) || HealthCommands.run(this, phrase, status::setText)
+                || ClockCommands.run(this, phrase, status::setText)) return;
         AppCommands.run(this, phrase, status::setText);
+    }
+
+    private void chooseBlockedApps() {
+        var manager = getPackageManager();
+        var launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        var apps = new java.util.TreeMap<String, String>(java.text.Collator.getInstance());
+        var packages = new java.util.HashSet<String>();
+        for (var result : manager.queryIntentActivities(launcher, 0)) {
+            String name = result.activityInfo.packageName;
+            if (!name.equals(getPackageName()) && packages.add(name)) {
+                String label = result.activityInfo.applicationInfo.loadLabel(manager).toString();
+                apps.put(label + " (" + name + ")", name);
+            }
+        }
+        String[] labels = apps.keySet().toArray(new String[0]);
+        String[] names = apps.values().toArray(new String[0]);
+        var blocked = new java.util.HashSet<>(AppPolicy.blockedApps(this));
+        boolean[] checked = new boolean[names.length];
+        for (int i = 0; i < names.length; i++) checked[i] = blocked.contains(names[i]);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.blocked_apps)
+                .setMultiChoiceItems(labels, checked, (dialog, index, exclude) -> {
+                    if (exclude) blocked.add(names[index]);
+                    else blocked.remove(names[index]);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save_access, (dialog, which) -> AppPolicy.setBlockedApps(this, blocked))
+                .show();
     }
 
     @Override protected void onStop() {

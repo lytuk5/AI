@@ -1,5 +1,31 @@
 # Bản vá Jovi
 
+## 1.4.3 thử nghiệm
+
+- Tạm ngừng nghe câu gọi khi khung nổi đang đọc phản hồi. Khi bắt đầu nghe bằng nút, đóng khung cũ và dừng phát trước khi mở micrô.
+
+## 1.4.2 thử nghiệm
+
+- Lệnh thao tác trên màn hình chỉ áp dụng cho cửa sổ đang mở khi bắt đầu nghe.
+- Khi đang đọc nội dung thành tiếng, Jovi chỉ nhận lệnh dừng đọc hoặc hủy để giảm nguy cơ đọc nhầm nội dung thành lệnh.
+
+## 1.4.1 thử nghiệm
+
+- Tuần tự hóa việc bàn giao micrô giữa các phiên nhận dạng, kể cả khi người dùng hủy giữa chừng.
+- Giữ nguyên lệnh mở ứng dụng đã nhận dạng rõ, tránh để bộ nhận dạng giới hạn tự đổi tên ứng dụng.
+- Tạm dừng nghe câu gọi khi Jovi đang đọc câu hỏi YouTube và xử lý thêm biến thể lệnh hủy.
+
+## 1.4.0 thử nghiệm
+
+- Thêm đọc thành tiếng tệp TXT và nội dung xem trước từ thông báo tin nhắn khi người dùng yêu cầu.
+- Thêm lệnh kết hợp mở và tìm kiếm YouTube. Khi thiếu từ khóa, khung gọi rảnh tay hỏi lại và tự bật mic để nghe câu trả lời.
+
+## 1.3.0 thử nghiệm
+
+- Mở ứng dụng theo tên và hỗ trợ đọc, bấm theo nhãn, nhập, cuộn và quay lại bằng giọng nói.
+- Chặn ứng dụng tài chính đã nhận diện và thêm danh sách loại trừ theo thiết bị.
+- Thêm lệnh báo thức, hẹn giờ và kết nối Health Connect để hỏi số bước, giấc ngủ và nhịp tim.
+
 ## 1.2.3 thử nghiệm
 
 - Cập nhật phiên bản Android lên **1.2.3** và mã phiên bản lên **13**.

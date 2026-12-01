@@ -16,6 +16,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -25,9 +27,22 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.function.Consumer;
+import java.util.function.IntSupplier;
+
 final class WakePanel {
+    interface CommandHandler {
+        void run(Context display, int windowId, String phrase, Consumer<String> feedback);
+    }
+
     private final Context context;
     private final WindowManager windows;
+    private final CommandHandler commands;
+    private final IntSupplier activeWindow;
+    private TextToSpeech speech;
+    private boolean speechReady;
+    private int promptGeneration;
+    private boolean speechPausesWake;
     private VoiceInput voice;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable dismiss = this::close;
@@ -39,9 +54,14 @@ final class WakePanel {
         }
     };
 
-    WakePanel(Context context) {
+    WakePanel(Context context, CommandHandler commands, IntSupplier activeWindow) {
         this.context = context;
+        this.commands = commands;
+        this.activeWindow = activeWindow;
         windows = context.getSystemService(WindowManager.class);
+        speech = new TextToSpeech(context, result -> handler.post(() -> {
+            speechReady = speech != null && result == TextToSpeech.SUCCESS;
+        }));
     }
 
     boolean canShow() {
@@ -119,6 +139,14 @@ final class WakePanel {
         }
         screenReceiverRegistered = true;
         voice = new VoiceInput(display, true);
+        handler.postDelayed(dismiss, 35000);
+        listen(display, card, transcript, status, false);
+        return true;
+    }
+
+    private void listen(Context display, View card, TextView transcript, TextView status, boolean queryReply) {
+        int windowId = activeWindow.getAsInt();
+        boolean readingAtStart = ReaderActivity.isReading();
         voice.listenInPanel(() -> status.setText(display.getString(R.string.listening)), text -> showTranscript(transcript, text),
                 text -> {
                     if (!canShow()) {
@@ -126,17 +154,38 @@ final class WakePanel {
                         return;
                     }
                     showTranscript(transcript, text);
-                    AppCommands.run(display, text, status::setText);
-                    handler.postDelayed(dismiss, 7000);
+                    String reply = CommandParser.command(text);
+                    if (restrictToReadingStop(readingAtStart, ReaderActivity.isReading())) {
+                        if (ReaderActivity.isStopCommand(reply) || CommandParser.isCancel(reply)) {
+                            ReaderActivity.run(display, "stop reading", response -> respond(display, card, status, response));
+                        } else {
+                            close();
+                        }
+                        return;
+                    }
+                    if (!queryReply && YouTubeSearch.needsQuery(text)) {
+                        askYouTubeQuery(display, card, transcript, status);
+                        return;
+                    }
+                    boolean cancelled = CommandParser.isCancel(reply);
+                    String command = queryReply && !cancelled ? "tìm video " + text + " trên YouTube" : text;
+                    handler.removeCallbacks(dismiss);
+                    handler.postDelayed(dismiss, 15000);
+                    commands.run(display, windowId, command, response -> respond(display, card, status, response));
                 }, error -> {
-                    status.setText(error);
-                    handler.postDelayed(dismiss, 7000);
+                    respond(display, card, status, error);
                 });
-        return true;
+    }
+
+    static boolean restrictToReadingStop(boolean readingAtStart, boolean readingNow) {
+        return readingAtStart || readingNow;
     }
 
     void close() {
+        promptGeneration++;
         handler.removeCallbacks(dismiss);
+        if (speechReady) speech.stop();
+        releaseSpeechPause();
         if (screenReceiverRegistered) {
             context.unregisterReceiver(screenOff);
             screenReceiverRegistered = false;
@@ -152,6 +201,74 @@ final class WakePanel {
         }
     }
 
+    void destroy() {
+        close();
+        if (speech != null) speech.shutdown();
+        speech = null;
+        speechReady = false;
+    }
+
+    private void respond(Context display, View card, TextView status, String response) {
+        if (panel != card || !canShow()) return;
+        status.setText(response);
+        handler.removeCallbacks(dismiss);
+        handler.postDelayed(dismiss, 15000);
+        speakThen(display, card, response, 15000, () -> {});
+    }
+
+    private void askYouTubeQuery(Context display, View card, TextView transcript, TextView status) {
+        String question = display.getString(R.string.youtube_ask_query);
+        status.setText(question);
+        speakThen(display, card, question, 5000, () -> listen(display, card, transcript, status, true));
+    }
+
+    private void speakThen(Context display, View card, String text, long timeoutMs, Runnable after) {
+        int generation = ++promptGeneration;
+        if (!speechPausesWake) {
+            WakeService.pauseForCommand();
+            speechPausesWake = true;
+        }
+        String id = "jovi-speech-" + generation;
+        Runnable next = () -> {
+            if (generation != promptGeneration || panel != card) return;
+            promptGeneration++;
+            if (speechReady) speech.stop();
+            releaseSpeechPause();
+            if (canShow()) after.run();
+        };
+        if (speechReady) {
+            speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String utterance) {}
+                @Override public void onDone(String utterance) { if (id.equals(utterance)) handler.postDelayed(next, 180); }
+                @Override public void onError(String utterance) { if (id.equals(utterance)) handler.post(next); }
+            });
+        }
+        handler.postDelayed(next, speak(display, text, id) ? timeoutMs : 1200);
+    }
+
+    private void releaseSpeechPause() {
+        if (speechPausesWake) {
+            speechPausesWake = false;
+            WakeService.resumeWake();
+        }
+    }
+
+    private boolean speak(Context display, String response, String id) {
+        if (!speechReady) return false;
+        var voices = speech.getVoices();
+        if (voices == null) return false;
+        String language = display.getResources().getConfiguration().getLocales().get(0).getLanguage();
+        for (var voice : voices) {
+            if (!voice.isNetworkConnectionRequired() && voice.getLocale().getLanguage().equals(language)
+                    && speech.setVoice(voice) == TextToSpeech.SUCCESS) {
+                return speech.speak(response, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS;
+            }
+        }
+        return false;
+    }
+
+    // The app bundle keeps all language resources installed (app/build.gradle).
+    @android.annotation.SuppressLint("AppBundleLocaleChanges")
     private Context localizedContext() {
         if (Build.VERSION.SDK_INT < 33) return context;
         var locales = context.getSystemService(LocaleManager.class).getApplicationLocales();
@@ -162,7 +279,7 @@ final class WakePanel {
     }
 
     private static void showTranscript(TextView transcript, String text) {
-        if (text == null || text.isBlank()) return;
+        if (text == null || text.trim().isEmpty()) return;
         transcript.setText(text);
         transcript.setVisibility(View.VISIBLE);
     }

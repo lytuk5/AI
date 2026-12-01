@@ -15,16 +15,34 @@ final class YouTubeSearch {
     private static final Pattern REQUEST = Pattern.compile(
             "^(?:jovi[\\s,]+)?(?:tìm(?: kiếm)?(?: bài hát| video| bài nhạc)?|(?:find|search(?: for)?)(?: (?:the )?(?:song|video))?)(?:\\s+(.+?))?[.!?]*$", FLAGS);
     private static final Pattern PLATFORM = Pattern.compile("(?:^|\\s+)(?:trên|ở|on) youtube$", FLAGS);
+    private static final Pattern OPEN_THEN_SEARCH = Pattern.compile(
+            "^(?:mở youtube(?:,| rồi| và)|open youtube(?:,| then| and))\\s+", FLAGS);
+
+    static boolean needsQuery(String phrase) {
+        return switch (CommandParser.command(phrase)) {
+            case "tìm trên youtube", "tìm video trên youtube", "tìm kiếm trên youtube",
+                 "mở youtube rồi tìm", "search youtube", "search on youtube", "open youtube then search" -> true;
+            default -> false;
+        };
+    }
 
     static boolean handle(Context context, String phrase, boolean inYouTube, Consumer<String> feedback) {
-        Matcher request = REQUEST.matcher(CommandParser.stripWakeWord(phrase));
+        var command = CommandParser.stripWakeWord(phrase);
+        var open = OPEN_THEN_SEARCH.matcher(command);
+        boolean explicitYouTube = open.find();
+        Matcher request = REQUEST.matcher(explicitYouTube ? command.substring(open.end()) : command);
         if (!request.matches()) return false;
 
         String query = request.group(1);
-        if (!inYouTube && (query == null || !PLATFORM.matcher(query).find())) return false;
+        if (query != null) query = query.trim();
+        if (!inYouTube && !explicitYouTube && (query == null || !PLATFORM.matcher(query).find())) return false;
 
         if (!AppAccess.allows(context, "YouTube")) {
             feedback.accept(context.getString(R.string.access_required));
+            return true;
+        }
+        if (!AppPolicy.canLaunch(context, PACKAGE)) {
+            feedback.accept(context.getString(R.string.app_policy_blocked));
             return true;
         }
         if (query != null) query = PLATFORM.matcher(query).replaceFirst("").trim();

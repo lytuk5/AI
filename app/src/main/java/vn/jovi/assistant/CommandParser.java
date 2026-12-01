@@ -7,19 +7,19 @@ import java.util.regex.Pattern;
 final class CommandParser {
     private static final Pattern SPACE = Pattern.compile("\\s+");
     private static final Pattern WAKE = Pattern.compile(
-            "^(?:jovi|joby|giô vi|giôvi)(?:[\\s,]+|$)",
+            "^(?:jovi|joby|giô vi|giôvi)(?:[\\s,.!?:]+|$)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern END = Pattern.compile("[.!?]+$");
+    private static final Pattern END = Pattern.compile("[\\s,.!?:]+$");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern OPEN = Pattern.compile("^(?:mo(?: ung dung)?|vao(?: ung dung)?|open(?: the app)?) (.+)$");
 
     static String stripWakeWord(String phrase) {
         String normalized = SPACE.matcher(Normalizer.normalize(phrase, Normalizer.Form.NFC).trim()).replaceAll(" ");
-        return END.matcher(WAKE.matcher(normalized).replaceFirst("")).replaceFirst("").trim();
+        return WAKE.matcher(normalized).replaceFirst("");
     }
 
     static String command(String phrase) {
-        return stripWakeWord(phrase).toLowerCase(Locale.ROOT);
+        return END.matcher(stripWakeWord(phrase)).replaceFirst("").toLowerCase(Locale.ROOT);
     }
 
     private static String foldAccents(String command) {
@@ -27,8 +27,11 @@ final class CommandParser {
                 .replaceAll("").replace('đ', 'd');
     }
 
-    static boolean soundsLikeOpenCommand(String command) {
-        return OPEN.matcher(foldAccents(command)).matches();
+    static boolean isCancel(String command) {
+        return switch (command) {
+            case "hủy", "huỷ", "huy", "dừng", "dung", "cancel", "stop" -> true;
+            default -> false;
+        };
     }
 
     static String appCommand(String phrase) {
