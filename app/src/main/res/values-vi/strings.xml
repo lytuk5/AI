@@ -82,4 +82,8 @@
     <string name="health_settings_missing">Không tìm thấy màn hình Health Connect trên thiết bị này.</string>
     <string name="health_settings_failed">Không thể mở màn hình cấp quyền của Health Connect.</string>
     <string name="health_privacy">Jovi chỉ đọc số bước, giấc ngủ và nhịp tim khi bạn yêu cầu. Kết quả được hiển thị trên thiết bị và không được Jovi lưu hoặc gửi đi. Bạn có thể thay đổi quyền đọc trong Health Connect.</string>
+    <string name="call_setup">Cấp quyền danh bạ và gọi điện</string>
+    <string name="wake_screen_off_toggle">Nghe “Jovi Jovi” khi tắt màn hình (tốn pin hơn)</string>
+    <string name="wake_screen_off_notification">Đang nghe “Jovi Jovi”, kể cả khi màn hình tắt.</string>
+    <string name="wake_unlock_prompt">Jovi đã nghe bạn gọi. Hãy mở khóa điện thoại để ra lệnh.</string>
 </resources>

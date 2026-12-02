@@ -1,7 +1,9 @@
 package vn.jovi.assistant;
 
 import android.app.*;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
@@ -17,6 +19,7 @@ public final class WakeService extends Service {
     private static final String CHANNEL = "jovi_wake";
     private static final int ID = 18;
     private static final int SAMPLE_RATE = 16000;
+    private static final String SCREEN_OFF = "screen_off_wake";
     private static final String WAKE_GRAMMAR = """
             ["jovi jovi", "joe vee joe vee", "joe v joe v", "joey joey", "joby joby", "[unk]"]
             """;
@@ -27,8 +30,28 @@ public final class WakeService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean running;
     private volatile long pausedUntil;
+    private volatile boolean listenWithScreenOff;
+    private SharedPreferences preferences;
+    private PowerManager.WakeLock cpuLock;
+    private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (prefs, key) -> {
+        if (SCREEN_OFF.equals(key)) refreshScreenOffMode();
+    };
 
     static boolean enabled() { return current != null; }
+
+    private static SharedPreferences settings(Context context) {
+        return context.getSharedPreferences("wake_settings", Context.MODE_PRIVATE);
+    }
+
+    static boolean screenOffEnabled(Context context) { return settings(context).getBoolean(SCREEN_OFF, false); }
+
+    static void setScreenOffEnabled(Context context, boolean enabled) {
+        settings(context).edit().putBoolean(SCREEN_OFF, enabled).apply();
+    }
+
+    static boolean mayListen(boolean interactive, boolean locked, boolean screenOffEnabled) {
+        return screenOffEnabled || (interactive && !locked);
+    }
 
     static void pauseForCommand() {
         commandSessions++;
@@ -63,13 +86,11 @@ public final class WakeService extends Service {
                 CHANNEL, getString(R.string.wake_title), NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(this, CHANNEL)
-                .setContentTitle(getString(R.string.app_name))
-                .setContentText(getString(R.string.wake_waiting))
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentIntent(open)
-                .setOngoing(true)
-                .build();
+        preferences = settings(this);
+        preferences.registerOnSharedPreferenceChangeListener(settingsChanged);
+        cpuLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jovi:Hotword");
+        cpuLock.setReferenceCounted(false);
+        Notification notification = notification(open, screenOffEnabled(this));
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
         } else {
@@ -77,8 +98,31 @@ public final class WakeService extends Service {
         }
         running = true;
         current = this;
+        refreshScreenOffMode();
         new Thread(this::listen, "Jovi wake word").start();
         return START_NOT_STICKY;
+    }
+
+    private Notification notification(PendingIntent open, boolean screenOff) {
+        return new Notification.Builder(this, CHANNEL)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(screenOff ? R.string.wake_screen_off_notification : R.string.wake_waiting))
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build();
+    }
+
+    // The user's opt-in controls the lock, and service destruction always releases it.
+    @android.annotation.SuppressLint("WakelockTimeout")
+    private void refreshScreenOffMode() {
+        if (!running || cpuLock == null) return;
+        listenWithScreenOff = screenOffEnabled(this);
+        if (listenWithScreenOff && !cpuLock.isHeld()) cpuLock.acquire();
+        if (!listenWithScreenOff && cpuLock.isHeld()) cpuLock.release();
+        getSystemService(NotificationManager.class).notify(ID, notification(
+                PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE),
+                listenWithScreenOff));
     }
 
     private void listen() {
@@ -93,7 +137,7 @@ public final class WakeService extends Service {
             short[] audio = new short[1600];
             int retryDelay = 250;
             while (running) {
-                if (!power.isInteractive() || keyguard.isKeyguardLocked()) {
+                if (!mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), listenWithScreenOff)) {
                     Thread.sleep(500);
                     continue;
                 }
@@ -121,7 +165,7 @@ public final class WakeService extends Service {
                     }
                     int zeroSamples = 0;
                     while (running && commandSessions == 0 && pausedUntil <= SystemClock.elapsedRealtime()
-                            && power.isInteractive() && !keyguard.isKeyguardLocked()) {
+                            && mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), listenWithScreenOff)) {
                         int count = mic.read(audio, 0, audio.length, AudioRecord.READ_NON_BLOCKING);
                         if (count == AudioRecord.ERROR_DEAD_OBJECT) {
                             retryCapture = true;
@@ -170,7 +214,11 @@ public final class WakeService extends Service {
                         }
                         Log.i("Jovi", "Wake phrase detected");
                         try {
-                            if (!TikTokService.showWakePanel()) pausedUntil = 0;
+                            if (power.isInteractive() && !keyguard.isKeyguardLocked()) {
+                                if (!TikTokService.showWakePanel()) pausedUntil = 0;
+                            } else if (!listenWithScreenOff || !TikTokService.openLockscreenWake()) {
+                                pausedUntil = 0;
+                            }
                         } catch (RuntimeException error) {
                             Log.w("Jovi", "Could not show wake screen", error);
                             pausedUntil = 0;
@@ -200,6 +248,8 @@ public final class WakeService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        if (preferences != null) preferences.unregisterOnSharedPreferenceChangeListener(settingsChanged);
+        if (cpuLock != null && cpuLock.isHeld()) cpuLock.release();
         if (current == this) current = null;
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();

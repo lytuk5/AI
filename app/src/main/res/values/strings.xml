@@ -82,4 +82,8 @@
     <string name="health_settings_missing">The Health Connect screen is unavailable on this device.</string>
     <string name="health_settings_failed">Could not open the Health Connect permission screen.</string>
     <string name="health_privacy">Jovi reads steps, sleep and heart rate when requested. Results stay on your device and Jovi does not store or send them. You can change read permissions in Health Connect.</string>
+    <string name="call_setup">Grant contacts and calling access</string>
+    <string name="wake_screen_off_toggle">Listen for “Jovi Jovi” with the screen off (uses more battery)</string>
+    <string name="wake_screen_off_notification">Listening for “Jovi Jovi”, including with the screen off.</string>
+    <string name="wake_unlock_prompt">Jovi heard you. Unlock your phone to give a command.</string>
 </resources>

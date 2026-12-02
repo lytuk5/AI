@@ -8,7 +8,7 @@ Trợ lý giọng nói tiếng Việt cho Android 10 trở lên. Jovi có thể 
 2. Về màn hình chính hoặc mở ứng dụng khác khi điện thoại đang mở khóa. Nói **“Jovi Jovi”**.
 3. Khi khung chat ở góc trên bên phải hiện **Đang nghe…**, nói lệnh như **“Mở YouTube”**. Jovi sẽ hiện câu nhận được trong khung.
 
-Jovi dừng nghe câu gọi khi màn hình tắt hoặc điện thoại khóa và tự nghe lại sau khi bạn mở khóa. Khi màn hình tắt, khung đang mở sẽ đóng. Với ngôn ngữ tiếng Việt, khung thử nhận dạng giọng nói của Android trước và chuyển sang Vosk ngoại tuyến khi dịch vụ không khả dụng hoặc gặp lỗi kết nối.
+Mặc định Jovi chỉ nghe câu gọi khi màn hình sáng và điện thoại đã mở khóa. Để tiếp tục nghe khi màn hình tắt, bật **Nghe “Jovi Jovi” khi tắt màn hình** và hoàn tất thiết lập micrô, thông báo và Trợ năng. Khi nhận câu gọi, Jovi bật màn hình. Nếu điện thoại khóa, Android yêu cầu mở khóa trước khi Jovi nghe lệnh. Chế độ này có thể tốn pin hơn. Với tiếng Việt, khung thử nhận dạng giọng nói của Android trước và chuyển sang Vosk ngoại tuyến khi phù hợp.
 
 ## Lệnh chung
 
@@ -26,6 +26,12 @@ Trong Jovi, mở **Kết nối dữ liệu sức khỏe** và cấp quyền đ�
 - **Đọc file** mở trình chọn tệp Android. Chọn tệp văn bản UTF-8 (.txt) tối đa 100.000 ký tự. Bạn có thể thử **Bấm [tên tệp]** nếu trình chọn tệp cung cấp nhãn tương ứng cho Trợ năng.
 - **Dừng đọc** dừng phát. Tính năng dùng giọng đọc ngoại tuyến phù hợp với ngôn ngữ Jovi.
 
+## Gọi điện và trả lời
+
+- Trong cài đặt Jovi, chọn **Cấp quyền danh bạ và gọi điện**. Gọi **“Jovi Jovi”**, rồi nói **“Gọi cho Mai”**. Nếu trùng tên hoặc có nhiều số, nói **“Chọn số 2”**. Sau khi nghe tên và bốn số cuối, nói **“Gọi đi”** hoặc **“Hủy”**.
+- Sau khi Jovi đọc xong tin nhắn, gọi lại Jovi và nói **“Trả lời là tôi đang trên đường”**. Kiểm tra tên cuộc trò chuyện và nội dung, sau đó nói **“Gửi đi”** hoặc **“Hủy”**. Ứng dụng nhắn tin phải cung cấp nút trả lời trực tiếp và thông báo phải còn hiệu lực.
+- Khi Jovi được đặt làm trợ lý mặc định, thao tác gọi trợ lý của Android có thể mở khung Jovi nếu Trợ năng và quyền mic đã bật.
+
 ## Thử TikTok
 
 1. Mở Jovi, chạm **Nói với Jovi** và cấp quyền micrô.
@@ -41,7 +47,7 @@ Trong Jovi, mở **Kết nối dữ liệu sức khỏe** và cấp quyền đ�
 
 ## Phạm vi phát triển
 
-- Gọi “Jovi” khi màn hình tắt và điện thoại khóa. Các tác vụ cần mở khóa sẽ chờ xác thực của Android.
+- Xác minh độ ổn định và mức tiêu thụ pin của câu gọi khi màn hình tắt trên điện thoại thật.
 - Quản lý cuộc gọi SIM khi người dùng chọn Jovi làm ứng dụng Điện thoại mặc định.
 - Tích hợp Messenger, Zalo, WhatsApp và SMS để nhận diện người gửi, tìm người theo tên, ghi nguyên văn, đọc lại rồi gửi sau xác nhận.
 - Dùng tính năng tự điền của Android cho ứng dụng được phép. Ứng dụng ngân hàng nằm ngoài phạm vi tích hợp.

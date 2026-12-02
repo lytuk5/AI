@@ -98,6 +98,10 @@ public final class MainActivity extends Activity {
         Button messages = action(getString(R.string.reader_messages), 0xffd7ecff, 0xff123358);
         settings.addView(messages, new LinearLayout.LayoutParams(setupSize));
         messages.setOnClickListener(view -> ReaderActivity.run(this, "read latest message", status::setText));
+        Button calls = action(getString(R.string.call_setup), 0xffd7ecff, 0xff123358);
+        settings.addView(calls, new LinearLayout.LayoutParams(setupSize));
+        calls.setOnClickListener(view -> requestPermissions(new String[]{
+                Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, 8));
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             Button language = action(getString(R.string.language), 0xffd7ecff, 0xff123358);
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
@@ -112,6 +116,14 @@ public final class MainActivity extends Activity {
         Button wake = action(getString(R.string.wake_setup), 0xffd7ecff, 0xff123358);
         voiceCard.addView(wake, new LinearLayout.LayoutParams(listenSize));
         wake.setOnClickListener(view -> configureWake());
+        var screenOff = new android.widget.CheckBox(this);
+        screenOff.setText(R.string.wake_screen_off_toggle);
+        screenOff.setChecked(WakeService.screenOffEnabled(this));
+        voiceCard.addView(screenOff, new LinearLayout.LayoutParams(listenSize));
+        screenOff.setOnCheckedChangeListener((view, enabled) -> {
+            WakeService.setScreenOffEnabled(this, enabled);
+            if (enabled) configureWake();
+        });
         var roles = getSystemService(android.app.role.RoleManager.class);
         if (roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
             Button assistant = action(getString(R.string.set_default_assistant), 0xffd7ecff, 0xff123358);

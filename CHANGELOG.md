@@ -1,5 +1,15 @@
 # Bản vá Jovi
 
+## 1.5.1 thử nghiệm
+
+- Thêm tùy chọn nghe “Jovi Jovi” khi màn hình tắt. Jovi đánh thức màn hình và chờ Android xác thực nếu máy khóa trước khi nghe lệnh.
+
+## 1.5.0 thử nghiệm
+
+- Thêm hội thoại chọn số trong danh bạ và xác nhận gọi hoặc trả lời thông báo bằng giọng nói.
+- Thêm lệnh tìm kiếm rồi phát kết quả YouTube khi Jovi xác minh được màn hình kết quả.
+- Thêm dịch vụ trợ lý Android để mở khung giọng nói từ thao tác gọi trợ lý của hệ thống.
+
 ## 1.4.3 thử nghiệm
 
 - Tạm ngừng nghe câu gọi khi khung nổi đang đọc phản hồi. Khi bắt đầu nghe bằng nút, đóng khung cũ và dừng phát trước khi mở micrô.

@@ -29,6 +29,16 @@ final class YouTubeControls {
         };
     }
 
+    static boolean showsQuery(AccessibilityNodeInfo root, String query) {
+        for (String id : new String[]{"search_edit_text", "search_query"}) {
+            for (var node : root.findAccessibilityNodeInfosByViewId(ID + id)) {
+                CharSequence text = node.getText();
+                if (node.isVisibleToUser() && text != null && query.equalsIgnoreCase(text.toString().trim())) return true;
+            }
+        }
+        return false;
+    }
+
     static boolean openResult(AccessibilityNodeInfo root, int number) {
         List<AccessibilityNodeInfo> rows = new ArrayList<>();
         collect(root, node -> node.isClickable() && node.isVisibleToUser()

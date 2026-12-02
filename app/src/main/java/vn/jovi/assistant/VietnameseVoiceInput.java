@@ -43,6 +43,7 @@ final class VietnameseVoiceInput {
     private final Consumer<String> result;
     private final Consumer<String> error;
     private volatile boolean cancelled;
+    private volatile boolean stopRequested;
     private boolean recordingStarted;
 
     VietnameseVoiceInput(Context context, Handler handler, boolean appCommands, Runnable ready,
@@ -70,6 +71,8 @@ final class VietnameseVoiceInput {
         cancelled = true;
         if (!recordingStarted) WakeService.resumeWake();
     }
+
+    void stop() { stopRequested = true; }
 
     private void recognize() {
         String text = "";
@@ -121,7 +124,7 @@ final class VietnameseVoiceInput {
             JSONObject openResult = null;
             long lastPreview = 0;
             String preview = "";
-            while (!cancelled && SystemClock.elapsedRealtime() < deadline) {
+            while (!cancelled && !stopRequested && SystemClock.elapsedRealtime() < deadline) {
                 int count = mic.read(samples, 0, samples.length, AudioRecord.READ_NON_BLOCKING);
                 if (count < 0) throw new IllegalStateException("AudioRecord read: " + count);
                 if (count == 0) {

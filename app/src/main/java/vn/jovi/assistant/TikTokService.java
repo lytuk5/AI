@@ -27,6 +27,7 @@ public final class TikTokService extends AccessibilityService {
     private Button control;
     private VoiceInput voice;
     private WakePanel wakePanel;
+    private int commandGeneration;
     private static WeakReference<TikTokService> active = new WeakReference<>(null);
 
     static boolean configured(android.content.Context context) {
@@ -50,6 +51,14 @@ public final class TikTokService extends AccessibilityService {
     static void dismissWakePanel() {
         TikTokService service = active.get();
         if (service != null && service.wakePanel != null) service.wakePanel.close();
+    }
+
+    static boolean openLockscreenWake() {
+        TikTokService service = active.get();
+        if (service == null) return false;
+        service.startActivity(new android.content.Intent(service, WakeUnlockActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        return true;
     }
 
     @Override protected void onServiceConnected() {
@@ -139,12 +148,20 @@ public final class TikTokService extends AccessibilityService {
             }
             return;
         }
+        int generation = ++commandGeneration;
         if (CommandParser.isCancel(command)) {
             handler.removeCallbacksAndMessages(null);
             feedback.accept(display.getString(R.string.command_cancelled));
             return;
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
+        var sequence = YouTubeSearch.searchAndPlay(phrase);
+        if (sequence != null) {
+            if (YouTubeSearch.launch(display, sequence.query(), feedback)) {
+                playSearchResult(display, sequence, generation, 16, feedback);
+            }
+            return;
+        }
         CharSequence packageName = root == null ? null : root.getPackageName();
         if (packageName != null && sameWindow(windowId, root.getWindowId()) && AppPolicy.canControl(this, packageName.toString())) {
             if (isYouTube(root) && handleYouTube(display, root, phrase, feedback)) return;
@@ -164,6 +181,25 @@ public final class TikTokService extends AccessibilityService {
 
     static boolean sameWindow(int expected, int current) {
         return expected >= 0 && expected == current;
+    }
+
+    private void playSearchResult(android.content.Context display, YouTubeSearch.SearchAndPlay sequence,
+                                  int generation, int remaining, Consumer<String> feedback) {
+        handler.postDelayed(() -> {
+            if (generation != commandGeneration
+                    || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
+                    || !getSystemService(PowerManager.class).isInteractive()
+                    || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)) return;
+            var root = getRootInActiveWindow();
+            if (isYouTube(root) && YouTubeControls.showsQuery(root, sequence.query())
+                    && YouTubeControls.openResult(root, sequence.result())) {
+                feedback.accept(display.getString(R.string.command_done));
+            } else if (remaining > 1) {
+                playSearchResult(display, sequence, generation, remaining - 1, feedback);
+            } else {
+                feedback.accept(display.getString(R.string.result_missing, sequence.result()));
+            }
+        }, 500);
     }
 
     private static boolean isNextVideo(String command) {

@@ -17,6 +17,17 @@ final class YouTubeSearch {
     private static final Pattern PLATFORM = Pattern.compile("(?:^|\\s+)(?:trên|ở|on) youtube$", FLAGS);
     private static final Pattern OPEN_THEN_SEARCH = Pattern.compile(
             "^(?:mở youtube(?:,| rồi| và)|open youtube(?:,| then| and))\\s+", FLAGS);
+    private static final Pattern SEARCH_AND_PLAY = Pattern.compile(
+            "^(?:mở youtube(?:,| rồi| và) +)?tìm(?: kiếm)?(?: nhạc| video| bài hát)? +(.+?)(?: trên youtube)?(?:,| rồi| và) +(phát (?:kết quả|video) .+)$", FLAGS);
+
+    record SearchAndPlay(String query, int result) {}
+
+    static SearchAndPlay searchAndPlay(String phrase) {
+        var match = SEARCH_AND_PLAY.matcher(CommandParser.command(phrase));
+        if (!match.matches()) return null;
+        int result = YouTubeControls.resultNumber(match.group(2));
+        return result == 0 ? null : new SearchAndPlay(match.group(1), result);
+    }
 
     static boolean needsQuery(String phrase) {
         return switch (CommandParser.command(phrase)) {
@@ -51,6 +62,15 @@ final class YouTubeSearch {
             return true;
         }
 
+        launch(context, query, feedback);
+        return true;
+    }
+
+    static boolean launch(Context context, String query, Consumer<String> feedback) {
+        if (!AppAccess.allows(context, "YouTube") || !AppPolicy.canLaunch(context, PACKAGE)) {
+            feedback.accept(context.getString(R.string.access_required));
+            return false;
+        }
         Intent search = new Intent(Intent.ACTION_SEARCH)
                 .setPackage(PACKAGE)
                 .putExtra(SearchManager.QUERY, query)
@@ -59,6 +79,7 @@ final class YouTubeSearch {
             context.startActivity(search);
         } catch (ActivityNotFoundException | SecurityException error) {
             feedback.accept(context.getString(R.string.search_failed));
+            return false;
         }
         return true;
     }

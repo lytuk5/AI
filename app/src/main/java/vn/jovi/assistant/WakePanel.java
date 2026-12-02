@@ -39,6 +39,7 @@ final class WakePanel {
     private final WindowManager windows;
     private final CommandHandler commands;
     private final IntSupplier activeWindow;
+    private final Communication communication = new Communication();
     private TextToSpeech speech;
     private boolean speechReady;
     private int promptGeneration;
@@ -163,6 +164,12 @@ final class WakePanel {
                         }
                         return;
                     }
+                    if (!queryReply && communication.run(display, text, question -> {
+                        status.setText(question);
+                        handler.removeCallbacks(dismiss);
+                        handler.postDelayed(dismiss, 45000);
+                        speakThen(display, card, question, 30000, () -> listen(display, card, transcript, status, false));
+                    }, response -> respond(display, card, status, response))) return;
                     if (!queryReply && YouTubeSearch.needsQuery(text)) {
                         askYouTubeQuery(display, card, transcript, status);
                         return;
@@ -173,6 +180,7 @@ final class WakePanel {
                     handler.postDelayed(dismiss, 15000);
                     commands.run(display, windowId, command, response -> respond(display, card, status, response));
                 }, error -> {
+                    communication.clear();
                     respond(display, card, status, error);
                 });
     }
@@ -182,6 +190,7 @@ final class WakePanel {
     }
 
     void close() {
+        communication.clear();
         promptGeneration++;
         handler.removeCallbacks(dismiss);
         if (speechReady) speech.stop();
