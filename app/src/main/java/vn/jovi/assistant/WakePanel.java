@@ -79,20 +79,20 @@ final class WakePanel {
         var card = new LinearLayout(display);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), 0, dp(12), dp(12));
-        card.setBackground(shape(0xfff5f9ff, 20));
+        card.setBackground(shape(0xfff4f8f6, 20));
         card.setElevation(dp(8));
         card.setAccessibilityPaneTitle(display.getString(R.string.app_name));
 
         var header = new LinearLayout(display);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        var title = label(display, 16, 0xff123358);
+        var title = label(display, 16, 0xff172d29);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setText(R.string.app_name);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         var closeButton = new Button(display);
         closeButton.setText("×");
         closeButton.setTextSize(22);
-        closeButton.setTextColor(0xff123358);
+        closeButton.setTextColor(0xff172d29);
         closeButton.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         closeButton.setPadding(0, 0, 0, 0);
         closeButton.setContentDescription(display.getString(R.string.wake_close));
@@ -100,15 +100,15 @@ final class WakePanel {
         header.addView(closeButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
         card.addView(header);
 
-        var transcript = label(display, 15, 0xff123358);
-        transcript.setBackground(shape(0xffdcecff, 14));
+        var transcript = label(display, 15, 0xff172d29);
+        transcript.setBackground(shape(0xffe0f0e8, 14));
         transcript.setPadding(dp(10), dp(8), dp(10), dp(8));
         transcript.setMaxLines(4);
         transcript.setEllipsize(TextUtils.TruncateAt.END);
         transcript.setVisibility(View.GONE);
         card.addView(transcript, new LinearLayout.LayoutParams(-1, -2));
 
-        var status = label(display, 13, 0xff345878);
+        var status = label(display, 15, 0xff405953);
         status.setPadding(0, dp(6), 0, 0);
         status.setText(display.getString(R.string.voice_preparing));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);

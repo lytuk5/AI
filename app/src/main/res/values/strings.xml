@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ready">Tap below to speak a command.</string>
+    <string name="ready">Ready to listen</string>
     <string name="voice_preparing">Preparing microphone…</string>
     <string name="listening">Listening…</string>
     <string name="subtitle">Voice assistant</string>
-    <string name="listen">Talk to Jovi</string>
+    <string name="listen">Speak a command</string>
+    <string name="home_settings_show">Show settings</string>
+    <string name="home_settings_hide">Hide settings</string>
     <string name="examples">Example commands</string>
     <string name="example_tiktok">“Open TikTok”</string>
     <string name="example_youtube">“Find the song Believer on YouTube”</string>

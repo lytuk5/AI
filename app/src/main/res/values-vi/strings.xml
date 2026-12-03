@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ready">Chạm nút bên dưới để nói lệnh.</string>
+    <string name="ready">Sẵn sàng nghe</string>
     <string name="voice_preparing">Đang chuẩn bị micrô…</string>
     <string name="listening">Đang nghe…</string>
     <string name="subtitle">Trợ lý giọng nói</string>
-    <string name="listen">Nói với Jovi</string>
+    <string name="listen">Nói lệnh</string>
+    <string name="home_settings_show">Mở cài đặt</string>
+    <string name="home_settings_hide">Ẩn cài đặt</string>
     <string name="examples">Lệnh mẫu</string>
     <string name="example_tiktok">“Mở TikTok”</string>
     <string name="example_youtube">“Tìm bài hát Believer trên YouTube”</string>

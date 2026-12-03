@@ -11,13 +11,22 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
 import android.widget.Button;
 import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
+    private static final int INK = 0xff172d29;
+    private static final int MUTED = 0xff405953;
+    private static final int ACCENT = 0xff17604e;
+    private static final int PAGE = 0xfff4f8f6;
+    private static final int SURFACE = 0xffffffff;
+    private static final int MINT = 0xffe0f0e8;
 
+    private LinearLayout settings;
 
     private TextView status;
     private VoiceInput voice;
@@ -27,10 +36,10 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xffeaf5ff);
+        scroll.setBackgroundColor(PAGE);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(24), dp(24), dp(24), dp(28));
+        layout.setPadding(dp(20), dp(24), dp(20), dp(28));
         scroll.addView(layout);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -41,28 +50,44 @@ public final class MainActivity extends Activity {
             return insets;
         });
 
-        android.widget.ImageView avatar = new android.widget.ImageView(this);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView avatar = new ImageView(this);
         avatar.setImageResource(R.drawable.jovi_avatar);
-        avatar.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        avatar.setBackground(rounded(0xffeaf5ff));
+        avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        avatar.setBackground(rounded(MINT));
         avatar.setClipToOutline(true);
-        layout.addView(avatar, new LinearLayout.LayoutParams(dp(96), dp(96)));
-        layout.addView(label("Jovi", 44, 0xff123358, true));
-        layout.addView(label(getString(R.string.subtitle), 16, 0xff345878, false));
+        header.addView(avatar, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        LinearLayout identity = new LinearLayout(this);
+        identity.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams identitySize = new LinearLayout.LayoutParams(0, -2, 1);
+        identitySize.setMarginStart(dp(14));
+        header.addView(identity, identitySize);
+        identity.addView(heading(R.string.app_name, 32));
+        identity.addView(label(getString(R.string.subtitle), 15, MUTED, false));
+        layout.addView(header);
 
-        LinearLayout voiceCard = card(layout, 24, 0xffd7ecff);
-        status = label(getString(R.string.ready), 16, 0xff25496c, false);
-        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        voiceCard.addView(status);
+        LinearLayout voiceCard = card(layout, 24, MINT);
+        status = label(getString(R.string.ready), 17, INK, true);
+        status.setGravity(Gravity.CENTER);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        voiceCard.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
-        Button listen = action(getString(R.string.listen), 0xff1761ae, 0xffffffff);
+        Button listen = action(getString(R.string.listen), ACCENT, SURFACE);
+        var microphone = getDrawable(android.R.drawable.ic_btn_speak_now).mutate();
+        microphone.setTint(SURFACE);
+        microphone.setBounds(0, 0, dp(24), dp(24));
+        listen.setCompoundDrawablesRelative(microphone, null, null, null);
+        listen.setCompoundDrawablePadding(dp(8));
+        listen.setTextSize(18);
+        listen.setMinHeight(dp(60));
         LinearLayout.LayoutParams listenSize = new LinearLayout.LayoutParams(-1, -2);
-        listenSize.topMargin = dp(16);
+        listenSize.topMargin = dp(14);
         voiceCard.addView(listen, listenSize);
         boolean vietnamese = usesVietnamese();
         Button alternateVoice = action(getString(vietnamese ? R.string.offline_voice : R.string.system_voice),
-                0xffd7ecff, 0xff123358);
+                MINT, ACCENT);
         voiceCard.addView(alternateVoice, new LinearLayout.LayoutParams(-1, -2));
         listen.setOnClickListener(view -> {
             if (vietnamese) startSystemVoice();
@@ -73,60 +98,76 @@ public final class MainActivity extends Activity {
             else startSystemVoice();
         });
 
-        LinearLayout examples = card(layout, 16, 0xffffffff);
-        examples.addView(label(getString(R.string.examples), 18, 0xff123358, true));
-        examples.addView(label(getString(R.string.example_tiktok), 16, 0xff345878, false));
-        examples.addView(label(getString(R.string.example_youtube), 16, 0xff345878, false));
+        LinearLayout examples = card(layout, 16, SURFACE);
+        examples.addView(heading(R.string.examples, 19));
+        addExample(examples, R.string.example_tiktok);
+        addExample(examples, R.string.example_youtube);
 
-        LinearLayout settings = card(layout, 16, 0xffffffff);
-        settings.addView(label(getString(R.string.controls), 18, 0xff123358, true));
-        settings.addView(label(getString(R.string.accessibility_hint), 15, 0xff345878, false));
-        Button setup = action(getString(R.string.accessibility_button), 0xffd7ecff, 0xff123358);
+        LinearLayout settingsCard = card(layout, 16, SURFACE);
+        Button settingsToggle = action(getString(R.string.home_settings_show), SURFACE, INK);
+        settingsCard.addView(settingsToggle, new LinearLayout.LayoutParams(-1, -2));
+        settings = new LinearLayout(this);
+        settings.setOrientation(LinearLayout.VERTICAL);
+        settings.setVisibility(state != null && state.getBoolean("settings_expanded") ? View.VISIBLE : View.GONE);
+        settingsCard.addView(settings, new LinearLayout.LayoutParams(-1, -2));
+        settingsToggle.setText(settings.getVisibility() == View.VISIBLE
+                ? R.string.home_settings_hide : R.string.home_settings_show);
+        settingsToggle.setOnClickListener(view -> {
+            boolean expand = settings.getVisibility() != View.VISIBLE;
+            settings.setVisibility(expand ? View.VISIBLE : View.GONE);
+            settingsToggle.setText(expand ? R.string.home_settings_hide : R.string.home_settings_show);
+        });
+        settings.addView(heading(R.string.controls, 17));
+        settings.addView(label(getString(R.string.accessibility_hint), 15, MUTED, false));
+        Button setup = action(getString(R.string.accessibility_button), MINT, INK);
         LinearLayout.LayoutParams setupSize = new LinearLayout.LayoutParams(-1, -2);
         setupSize.topMargin = dp(12);
         settings.addView(setup, setupSize);
         setup.setOnClickListener(view -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        Button health = action(getString(R.string.health_setup), 0xffd7ecff, 0xff123358);
+        Button health = action(getString(R.string.health_setup), MINT, INK);
         settings.addView(health, new LinearLayout.LayoutParams(setupSize));
         health.setOnClickListener(view -> startActivity(new Intent(this, HealthActivity.class)));
-        Button blocked = action(getString(R.string.blocked_apps), 0xffd7ecff, 0xff123358);
+        Button blocked = action(getString(R.string.blocked_apps), MINT, INK);
         settings.addView(blocked, new LinearLayout.LayoutParams(setupSize));
         blocked.setOnClickListener(view -> chooseBlockedApps());
-        Button read = action(getString(R.string.reader_file), 0xffd7ecff, 0xff123358);
+        Button read = action(getString(R.string.reader_file), MINT, INK);
         settings.addView(read, new LinearLayout.LayoutParams(setupSize));
         read.setOnClickListener(view -> ReaderActivity.run(this, "read file", status::setText));
-        Button messages = action(getString(R.string.reader_messages), 0xffd7ecff, 0xff123358);
+        Button messages = action(getString(R.string.reader_messages), MINT, INK);
         settings.addView(messages, new LinearLayout.LayoutParams(setupSize));
         messages.setOnClickListener(view -> ReaderActivity.run(this, "read latest message", status::setText));
-        Button calls = action(getString(R.string.call_setup), 0xffd7ecff, 0xff123358);
+        Button calls = action(getString(R.string.call_setup), MINT, INK);
         settings.addView(calls, new LinearLayout.LayoutParams(setupSize));
         calls.setOnClickListener(view -> requestPermissions(new String[]{
                 Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, 8));
         if (android.os.Build.VERSION.SDK_INT >= 33) {
-            Button language = action(getString(R.string.language), 0xffd7ecff, 0xff123358);
+            Button language = action(getString(R.string.language), MINT, INK);
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
             size.topMargin = dp(12);
             settings.addView(language, size);
             language.setOnClickListener(view -> startActivity(new Intent(
                     Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + getPackageName()))));
         }
-        Button configure = action(getString(R.string.configure_jovi), 0xffd7ecff, 0xff123358);
-        voiceCard.addView(configure, new LinearLayout.LayoutParams(listenSize));
+        Button configure = action(getString(R.string.configure_jovi), MINT, INK);
+        settings.addView(configure, new LinearLayout.LayoutParams(setupSize));
         configure.setOnClickListener(view -> configure());
-        Button wake = action(getString(R.string.wake_setup), 0xffd7ecff, 0xff123358);
-        voiceCard.addView(wake, new LinearLayout.LayoutParams(listenSize));
+        Button wake = action(getString(R.string.wake_setup), MINT, INK);
+        settings.addView(wake, new LinearLayout.LayoutParams(setupSize));
         wake.setOnClickListener(view -> configureWake());
         var screenOff = new android.widget.CheckBox(this);
         screenOff.setText(R.string.wake_screen_off_toggle);
+        screenOff.setTextColor(INK);
+        screenOff.setButtonTintList(ColorStateList.valueOf(ACCENT));
+        screenOff.setMinHeight(dp(48));
         screenOff.setChecked(WakeService.screenOffEnabled(this));
-        voiceCard.addView(screenOff, new LinearLayout.LayoutParams(listenSize));
+        settings.addView(screenOff, new LinearLayout.LayoutParams(setupSize));
         screenOff.setOnCheckedChangeListener((view, enabled) -> {
             WakeService.setScreenOffEnabled(this, enabled);
             if (enabled) configureWake();
         });
         var roles = getSystemService(android.app.role.RoleManager.class);
         if (roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-            Button assistant = action(getString(R.string.set_default_assistant), 0xffd7ecff, 0xff123358);
+            Button assistant = action(getString(R.string.set_default_assistant), MINT, INK);
             settings.addView(assistant, new LinearLayout.LayoutParams(setupSize));
             assistant.setOnClickListener(view -> {
                 if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
@@ -138,6 +179,11 @@ public final class MainActivity extends Activity {
         }
         setContentView(scroll);
         if (state == null && !AppAccess.configured(this)) configure();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("settings_expanded", settings.getVisibility() == View.VISIBLE);
     }
 
     @Override protected void onResume() {
@@ -211,6 +257,21 @@ public final class MainActivity extends Activity {
         return card;
     }
 
+    private void addExample(LinearLayout parent, int text) {
+        TextView example = label(getString(text), 16, MUTED, false);
+        example.setPadding(dp(12), dp(8), dp(12), dp(8));
+        example.setBackground(rounded(PAGE));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+        size.topMargin = dp(8);
+        parent.addView(example, size);
+    }
+
+    private TextView heading(int text, int size) {
+        TextView heading = label(getString(text), size, INK, true);
+        heading.setAccessibilityHeading(true);
+        return heading;
+    }
+
     private TextView label(String text, int size, int color, boolean bold) {
         TextView label = new TextView(this);
         label.setText(text);
@@ -226,10 +287,12 @@ public final class MainActivity extends Activity {
         button.setText(text);
         button.setTextSize(16);
         button.setTextColor(textColor);
-        button.setMinHeight(dp(54));
+        button.setMinHeight(dp(52));
+        button.setPaddingRelative(dp(16), dp(10), dp(16), dp(10));
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setGravity(Gravity.CENTER);
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(0x33123358), rounded(color), null));
+                ColorStateList.valueOf(0x2917604e), rounded(color), null));
         return button;
     }
 
