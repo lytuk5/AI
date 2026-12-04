@@ -29,11 +29,23 @@ public final class MainActivity extends Activity {
     private LinearLayout settings;
 
     private TextView status;
+    private android.widget.CheckBox screenOff;
+    private boolean enableScreenOffPending;
     private VoiceInput voice;
     private boolean systemVoicePending;
+    private boolean systemVoiceLaunched;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getSharedPreferences("jovi_gemini", MODE_PRIVATE).contains("key")) {
+            deleteSharedPreferences("jovi_gemini");
+        }
+        enableScreenOffPending = state != null && state.getBoolean("enable_screen_off_pending");
+        Boolean retainedVoice = (Boolean) getLastNonConfigurationInstance();
+        systemVoiceLaunched = retainedVoice != null ? retainedVoice
+                : state != null && state.getBoolean("system_voice_launched");
+        systemVoicePending = systemVoiceLaunched;
+        if (systemVoiceLaunched && retainedVoice == null) WakeService.pauseForCommand();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(PAGE);
@@ -148,22 +160,24 @@ public final class MainActivity extends Activity {
             language.setOnClickListener(view -> startActivity(new Intent(
                     Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + getPackageName()))));
         }
-        Button configure = action(getString(R.string.configure_jovi), MINT, INK);
-        settings.addView(configure, new LinearLayout.LayoutParams(setupSize));
-        configure.setOnClickListener(view -> configure());
         Button wake = action(getString(R.string.wake_setup), MINT, INK);
         settings.addView(wake, new LinearLayout.LayoutParams(setupSize));
         wake.setOnClickListener(view -> configureWake());
-        var screenOff = new android.widget.CheckBox(this);
+        screenOff = new android.widget.CheckBox(this);
         screenOff.setText(R.string.wake_screen_off_toggle);
         screenOff.setTextColor(INK);
         screenOff.setButtonTintList(ColorStateList.valueOf(ACCENT));
         screenOff.setMinHeight(dp(48));
-        screenOff.setChecked(WakeService.screenOffEnabled(this));
         settings.addView(screenOff, new LinearLayout.LayoutParams(setupSize));
-        screenOff.setOnCheckedChangeListener((view, enabled) -> {
-            WakeService.setScreenOffEnabled(this, enabled);
-            if (enabled) configureWake();
+        screenOff.setOnClickListener(view -> {
+            if (screenOff.isChecked()) {
+                screenOff.setChecked(false);
+                enableScreenOffPending = true;
+                configureWake();
+            } else {
+                enableScreenOffPending = false;
+                WakeService.setScreenOffEnabled(this, false);
+            }
         });
         var roles = getSystemService(android.app.role.RoleManager.class);
         if (roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
@@ -178,26 +192,34 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(scroll);
-        if (state == null && !AppAccess.configured(this)) configure();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("settings_expanded", settings.getVisibility() == View.VISIBLE);
+        state.putBoolean("system_voice_launched", systemVoiceLaunched);
+        state.putBoolean("enable_screen_off_pending", enableScreenOffPending);
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return systemVoiceLaunched;
     }
 
     @Override protected void onResume() {
         super.onResume();
+        screenOff.setChecked(canStartWake() && WakeService.screenOffEnabled(this));
         startWakeIfReady();
     }
 
+    private boolean canStartWake() {
+        return TikTokService.configured(this)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                && (android.os.Build.VERSION.SDK_INT < 33
+                    || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
+    }
+
     private void startWakeIfReady() {
-        if (WakeService.enabled() || !TikTokService.configured(this)
-                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-                || (android.os.Build.VERSION.SDK_INT >= 33
-                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
-            return;
-        }
+        if (WakeService.enabled() || !canStartWake()) return;
         try {
             startForegroundService(new Intent(this, WakeService.class));
             status.setText(R.string.wake_waiting);
@@ -219,31 +241,22 @@ public final class MainActivity extends Activity {
 
     private void showWakeSetup() {
         if (TikTokService.configured(this)) {
+            finishScreenOffSetup();
             startWakeIfReady();
             if (WakeService.enabled()) status.setText(R.string.wake_waiting);
         } else {
             status.setText(R.string.wake_accessibility);
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            if (enableScreenOffPending) {
+                startActivityForResult(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), 8);
+            } else startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         }
     }
 
-    private void finishWakeSetup() {
-        if (android.os.Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 5);
-            return;
-        }
-        startWakeIfReady();
-    }
-
-    private void configure() {
-        AppAccess.choose(this, () -> {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2);
-            } else {
-                finishWakeSetup();
-            }
-        });
+    private void finishScreenOffSetup() {
+        if (!enableScreenOffPending) return;
+        enableScreenOffPending = false;
+        if (canStartWake()) WakeService.setScreenOffEnabled(this, true);
+        screenOff.setChecked(canStartWake() && WakeService.screenOffEnabled(this));
     }
 
     private LinearLayout card(LinearLayout parent, int margin, int color) {
@@ -309,17 +322,19 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            if (code == 2) finishWakeSetup();
-            if (code == 5) startWakeIfReady();
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (granted) {
             if (code == 6) configureWake();
             if (code == 7) showWakeSetup();
         }
-        if ((code == 1 || code == 2 || code == 6)
-                && results.length > 0 && results[0] != PackageManager.PERMISSION_GRANTED) {
+        if (!granted && (code == 6 || code == 7)) {
+            enableScreenOffPending = false;
+            screenOff.setChecked(false);
+            status.setText(code == 7 ? R.string.wake_notification_required : R.string.permission_hint);
+        } else if (!granted && results.length > 0 && code == 1) {
             status.setText(R.string.permission_hint);
         }
-        if (code == 1 && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+        if (code == 1 && granted) {
             startListening();
         }
     }
@@ -358,6 +373,7 @@ public final class MainActivity extends Activity {
                 .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.wake_voice_prompt));
         try {
             startActivityForResult(request, 3);
+            systemVoiceLaunched = true;
         } catch (android.content.ActivityNotFoundException | SecurityException error) {
             finishSystemVoice();
             status.setText(R.string.recognizer_missing);
@@ -367,11 +383,16 @@ public final class MainActivity extends Activity {
     private void finishSystemVoice() {
         if (!systemVoicePending) return;
         systemVoicePending = false;
+        systemVoiceLaunched = false;
         WakeService.resumeWake();
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == 8) {
+            finishScreenOffSetup();
+            return;
+        }
         if (code == 4) {
             status.setText(result == RESULT_OK ? R.string.default_assistant_active : R.string.default_assistant_declined);
             return;
@@ -442,7 +463,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        finishSystemVoice();
+        if (!isChangingConfigurations() || !systemVoiceLaunched) finishSystemVoice();
         super.onDestroy();
     }
 }

@@ -21,6 +21,10 @@ final class AppCommands {
             "^(?:m[ởo](?: [ứu]ng d[ụu]ng)?|v[àa]o(?: [ứu]ng d[ụu]ng)?|open(?: (?:the )?app(?:lication)?)?) (.+)$");
 
     static void run(Context context, String phrase, Consumer<String> feedback) {
+        run(context, phrase, feedback, null);
+    }
+
+    static void run(Context context, String phrase, Consumer<String> feedback, Consumer<String> askQuestion) {
         if (context.getSystemService(KeyguardManager.class).isDeviceLocked()) {
             feedback.accept(context.getString(R.string.wake_unlock));
             return;
@@ -28,10 +32,6 @@ final class AppCommands {
         if (YouTubeSearch.handle(context, phrase, false, feedback)) return;
         String command = CommandParser.appCommand(phrase);
         if (command.equals("open messages")) {
-            if (!AppAccess.allows(context, "SMS")) {
-                feedback.accept(context.getString(R.string.access_required));
-                return;
-            }
             Intent sms = AppPolicy.smsIntent();
             ComponentName target = sms.resolveActivity(context.getPackageManager());
             if (target == null || "android".equals(target.getPackageName())) {
@@ -54,14 +54,21 @@ final class AppCommands {
         };
         for (String name : packages) {
             Intent intent = context.getPackageManager().getLaunchIntentForPackage(name);
-            if (!hasAccess(context, name, feedback)) return;
             if (intent == null) continue;
             if (!canLaunch(context, name, feedback)) return;
             if (!launch(context, intent)) continue;
             feedback.accept(context.getString(R.string.opened));
             return;
         }
-        if (packages.length == 0) openByLabel(context, CommandParser.command(phrase), phrase, feedback);
+        if (packages.length == 0) {
+            String originalCommand = CommandParser.command(phrase);
+            if (askQuestion != null && !OPEN_APP.matcher(originalCommand).matches()
+                    && GeminiQuestion.isQuestion(phrase)) {
+                askQuestion.accept(CommandParser.stripWakeWord(phrase));
+            } else {
+                openByLabel(context, originalCommand, phrase, feedback);
+            }
+        }
         else feedback.accept(context.getString(R.string.app_missing));
     }
 
@@ -103,16 +110,10 @@ final class AppCommands {
         } else {
             var result = matches.values().iterator().next();
             String name = result.activityInfo.packageName;
-            if (!hasAccess(context, name, feedback) || !canLaunch(context, name, feedback)) return;
+            if (!canLaunch(context, name, feedback)) return;
             Intent intent = launcher.setClassName(name, result.activityInfo.name);
             feedback.accept(context.getString(launch(context, intent) ? R.string.opened : R.string.app_missing));
         }
-    }
-
-    private static boolean hasAccess(Context context, String packageName, Consumer<String> feedback) {
-        if (AppPolicy.allowsKnownApp(context, packageName)) return true;
-        feedback.accept(context.getString(R.string.access_required));
-        return false;
     }
 
     private static boolean canLaunch(Context context, String packageName, Consumer<String> feedback) {

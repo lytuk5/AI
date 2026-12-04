@@ -55,7 +55,7 @@ public final class MessageNotifications extends NotificationListenerService {
                 default -> name.equals(sms) ? "SMS" : null;
             };
             Notification notification = item.getNotification();
-            if (app == null || item.getPostTime() <= newest || !AppAccess.allows(service, app)
+            if (app == null || item.getPostTime() <= newest
                     || !AppPolicy.canLaunch(service, name)) continue;
             String candidate = preview(notification);
             if (candidate == null) continue;
@@ -85,7 +85,6 @@ public final class MessageNotifications extends NotificationListenerService {
             if (!target.packageName().equals(item.getPackageName()) || item.getPostTime() != target.posted()
                     || title == null || !target.conversation().contentEquals(title)
                     || !AppPolicy.canLaunch(service, item.getPackageName())
-                    || !AppPolicy.allowsKnownApp(service, item.getPackageName())
                     || preview(notification) == null || notification.actions == null) return null;
             Notification.Action result = null;
             for (var action : notification.actions) {

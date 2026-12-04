@@ -7,9 +7,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 
 import java.text.Normalizer;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -59,7 +59,7 @@ final class AppPolicy {
     static boolean canLaunch(Context context, String packageName) {
         ApplicationInfo app = applicationInfo(context, packageName);
         return app != null && !isFinancial(context.getPackageManager(), app)
-                && !blockedApps(context).contains(packageName);
+                && !isBlocked(context, packageName);
     }
 
     static boolean canControl(Context context, String packageName) {
@@ -70,8 +70,7 @@ final class AppPolicy {
         }
 
         PackageManager manager = context.getPackageManager();
-        if (isFinancial(manager, app) || blockedApps(context).contains(packageName)
-                || !allowsKnownApp(context, packageName)) return false;
+        if (isFinancial(manager, app) || isBlocked(context, packageName)) return false;
         String packageWords = packageName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ");
         if (SYSTEM_CONTROL_NAME.matcher(packageWords).find()) return false;
 
@@ -84,20 +83,6 @@ final class AppPolicy {
         return manager.queryIntentActivities(home, 0).isEmpty();
     }
 
-    static boolean allowsKnownApp(Context context, String packageName) {
-        String app = switch (packageName) {
-            case "com.facebook.orca" -> "Messenger";
-            case "com.zing.zalo" -> "Zalo";
-            case "com.whatsapp" -> "WhatsApp";
-            case YouTubeSearch.PACKAGE -> "YouTube";
-            default -> Arrays.asList(TikTokService.PACKAGES).contains(packageName) ? "TikTok" : null;
-        };
-        if (app == null && smsIntent().setPackage(packageName).resolveActivity(context.getPackageManager()) != null) {
-            app = "SMS";
-        }
-        return app == null || AppAccess.allows(context, app);
-    }
-
     static Intent smsIntent() {
         return new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"));
     }
@@ -106,6 +91,11 @@ final class AppPolicy {
         var saved = context.getSharedPreferences("app_access", Context.MODE_PRIVATE)
                 .getStringSet(BLOCKED_APPS, Collections.emptySet());
         return new HashSet<>(saved);
+    }
+
+    private static boolean isBlocked(Context context, String packageName) {
+        return context.getSharedPreferences("app_access", Context.MODE_PRIVATE)
+                .getStringSet(BLOCKED_APPS, Collections.emptySet()).contains(packageName);
     }
 
     static void setBlockedApps(Context context, Set<String> packages) {

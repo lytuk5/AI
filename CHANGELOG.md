@@ -1,5 +1,11 @@
 # Bản vá Jovi
 
+## 1.5.2 thử nghiệm
+
+- Giảm tần suất đọc kết quả trung gian của Vosk và giới hạn khởi tạo lại micrô khi luồng chỉ trả mẫu 0.
+- Chỉ giữ CPU thức khi màn hình tắt và đã bật tính năng gọi nền. Hai mô hình giọng nói có thể giải nén độc lập và dừng sớm khi hủy.
+- Giới hạn hàng đợi quét Trợ năng và hủy các lần thử điều khiển YouTube cũ khi nhận lệnh mới.
+
 ## 1.5.1 thử nghiệm
 
 - Thêm tùy chọn nghe “Jovi Jovi” khi màn hình tắt. Jovi đánh thức màn hình và chờ Android xác thực nếu máy khóa trước khi nghe lệnh.

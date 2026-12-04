@@ -1,4 +1,14 @@
 plugins { id 'com.android.application' version '9.2.1' }
+
+def aiEndpoint = providers.gradleProperty('joviAiEndpoint')
+        .orElse(providers.environmentVariable('JOVI_AI_ENDPOINT')).getOrElse('').trim()
+if (aiEndpoint) {
+    def address = URI.create(aiEndpoint)
+    if (address.scheme != 'https' || !address.host || address.userInfo || address.query || address.fragment) {
+        throw new GradleException('joviAiEndpoint must be an HTTPS URL without credentials, query, or fragment')
+    }
+    aiEndpoint = address.toASCIIString()
+}
 android {
     namespace 'vn.jovi.assistant'
     compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -10,13 +20,16 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 21
-        versionName '1.5.1-beta'
+        versionCode 22
+        versionName '1.5.2-beta'
+        buildConfigField 'String', 'AI_ENDPOINT', groovy.json.JsonOutput.toJson(aiEndpoint)
     }
+    buildFeatures { buildConfig = true }
     bundle { language { enableSplit = false } }
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     implementation 'androidx.activity:activity:1.10.1'
     implementation 'androidx.health.connect:connect-client:1.1.0'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'

@@ -1,8 +1,10 @@
 package vn.jovi.assistant;
 
 import android.app.*;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
@@ -19,6 +21,7 @@ public final class WakeService extends Service {
     private static final String CHANNEL = "jovi_wake";
     private static final int ID = 18;
     private static final int SAMPLE_RATE = 16000;
+    private static final int ZERO_STREAM_RETRIES = 3;
     private static final String SCREEN_OFF = "screen_off_wake";
     private static final String WAKE_GRAMMAR = """
             ["jovi jovi", "joe vee joe vee", "joe v joe v", "joey joey", "joby joby", "[unk]"]
@@ -26,13 +29,17 @@ public final class WakeService extends Service {
     private static WakeService current;
     private static volatile int commandSessions;
     private static boolean offlineWorker;
-    private volatile boolean capturing;
+    private static final java.util.concurrent.atomic.AtomicBoolean capturing = new java.util.concurrent.atomic.AtomicBoolean();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean running;
     private volatile long pausedUntil;
     private volatile boolean listenWithScreenOff;
     private SharedPreferences preferences;
     private PowerManager.WakeLock cpuLock;
+    private boolean screenReceiverRegistered;
+    private final BroadcastReceiver screenChange = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { updateCpuLock(); }
+    };
     private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (prefs, key) -> {
         if (SCREEN_OFF.equals(key)) refreshScreenOffMode();
     };
@@ -70,7 +77,7 @@ public final class WakeService extends Service {
         Runnable check = new Runnable() {
             @Override public void run() {
                 if (!active.getAsBoolean()) return;
-                if (!offlineWorker && (current == null || !current.capturing)) ready.run();
+                if (!offlineWorker && !capturing.get()) ready.run();
                 else if (SystemClock.elapsedRealtime() >= deadline) busy.run();
                 else handler.postDelayed(this, 25);
             }
@@ -90,7 +97,8 @@ public final class WakeService extends Service {
         preferences.registerOnSharedPreferenceChangeListener(settingsChanged);
         cpuLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jovi:Hotword");
         cpuLock.setReferenceCounted(false);
-        Notification notification = notification(open, screenOffEnabled(this));
+        listenWithScreenOff = screenOffEnabled(this);
+        Notification notification = notification(open, listenWithScreenOff);
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
         } else {
@@ -98,7 +106,12 @@ public final class WakeService extends Service {
         }
         running = true;
         current = this;
-        refreshScreenOffMode();
+        var screens = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        screens.addAction(Intent.ACTION_SCREEN_OFF);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenChange, screens, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screenChange, screens);
+        screenReceiverRegistered = true;
+        updateCpuLock();
         new Thread(this::listen, "Jovi wake word").start();
         return START_NOT_STICKY;
     }
@@ -113,16 +126,22 @@ public final class WakeService extends Service {
                 .build();
     }
 
-    // The user's opt-in controls the lock, and service destruction always releases it.
-    @android.annotation.SuppressLint("WakelockTimeout")
     private void refreshScreenOffMode() {
         if (!running || cpuLock == null) return;
         listenWithScreenOff = screenOffEnabled(this);
-        if (listenWithScreenOff && !cpuLock.isHeld()) cpuLock.acquire();
-        if (!listenWithScreenOff && cpuLock.isHeld()) cpuLock.release();
+        updateCpuLock();
         getSystemService(NotificationManager.class).notify(ID, notification(
                 PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE),
                 listenWithScreenOff));
+    }
+
+    // The lock follows the screen-off period and is also released when the service stops.
+    @android.annotation.SuppressLint("WakelockTimeout")
+    private void updateCpuLock() {
+        if (!running || cpuLock == null) return;
+        boolean hold = listenWithScreenOff && !getSystemService(PowerManager.class).isInteractive();
+        if (hold && !cpuLock.isHeld()) cpuLock.acquire();
+        if (!hold && cpuLock.isHeld()) cpuLock.release();
     }
 
     private void listen() {
@@ -136,8 +155,9 @@ public final class WakeService extends Service {
             KeyguardManager keyguard = getSystemService(KeyguardManager.class);
             short[] audio = new short[1600];
             int retryDelay = 250;
+            int zeroRetries = 0;
             while (running) {
-                if (!mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), listenWithScreenOff)) {
+                if (!listenWithScreenOff && !mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), false)) {
                     Thread.sleep(500);
                     continue;
                 }
@@ -152,10 +172,13 @@ public final class WakeService extends Service {
                 boolean detected = false;
                 boolean retryCapture = false;
                 AudioRecord mic = null;
-                capturing = true;
+                if (!capturing.compareAndSet(false, true)) {
+                    Thread.sleep(100);
+                    continue;
+                }
                 try {
                     // Publish capture before checking whether a command has claimed the mic.
-                    if (commandSessions > 0) continue;
+                    if (!running || commandSessions > 0) continue;
                     mic = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
                             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(size, 6400));
                     recognizer.reset();
@@ -164,8 +187,9 @@ public final class WakeService extends Service {
                         throw new IllegalStateException("Wake microphone did not start recording");
                     }
                     int zeroSamples = 0;
+                    int partialSamples = 0;
                     while (running && commandSessions == 0 && pausedUntil <= SystemClock.elapsedRealtime()
-                            && mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), listenWithScreenOff)) {
+                            && (listenWithScreenOff || mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), false))) {
                         int count = mic.read(audio, 0, audio.length, AudioRecord.READ_NON_BLOCKING);
                         if (count == AudioRecord.ERROR_DEAD_OBJECT) {
                             retryCapture = true;
@@ -176,20 +200,27 @@ public final class WakeService extends Service {
                             Thread.sleep(20);
                             continue;
                         }
-                        zeroSamples += count;
-                        for (int i = 0; i < count; i++) {
-                            if (audio[i] != 0) {
-                                zeroSamples = 0;
-                                retryDelay = 250;
+                        if (zeroRetries < ZERO_STREAM_RETRIES || retryDelay > 250) {
+                            if (zeroRetries < ZERO_STREAM_RETRIES) zeroSamples += count;
+                            for (int i = 0; i < count; i++) {
+                                if (audio[i] != 0) {
+                                    zeroSamples = 0;
+                                    zeroRetries = 0;
+                                    retryDelay = 250;
+                                    break;
+                                }
+                            }
+                            // A missing host input can stay silent indefinitely on an emulator.
+                            if (zeroRetries < ZERO_STREAM_RETRIES && zeroSamples >= 4 * SAMPLE_RATE) {
+                                zeroRetries++;
+                                retryCapture = true;
                                 break;
                             }
                         }
-                        // A stream of exact zeros can persist after the emulator loses its host input.
-                        if (zeroSamples >= 4 * SAMPLE_RATE) {
-                            retryCapture = true;
-                            break;
-                        }
                         boolean complete = recognizer.acceptWaveForm(audio, count);
+                        partialSamples += count;
+                        if (!complete && partialSamples < audio.length) continue;
+                        partialSamples = 0;
                         var result = new JSONObject(complete ? recognizer.getResult() : recognizer.getPartialResult());
                         if (isWakePhrase(result.optString(complete ? "text" : "partial"))) {
                             detected = true;
@@ -198,8 +229,11 @@ public final class WakeService extends Service {
                         }
                     }
                 } finally {
-                    if (mic != null) mic.release();
-                    capturing = false;
+                    try {
+                        if (mic != null) mic.release();
+                    } finally {
+                        capturing.set(false);
+                    }
                 }
                 if (running && retryCapture) {
                     Thread.sleep(retryDelay);
@@ -248,6 +282,7 @@ public final class WakeService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        if (screenReceiverRegistered) unregisterReceiver(screenChange);
         if (preferences != null) preferences.unregisterOnSharedPreferenceChangeListener(settingsChanged);
         if (cpuLock != null && cpuLock.isHeld()) cpuLock.release();
         if (current == this) current = null;

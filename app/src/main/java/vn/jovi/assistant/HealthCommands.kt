@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
@@ -17,15 +18,15 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
+import java.time.format.FormatStyle
 import java.util.function.Consumer
 
-internal enum class HealthMetric(val title: String, val permission: String) {
-    STEPS("Số bước hôm nay", HealthPermission.getReadPermission(StepsRecord::class)),
-    SLEEP("Giấc ngủ đêm qua", HealthPermission.getReadPermission(SleepSessionRecord::class)),
-    HEART("Nhịp tim gần nhất", HealthPermission.getReadPermission(HeartRateRecord::class));
+internal enum class HealthMetric(val title: Int, val permission: String) {
+    STEPS(R.string.health_steps_title, HealthPermission.getReadPermission(StepsRecord::class)),
+    SLEEP(R.string.health_sleep_title, HealthPermission.getReadPermission(SleepSessionRecord::class)),
+    HEART(R.string.health_heart_title, HealthPermission.getReadPermission(HeartRateRecord::class));
 
-    suspend fun read(client: HealthConnectClient, now: ZonedDateTime): String = when (this) {
+    suspend fun read(client: HealthConnectClient, now: ZonedDateTime, resources: Resources): String = when (this) {
         STEPS -> {
             val start = now.toLocalDate().atStartOfDay(now.zone).toInstant()
             val count = if (start < now.toInstant()) {
@@ -34,7 +35,8 @@ internal enum class HealthMetric(val title: String, val permission: String) {
                     timeRangeFilter = TimeRangeFilter.between(start, now.toInstant())
                 ))[StepsRecord.COUNT_TOTAL]
             } else null
-            if (count == null) "Hôm nay chưa có dữ liệu bước chân." else "Hôm nay bạn đã đi $count bước."
+            if (count == null) resources.getString(R.string.health_steps_empty)
+            else resources.getString(R.string.health_steps_result, count)
         }
         SLEEP -> {
             val date = now.toLocalDate()
@@ -45,20 +47,21 @@ internal enum class HealthMetric(val title: String, val permission: String) {
                 timeRangeFilter = TimeRangeFilter.between(start, end)
             ))[SleepSessionRecord.SLEEP_DURATION_TOTAL]
             if (duration == null) {
-                "Chưa có dữ liệu giấc ngủ đêm qua."
+                resources.getString(R.string.health_sleep_empty)
             } else {
-                "Thời lượng giấc ngủ đêm qua là ${duration.toHours()} giờ ${duration.toMinutes() % 60} phút."
+                resources.getString(R.string.health_sleep_result, duration.toHours(), duration.toMinutes() % 60)
             }
         }
         HEART -> {
             val sample = latestHeartRate(client, now.toInstant())
             if (sample == null) {
-                "Chưa có dữ liệu nhịp tim trong 30 ngày qua."
+                resources.getString(R.string.health_heart_empty)
             } else {
                 val time = sample.time.atZone(now.zone).format(
-                    DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy", Locale.forLanguageTag("vi"))
+                    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                        .withLocale(resources.configuration.locales[0])
                 )
-                "Nhịp tim lần ghi gần nhất là ${sample.beatsPerMinute} nhịp mỗi phút, lúc $time."
+                resources.getString(R.string.health_heart_result, sample.beatsPerMinute, time)
             }
         }
     }
@@ -95,6 +98,7 @@ object HealthCommands {
     private val heart = Regex("\\b(nhip tim|heart rate)\\b")
     private val setup = Regex("^(mo|ket noi|cai dat|open|set up) health connect$")
     private val negated = Regex("^(dung|khong|do not|don't|cancel|huy)\\b")
+    private val definition = Regex("^what (?:is|are) (?:heart rate|steps?|sleep(?: duration)?)$| la gi$")
 
     @JvmStatic
     fun run(context: Context, phrase: String, feedback: Consumer<String>): Boolean {
@@ -105,6 +109,7 @@ object HealthCommands {
             setup.matches(command) -> null
             negated.containsMatchIn(command) -> return false
             command.startsWith("mo ") || command.startsWith("open ") -> return false
+            definition.containsMatchIn(command) -> return false
             steps.containsMatchIn(command) -> HealthMetric.STEPS
             sleep.containsMatchIn(command) -> HealthMetric.SLEEP
             heart.containsMatchIn(command) -> HealthMetric.HEART
@@ -120,9 +125,9 @@ object HealthCommands {
         try {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            feedback.accept("Vui lòng mở mục Health Connect trong Jovi.")
+            feedback.accept(context.getString(R.string.health_open_in_jovi))
         } catch (_: SecurityException) {
-            feedback.accept("Vui lòng mở mục Health Connect trong Jovi.")
+            feedback.accept(context.getString(R.string.health_open_in_jovi))
         }
         return true
     }

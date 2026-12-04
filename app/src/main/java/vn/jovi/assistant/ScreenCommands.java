@@ -64,21 +64,24 @@ final class ScreenCommands {
         var queue = new ArrayDeque<AccessibilityNodeInfo>();
         queue.add(root);
         var labels = new LinkedHashSet<String>();
+        var packageName = root.getPackageName();
         AccessibilityNodeInfo target = null;
+        AccessibilityNodeInfo clickDestination = null;
         int matches = 0;
         int visited = 0;
         int readLength = 0;
-        while (!queue.isEmpty() && visited++ < MAX_NODES) {
+        boolean truncated = false;
+        while (!queue.isEmpty()) {
+            visited++;
             var node = queue.remove();
             if (!node.isVisibleToUser() || sensitive(node)
-                    || !Objects.equals(root.getPackageName(), node.getPackageName())) continue;
+                    || !Objects.equals(packageName, node.getPackageName())) continue;
 
-            String label = node.isEditable() ? "" : value(node.getText());
-            String description = value(node.getContentDescription());
             switch (command.action()) {
                 case READ -> {
                     if (!node.isEditable()) {
-                        String visible = label.isEmpty() ? description : label;
+                        String label = value(node.getText());
+                        String visible = label.isEmpty() ? value(node.getContentDescription()) : label;
                         if (!visible.isEmpty()) {
                             int remaining = MAX_READ_LENGTH - readLength - 2;
                             if (remaining <= 0) break;
@@ -88,10 +91,16 @@ final class ScreenCommands {
                     }
                 }
                 case CLICK -> {
+                    String label = node.isEditable() ? "" : value(node.getText());
+                    String description = value(node.getContentDescription());
                     if (command.payload().equals(normalize(label))
                             || command.payload().equals(normalize(description))) {
-                        matches++;
-                        target = node;
+                        var destination = clickTarget(root, node);
+                        if (destination != null && !destination.equals(clickDestination)) {
+                            matches++;
+                            target = node;
+                            clickDestination = destination;
+                        }
                     }
                 }
                 case TYPE -> {
@@ -111,7 +120,12 @@ final class ScreenCommands {
             }
             if (command.action() == Action.READ && readLength >= MAX_READ_LENGTH - 2) break;
             if (matches > 1) break;
-            for (int i = 0; i < node.getChildCount(); i++) {
+            int children = node.getChildCount();
+            for (int i = 0; i < children; i++) {
+                if (visited + queue.size() >= MAX_NODES) {
+                    truncated = true;
+                    break;
+                }
                 var child = node.getChild(i);
                 if (child != null) queue.add(child);
             }
@@ -127,11 +141,15 @@ final class ScreenCommands {
             feedback.accept(vi ? "Có nhiều mục phù hợp." : "More than one item matches.");
             return true;
         }
+        if (truncated || matches != 1 || target == null) {
+            failed(vi, feedback);
+            return true;
+        }
         var activeRoot = service.getRootInActiveWindow();
-        if (!queue.isEmpty() || matches != 1 || target == null || activeRoot == null || !root.equals(activeRoot)) {
+        if (!root.equals(activeRoot)) {
             failed(vi, feedback);
         } else {
-            perform(service, root, target, command, vi, feedback);
+            perform(service, root, target, clickDestination, command, vi, feedback);
         }
         return true;
     }
@@ -182,7 +200,7 @@ final class ScreenCommands {
     }
 
     private static void perform(AccessibilityService service, AccessibilityNodeInfo root, AccessibilityNodeInfo target,
-            Command command, boolean vi, Consumer<String> feedback) {
+            AccessibilityNodeInfo clickDestination, Command command, boolean vi, Consumer<String> feedback) {
         if (!target.refresh() || !target.isVisibleToUser() || sensitive(target)) {
             failed(vi, feedback);
             return;
@@ -193,6 +211,10 @@ final class ScreenCommands {
             String description = value(target.getContentDescription());
             var clickable = command.payload().equals(normalize(label)) || command.payload().equals(normalize(description))
                     ? clickTarget(root, target) : null;
+            if (!Objects.equals(clickDestination, clickable)) {
+                failed(vi, feedback);
+                return;
+            }
             if (clickable != null && (restrictedClick(clickable.getText())
                     || restrictedClick(clickable.getContentDescription())
                     || restrictedClick(value(clickable.getViewIdResourceName()).replace('_', ' ')))) {

@@ -27,10 +27,7 @@
     <string name="player_missing">Chưa thấy nút điều khiển của video.</string>
     <string name="swipe_failed">Chưa lướt được trên TikTok.</string>
     <string name="language">Ngôn ngữ · Language</string>
-    <string name="configure_jovi">Thiết lập Jovi</string>
-    <string name="choose_apps">Chọn quyền cho các tích hợp ứng dụng</string>
     <string name="save_access">Lưu và tiếp tục</string>
-    <string name="access_required">Hãy cho phép ứng dụng này trong mục Thiết lập Jovi.</string>
     <string name="voice_timeout">Dịch vụ nhận dạng không phản hồi. Hãy kiểm tra dịch vụ giọng nói rồi thử lại.</string><string name="voice_network">Không kết nối được dịch vụ nhận dạng. Hãy kiểm tra mạng rồi thử lại.</string>
     <string name="offline_voice">Nhận dạng ngoại tuyến</string>
     <string name="system_voice">Dùng nhập giọng nói Android</string>
@@ -88,4 +85,22 @@
     <string name="wake_screen_off_toggle">Nghe “Jovi Jovi” khi tắt màn hình (tốn pin hơn)</string>
     <string name="wake_screen_off_notification">Đang nghe “Jovi Jovi”, kể cả khi màn hình tắt.</string>
     <string name="wake_unlock_prompt">Jovi đã nghe bạn gọi. Hãy mở khóa điện thoại để ra lệnh.</string>
+    <string name="reader_retry">Thử lại</string>
+    <string name="health_steps_title">Số bước hôm nay</string>
+    <string name="health_sleep_title">Giấc ngủ đêm qua</string>
+    <string name="health_heart_title">Nhịp tim gần nhất</string>
+    <string name="health_steps_empty">Hôm nay chưa có dữ liệu bước chân.</string>
+    <string name="health_steps_result">Hôm nay bạn đã đi %1$d bước.</string>
+    <string name="health_sleep_empty">Chưa có dữ liệu giấc ngủ đêm qua.</string>
+    <string name="health_sleep_result">Thời lượng giấc ngủ đêm qua là %1$d giờ %2$d phút.</string>
+    <string name="health_heart_empty">Chưa có dữ liệu nhịp tim trong 30 ngày qua.</string>
+    <string name="health_heart_result">Nhịp tim lần ghi gần nhất là %1$d nhịp mỗi phút, lúc %2$s.</string>
+    <string name="health_open_in_jovi">Vui lòng mở mục Health Connect trong Jovi.</string>
+    <string name="wake_notification_required">Cho phép thông báo của Jovi để dùng tính năng nghe rảnh tay.</string>
+    <string name="ai_limited">Gemini đã đạt giới hạn sử dụng. Hãy thử lại sau.</string>
+    <string name="ai_failed">Không lấy được câu trả lời từ Gemini. Hãy kiểm tra kết nối và thử lại.</string>
+    <string name="ai_no_answer">Gemini không trả về câu trả lời.</string>
+    <string name="ai_waiting">Đang hỏi trợ lý trực tuyến…</string>
+    <string name="ai_unavailable">Tính năng hỏi đáp trực tuyến hiện chưa khả dụng.</string>
+    <string name="ai_question_too_long">Hãy hỏi một câu ngắn hơn.</string>
 </resources>

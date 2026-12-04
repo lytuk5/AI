@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
 final class Communication {
     private static final Pattern CALL = Pattern.compile("^(?:gọi(?: cho)?|call) (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern REPLY = Pattern.compile("^(?:trả lời(?: tin nhắn)?(?: là)?|reply(?: with)?) (.+)$",
-            Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern EMPTY_REPLY = Pattern.compile("(?:trả lời(?: tin nhắn)?(?: là)?|reply(?: with)?)");
     private List<Contact> choices = Collections.emptyList();
     private Runnable confirmed;
     private boolean confirmSending;
@@ -33,6 +34,10 @@ final class Communication {
         return command.equals("xác nhận") || command.equals("confirm")
                 || (sending ? command.equals("gửi đi") || command.equals("send it")
                 : command.equals("gọi đi") || command.equals("call now"));
+    }
+
+    static boolean isEmptyReply(String command) {
+        return EMPTY_REPLY.matcher(command).matches();
     }
 
     boolean run(Context context, String phrase, Consumer<String> ask, Consumer<String> feedback) {
@@ -89,6 +94,10 @@ final class Communication {
             return true;
         }
 
+        if (isEmptyReply(command)) {
+            feedback.accept("Hãy nói nội dung tin nhắn cần gửi.");
+            return true;
+        }
         var reply = REPLY.matcher(original);
         if (!reply.matches()) return false;
         String body = reply.group(1).trim();

@@ -48,10 +48,6 @@ final class YouTubeSearch {
         if (query != null) query = query.trim();
         if (!inYouTube && !explicitYouTube && (query == null || !PLATFORM.matcher(query).find())) return false;
 
-        if (!AppAccess.allows(context, "YouTube")) {
-            feedback.accept(context.getString(R.string.access_required));
-            return true;
-        }
         if (!AppPolicy.canLaunch(context, PACKAGE)) {
             feedback.accept(context.getString(R.string.app_policy_blocked));
             return true;
@@ -67,8 +63,8 @@ final class YouTubeSearch {
     }
 
     static boolean launch(Context context, String query, Consumer<String> feedback) {
-        if (!AppAccess.allows(context, "YouTube") || !AppPolicy.canLaunch(context, PACKAGE)) {
-            feedback.accept(context.getString(R.string.access_required));
+        if (!AppPolicy.canLaunch(context, PACKAGE)) {
+            feedback.accept(context.getString(R.string.app_policy_blocked));
             return false;
         }
         Intent search = new Intent(Intent.ACTION_SEARCH)

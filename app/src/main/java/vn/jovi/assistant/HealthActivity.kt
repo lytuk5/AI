@@ -52,7 +52,7 @@ class HealthActivity : ComponentActivity() {
         }
         val content = healthLayout()
         content.addView(TextView(this).apply {
-            text = metric?.title ?: "Health Connect"
+            text = metric?.let { getString(it.title) } ?: "Health Connect"
             textSize = 24f
         })
         status = TextView(this).apply {
@@ -93,12 +93,16 @@ class HealthActivity : ComponentActivity() {
         val engine = speech ?: return
         if (!speechReady || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
             || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        val voice = engine.voices?.firstOrNull {
-            !it.isNetworkConnectionRequired && it.locale.language == "vi"
-        } ?: return
-        if (engine.setVoice(voice) == TextToSpeech.SUCCESS) {
-            spokenResult = null
-            engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jovi-health-result")
+        val language = resources.configuration.locales[0].language
+        val voices = engine.voices ?: return
+        for (voice in voices) {
+            if (!voice.isNetworkConnectionRequired && voice.locale.language == language
+                && engine.setVoice(voice) == TextToSpeech.SUCCESS
+                && engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jovi-health-result") == TextToSpeech.SUCCESS
+            ) {
+                spokenResult = null
+                return
+            }
         }
     }
 
@@ -142,7 +146,7 @@ class HealthActivity : ComponentActivity() {
                         }
                     }
                     else -> {
-                        val result = metric!!.read(client, ZonedDateTime.now())
+                        val result = metric!!.read(client, ZonedDateTime.now(), resources)
                         status.text = result
                         spokenResult = result
                         speakResult()

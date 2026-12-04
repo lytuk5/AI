@@ -10,7 +10,15 @@ Trợ lý giọng nói tiếng Việt cho Android 10 trở lên. Jovi có thể 
 
 Mặc định Jovi chỉ nghe câu gọi khi màn hình sáng và điện thoại đã mở khóa. Để tiếp tục nghe khi màn hình tắt, bật **Nghe “Jovi Jovi” khi tắt màn hình** và hoàn tất thiết lập micrô, thông báo và Trợ năng. Khi nhận câu gọi, Jovi bật màn hình. Nếu điện thoại khóa, Android yêu cầu mở khóa trước khi Jovi nghe lệnh. Chế độ này có thể tốn pin hơn. Với tiếng Việt, khung thử nhận dạng giọng nói của Android trước và chuyển sang Vosk ngoại tuyến khi phù hợp.
 
+## Hỏi đáp trực tuyến
+
+Gọi **“Jovi Jovi”**, rồi hỏi **“Tại sao bầu trời có màu xanh?”**. Khung nổi hiện lời nói nhận dạng được và câu trả lời. Jovi đọc thành tiếng nếu máy có giọng ngoại tuyến phù hợp.
+
+Jovi xử lý lệnh Android trước. Với câu hỏi nhận diện được, Jovi gửi phần văn bản của câu hỏi tới Gemini qua Internet. Tính năng hỏi Gemini không có lịch sử hội thoại và không bật Google Search.
+
 ## Lệnh chung
+
+Các tích hợp được hỗ trợ bật mặc định. Những quyền cần thiết vẫn do người dùng cấp trong Android.
 
 - Nói **Mở Lịch**, **Đọc màn hình**, **Bấm Tìm kiếm**, **Nhập cà phê**, **Cuộn xuống** hoặc **Quay lại**. Nút cần có nhãn duy nhất, còn lệnh nhập cần ô văn bản đang được chọn.
 - Nói **Đặt báo thức lúc 7 giờ 30** hoặc **Hẹn giờ 5 phút**. Ứng dụng Đồng hồ trên máy xử lý yêu cầu.
@@ -22,7 +30,7 @@ Trong Jovi, mở **Kết nối dữ liệu sức khỏe** và cấp quyền đ�
 
 ## Đọc thành tiếng
 
-- **Đọc tin nhắn vừa nhận** đọc nội dung xem trước mới nhất còn trong thông báo SMS mặc định, Messenger, Zalo hoặc WhatsApp. Bật ứng dụng trong thiết lập Jovi và cấp quyền **Đọc tin nhắn Jovi** trong cài đặt quyền đọc thông báo. Jovi chỉ lấy nội dung khi bạn yêu cầu.
+- **Đọc tin nhắn vừa nhận** đọc nội dung xem trước mới nhất còn trong thông báo SMS mặc định, Messenger, Zalo hoặc WhatsApp. Cấp quyền **Đọc tin nhắn Jovi** trong cài đặt quyền đọc thông báo. Jovi chỉ lấy nội dung khi bạn yêu cầu.
 - **Đọc file** mở trình chọn tệp Android. Chọn tệp văn bản UTF-8 (.txt) tối đa 100.000 ký tự. Bạn có thể thử **Bấm [tên tệp]** nếu trình chọn tệp cung cấp nhãn tương ứng cho Trợ năng.
 - **Dừng đọc** dừng phát. Tính năng dùng giọng đọc ngoại tuyến phù hợp với ngôn ngữ Jovi.
 
@@ -63,7 +71,11 @@ Trên Windows, chạy `.\gradlew.bat :app:assembleDebug` với Android SDK 36.1 
 Cài APK debug trên thiết bị hoặc máy ảo, cấp quyền micrô và bật Trợ năng theo hướng dẫn trên.
 
 1. Khi điện thoại đang mở khóa, nói **“Jovi Jovi”**. Kiểm tra khung nổi hiển thị chữ nhận dạng. Tắt màn hình khi khung đang mở, rồi mở khóa và gọi Jovi lần nữa.
-2. Kiểm tra Jovi mở ứng dụng đã được bật trong thiết lập. Thử lệnh TikTok và YouTube ở các mục trên khi những ứng dụng này đã được cài.
+2. Kiểm tra Jovi mở ứng dụng theo tên. Thử lệnh TikTok và YouTube ở các mục trên khi những ứng dụng này đã được cài.
 3. Trên điện thoại thật, thử lại câu gọi, lệnh tiếng Việt và chuyển sang nhận dạng ngoại tuyến khi dịch vụ nhận dạng của Android không khả dụng.
 
 Xem [nhật ký thay đổi](CHANGELOG.md) để biết kết quả đã xác minh.
+
+## Triển khai hỏi đáp
+
+Chạy `node server/jovi-ai.mjs` với khóa dự án trong biến môi trường `GEMINI_API_KEY` của máy chủ. Dịch vụ mặc định nghe tại `127.0.0.1:8080`. Đưa tuyến `POST /v1/question` ra qua HTTPS và đặt `JOVI_AI_ENDPOINT` thành URL đầy đủ của tuyến khi build APK. Bản build thiếu URL vẫn chạy lệnh Android và báo hỏi đáp trực tuyến chưa khả dụng. Máy chủ giới hạn lưu lượng theo tiến trình, vì vậy môi trường nhiều bản sao cần giới hạn chung tại cổng HTTPS.

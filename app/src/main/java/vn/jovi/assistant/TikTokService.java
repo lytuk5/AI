@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 public final class TikTokService extends AccessibilityService {
     static final String[] PACKAGES = {"com.zhiliaoapp.musically", "com.ss.android.ugc.trill"};
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Object pendingCommand = new Object();
     private Button control;
     private VoiceInput voice;
     private WakePanel wakePanel;
@@ -50,7 +51,9 @@ public final class TikTokService extends AccessibilityService {
 
     static void dismissWakePanel() {
         TikTokService service = active.get();
-        if (service != null && service.wakePanel != null) service.wakePanel.close();
+        if (service == null) return;
+        service.cancelPendingCommand();
+        if (service.wakePanel != null) service.wakePanel.close();
     }
 
     static boolean openLockscreenWake() {
@@ -63,7 +66,7 @@ public final class TikTokService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         voice = new VoiceInput(this);
-        wakePanel = new WakePanel(this, this::runVoiceCommand, this::activeWindowId);
+        wakePanel = new WakePanel(this, this::runVoiceCommand, this::activeWindowId, this::cancelPendingCommand);
         active = new WeakReference<>(this);
         scheduleWindowCheck();
     }
@@ -73,13 +76,13 @@ public final class TikTokService extends AccessibilityService {
     }
 
     private boolean isTikTok(AccessibilityNodeInfo root) {
-        return AppAccess.allows(this, "TikTok") && root != null && root.getPackageName() != null
-                && Arrays.asList(PACKAGES).contains(root.getPackageName().toString());
+        CharSequence name = root == null ? null : root.getPackageName();
+        return name != null && Arrays.asList(PACKAGES).contains(name.toString());
     }
 
     private boolean isYouTube(AccessibilityNodeInfo root) {
         CharSequence name = root == null ? null : root.getPackageName();
-        return AppAccess.allows(this, "YouTube") && name != null && YouTubeSearch.PACKAGE.contentEquals(name);
+        return name != null && YouTubeSearch.PACKAGE.contentEquals(name);
     }
 
     private boolean isSupported(AccessibilityNodeInfo root) {
@@ -130,7 +133,7 @@ public final class TikTokService extends AccessibilityService {
         int windowId = root.getWindowId();
         dismissWakePanel();
         voice.listen(() -> message(getString(R.string.listening)),
-                phrase -> runVoiceCommand(this, windowId, phrase, this::message), this::message);
+                phrase -> runVoiceCommand(this, windowId, phrase, this::message, null), this::message);
     }
 
     private int activeWindowId() {
@@ -138,7 +141,13 @@ public final class TikTokService extends AccessibilityService {
         return root == null ? -1 : root.getWindowId();
     }
 
-    private void runVoiceCommand(android.content.Context display, int windowId, String phrase, Consumer<String> feedback) {
+    private void cancelPendingCommand() {
+        commandGeneration++;
+        handler.removeCallbacksAndMessages(pendingCommand);
+    }
+
+    private void runVoiceCommand(android.content.Context display, int windowId, String phrase,
+                                 Consumer<String> feedback, Consumer<String> askQuestion) {
         if (!getSystemService(PowerManager.class).isInteractive()
                 || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) return;
         String command = VoiceInput.command(phrase);
@@ -148,9 +157,9 @@ public final class TikTokService extends AccessibilityService {
             }
             return;
         }
-        int generation = ++commandGeneration;
+        cancelPendingCommand();
+        int generation = commandGeneration;
         if (CommandParser.isCancel(command)) {
-            handler.removeCallbacksAndMessages(null);
             feedback.accept(display.getString(R.string.command_cancelled));
             return;
         }
@@ -164,7 +173,7 @@ public final class TikTokService extends AccessibilityService {
         }
         CharSequence packageName = root == null ? null : root.getPackageName();
         if (packageName != null && sameWindow(windowId, root.getWindowId()) && AppPolicy.canControl(this, packageName.toString())) {
-            if (isYouTube(root) && handleYouTube(display, root, phrase, feedback)) return;
+            if (isYouTube(root) && handleYouTube(display, root, phrase, generation, feedback)) return;
             if (isTikTok(root) && isNextVideo(command)) {
                 nextVideo(display, feedback);
                 return;
@@ -176,7 +185,7 @@ public final class TikTokService extends AccessibilityService {
         }
         if (ReaderActivity.run(display, phrase, feedback) || HealthCommands.run(display, phrase, feedback)
                 || ClockCommands.run(display, phrase, feedback)) return;
-        AppCommands.run(display, phrase, feedback);
+        AppCommands.run(display, phrase, feedback, askQuestion);
     }
 
     static boolean sameWindow(int expected, int current) {
@@ -199,7 +208,7 @@ public final class TikTokService extends AccessibilityService {
             } else {
                 feedback.accept(display.getString(R.string.result_missing, sequence.result()));
             }
-        }, 500);
+        }, pendingCommand, 500);
     }
 
     private static boolean isNextVideo(String command) {
@@ -210,7 +219,7 @@ public final class TikTokService extends AccessibilityService {
         };
     }
 
-    private boolean handleYouTube(android.content.Context display, AccessibilityNodeInfo root, String phrase,
+    private boolean handleYouTube(android.content.Context display, AccessibilityNodeInfo root, String phrase, int generation,
                                   Consumer<String> feedback) {
         if (YouTubeSearch.handle(display, phrase, true, feedback)) return true;
         String command = VoiceInput.command(phrase);
@@ -221,14 +230,15 @@ public final class TikTokService extends AccessibilityService {
             return true;
         }
         switch (command) {
-            case "pause", "pause video", "tạm dừng", "dừng video" -> playback(display, root, true, feedback);
-            case "resume", "resume playback", "phát tiếp", "tiếp tục phát" -> playback(display, root, false, feedback);
+            case "pause", "pause video", "tạm dừng", "dừng video" -> playback(display, root, true, generation, feedback);
+            case "resume", "resume playback", "phát tiếp", "tiếp tục phát" -> playback(display, root, false, generation, feedback);
             default -> { return false; }
         }
         return true;
     }
 
-    private void playback(android.content.Context display, AccessibilityNodeInfo root, boolean pause, Consumer<String> feedback) {
+    private void playback(android.content.Context display, AccessibilityNodeInfo root, boolean pause,
+                          int generation, Consumer<String> feedback) {
         if (YouTubeControls.playback(root, pause)) {
             feedback.accept(display.getString(R.string.command_done));
             return;
@@ -237,20 +247,21 @@ public final class TikTokService extends AccessibilityService {
             feedback.accept(display.getString(R.string.player_missing));
             return;
         }
-        retryPlayback(display, root.getWindowId(), pause, 4, feedback);
+        retryPlayback(display, root.getWindowId(), pause, generation, 4, feedback);
     }
 
-    private void retryPlayback(android.content.Context display, int windowId, boolean pause, int remaining,
+    private void retryPlayback(android.content.Context display, int windowId, boolean pause, int generation, int remaining,
                                Consumer<String> feedback) {
         handler.postDelayed(() -> {
+            if (generation != commandGeneration || !getSystemService(PowerManager.class).isInteractive()) return;
             AccessibilityNodeInfo current = getRootInActiveWindow();
             if (!isYouTube(current) || current.getWindowId() != windowId
                     || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)
                     || getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) return;
             if (YouTubeControls.playback(current, pause)) feedback.accept(display.getString(R.string.command_done));
-            else if (remaining > 1) retryPlayback(display, windowId, pause, remaining - 1, feedback);
+            else if (remaining > 1) retryPlayback(display, windowId, pause, generation, remaining - 1, feedback);
             else feedback.accept(display.getString(R.string.player_missing));
-        }, 200);
+        }, pendingCommand, 200);
     }
 
     private void nextVideo(android.content.Context display, Consumer<String> feedback) {

@@ -29,22 +29,25 @@ import android.widget.TextView;
 
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
+import java.util.concurrent.Future;
 
 final class WakePanel {
     interface CommandHandler {
-        void run(Context display, int windowId, String phrase, Consumer<String> feedback);
+        void run(Context display, int windowId, String phrase, Consumer<String> feedback, Consumer<String> askQuestion);
     }
 
     private final Context context;
     private final WindowManager windows;
     private final CommandHandler commands;
     private final IntSupplier activeWindow;
+    private final Runnable cancelPendingCommand;
     private final Communication communication = new Communication();
     private TextToSpeech speech;
     private boolean speechReady;
     private int promptGeneration;
     private boolean speechPausesWake;
     private VoiceInput voice;
+    private Future<?> question;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable dismiss = this::close;
     private LinearLayout panel;
@@ -55,10 +58,11 @@ final class WakePanel {
         }
     };
 
-    WakePanel(Context context, CommandHandler commands, IntSupplier activeWindow) {
+    WakePanel(Context context, CommandHandler commands, IntSupplier activeWindow, Runnable cancelPendingCommand) {
         this.context = context;
         this.commands = commands;
         this.activeWindow = activeWindow;
+        this.cancelPendingCommand = cancelPendingCommand;
         windows = context.getSystemService(WindowManager.class);
         speech = new TextToSpeech(context, result -> handler.post(() -> {
             speechReady = speech != null && result == TextToSpeech.SUCCESS;
@@ -112,7 +116,15 @@ final class WakePanel {
         status.setPadding(0, dp(6), 0, 0);
         status.setText(display.getString(R.string.voice_preparing));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        card.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        var answerScroll = new android.widget.ScrollView(display) {
+            @Override protected void onMeasure(int width, int height) {
+                int limit = MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED
+                        ? dp(184) : Math.min(MeasureSpec.getSize(height), dp(184));
+                super.onMeasure(width, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
+        answerScroll.addView(status);
+        card.addView(answerScroll, new LinearLayout.LayoutParams(-1, -2));
 
         int screen = context.getResources().getConfiguration().screenWidthDp;
         var params = new WindowManager.LayoutParams(dp(Math.min(272, Math.max(1, screen - 24))), -2,
@@ -146,6 +158,7 @@ final class WakePanel {
     }
 
     private void listen(Context display, View card, TextView transcript, TextView status, boolean queryReply) {
+        cancelPendingCommand.run();
         int windowId = activeWindow.getAsInt();
         boolean readingAtStart = ReaderActivity.isReading();
         voice.listenInPanel(() -> status.setText(display.getString(R.string.listening)), text -> showTranscript(transcript, text),
@@ -178,7 +191,8 @@ final class WakePanel {
                     String command = queryReply && !cancelled ? "tìm video " + text + " trên YouTube" : text;
                     handler.removeCallbacks(dismiss);
                     handler.postDelayed(dismiss, 15000);
-                    commands.run(display, windowId, command, response -> respond(display, card, status, response));
+                    commands.run(display, windowId, command, response -> respond(display, card, status, response),
+                            prompt -> askGemini(display, card, status, prompt));
                 }, error -> {
                     communication.clear();
                     respond(display, card, status, error);
@@ -190,6 +204,10 @@ final class WakePanel {
     }
 
     void close() {
+        if (question != null) {
+            question.cancel(true);
+            question = null;
+        }
         communication.clear();
         promptGeneration++;
         handler.removeCallbacks(dismiss);
@@ -204,10 +222,21 @@ final class WakePanel {
             voice = null;
         }
         if (panel != null) {
+            cancelPendingCommand.run();
             var attached = panel;
             panel = null;
             if (attached.isAttachedToWindow()) windows.removeView(attached);
         }
+    }
+
+    private void askGemini(Context display, View card, TextView status, String prompt) {
+        status.setText(R.string.ai_waiting);
+        handler.removeCallbacks(dismiss);
+        handler.postDelayed(dismiss, 40000);
+        question = GeminiQuestion.ask(display, handler, prompt, answer -> {
+            question = null;
+            respond(display, card, status, answer);
+        });
     }
 
     void destroy() {

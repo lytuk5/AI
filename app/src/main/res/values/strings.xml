@@ -27,10 +27,7 @@
     <string name="player_missing">Video controls are unavailable.</string>
     <string name="swipe_failed">Could not swipe in TikTok.</string>
     <string name="language">Language · Ngôn ngữ</string>
-    <string name="configure_jovi">Set up Jovi</string>
-    <string name="choose_apps">Choose access for these app integrations</string>
     <string name="save_access">Save and continue</string>
-    <string name="access_required">Allow this app in Set up Jovi first.</string>
     <string name="voice_timeout">Speech recognition did not respond. Check your voice service and try again.</string><string name="voice_network">Speech recognition could not connect. Check your network and try again.</string>
     <string name="offline_voice">Use offline voice input</string>
     <string name="system_voice">Use Android voice input</string>
@@ -88,4 +85,22 @@
     <string name="wake_screen_off_toggle">Listen for “Jovi Jovi” with the screen off (uses more battery)</string>
     <string name="wake_screen_off_notification">Listening for “Jovi Jovi”, including with the screen off.</string>
     <string name="wake_unlock_prompt">Jovi heard you. Unlock your phone to give a command.</string>
+    <string name="reader_retry">Try again</string>
+    <string name="health_steps_title">Steps today</string>
+    <string name="health_sleep_title">Last night’s sleep</string>
+    <string name="health_heart_title">Latest heart rate</string>
+    <string name="health_steps_empty">No step data for today.</string>
+    <string name="health_steps_result">Steps today: %1$d.</string>
+    <string name="health_sleep_empty">No sleep data for last night.</string>
+    <string name="health_sleep_result">Last night’s sleep: %1$d h %2$d min.</string>
+    <string name="health_heart_empty">No heart rate data in the last 30 days.</string>
+    <string name="health_heart_result">Your latest heart rate was %1$d beats per minute. Recorded at %2$s.</string>
+    <string name="health_open_in_jovi">Open Health Connect in Jovi.</string>
+    <string name="wake_notification_required">Allow Jovi notifications to use hands-free listening.</string>
+    <string name="ai_limited">Gemini has reached a usage limit. Try again later.</string>
+    <string name="ai_failed">Could not get a response from Gemini. Check your connection and try again.</string>
+    <string name="ai_no_answer">Gemini did not return an answer.</string>
+    <string name="ai_waiting">Asking the online assistant…</string>
+    <string name="ai_unavailable">Online answers are currently unavailable.</string>
+    <string name="ai_question_too_long">Ask a shorter question.</string>
 </resources>
