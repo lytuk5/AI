@@ -8,8 +8,6 @@
     <string name="home_settings_show">Mở cài đặt</string>
     <string name="home_settings_hide">Ẩn cài đặt</string>
     <string name="examples">Lệnh mẫu</string>
-    <string name="example_tiktok">“Mở TikTok”</string>
-    <string name="example_youtube">“Tìm bài hát Believer trên YouTube”</string>
     <string name="controls">Điều khiển trong ứng dụng</string>
     <string name="accessibility_hint">Bật Trợ năng để Jovi đọc và điều khiển màn hình được hỗ trợ khi bạn ra lệnh.</string>
     <string name="accessibility_button">Mở cài đặt Trợ năng</string>
@@ -27,7 +25,6 @@
     <string name="player_missing">Chưa thấy nút điều khiển của video.</string>
     <string name="swipe_failed">Chưa lướt được trên TikTok.</string>
     <string name="language">Ngôn ngữ · Language</string>
-    <string name="save_access">Lưu và tiếp tục</string>
     <string name="voice_timeout">Dịch vụ nhận dạng không phản hồi. Hãy kiểm tra dịch vụ giọng nói rồi thử lại.</string><string name="voice_network">Không kết nối được dịch vụ nhận dạng. Hãy kiểm tra mạng rồi thử lại.</string>
     <string name="offline_voice">Nhận dạng ngoại tuyến</string>
     <string name="system_voice">Dùng nhập giọng nói Android</string>
@@ -46,7 +43,6 @@
     <string name="wake_failed">Không bật được chế độ nghe nền.</string>
     <string name="wake_unlock">Mở khóa điện thoại để thực hiện lệnh.</string>
     <string name="health_setup">Kết nối dữ liệu sức khỏe</string>
-    <string name="blocked_apps">Ứng dụng loại trừ khỏi điều khiển giọng nói</string>
     <string name="clock_requested">Đã chuyển yêu cầu sang ứng dụng Đồng hồ.</string>
     <string name="clock_unavailable">Không có ứng dụng Đồng hồ hỗ trợ yêu cầu này.</string>
     <string name="clock_invalid">Hãy nói giờ, ví dụ 07:30, hoặc thời lượng từ 1 giây đến 24 giờ.</string>
@@ -97,10 +93,10 @@
     <string name="health_heart_result">Nhịp tim lần ghi gần nhất là %1$d nhịp mỗi phút, lúc %2$s.</string>
     <string name="health_open_in_jovi">Vui lòng mở mục Health Connect trong Jovi.</string>
     <string name="wake_notification_required">Cho phép thông báo của Jovi để dùng tính năng nghe rảnh tay.</string>
-    <string name="ai_limited">Gemini đã đạt giới hạn sử dụng. Hãy thử lại sau.</string>
-    <string name="ai_failed">Không lấy được câu trả lời từ Gemini. Hãy kiểm tra kết nối và thử lại.</string>
-    <string name="ai_no_answer">Gemini không trả về câu trả lời.</string>
-    <string name="ai_waiting">Đang hỏi trợ lý trực tuyến…</string>
+    <string name="ai_limited">Dịch vụ tra cứu đang giới hạn số lượt. Bạn thử lại sau nhé.</string>
+    <string name="ai_failed">Chưa tra cứu được câu trả lời. Bạn thử lại sau nhé.</string>
+    <string name="ai_no_answer">Mình chưa tìm được thông tin đủ tin cậy để trả lời.</string>
+    <string name="ai_waiting">Đang tra cứu và chọn lọc thông tin…</string>
     <string name="ai_unavailable">Tính năng hỏi đáp trực tuyến hiện chưa khả dụng.</string>
     <string name="ai_question_too_long">Hãy hỏi một câu ngắn hơn.</string>
 </resources>

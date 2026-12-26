@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="type_command">Nhập lệnh</string>
+    <string name="offline_short">Ngoại tuyến</string>
+    <string name="system_short">Mic Android</string>
+    <string name="input_hint">Nhập lệnh hoặc câu hỏi</string>
+    <string name="reply_hint">Nhập câu trả lời</string>
+    <string name="run_command">Tiếp tục</string>
+    <string name="example_time">Bây giờ là mấy giờ?</string>
+    <string name="example_help">Bạn có thể làm gì?</string>
+    <string name="example_timer">Hẹn giờ 5 phút</string>
+    <string name="example_draft">Soạn tin nhắn</string>
+    <string name="wake_toggle">Nghe “Jovi Jovi” khi mở khóa</string>
+    <string name="wake_stopped">Đã tắt nghe nền. Bạn vẫn có thể nói hoặc nhập lệnh.</string>
+    <string name="online_title">Hỏi đáp</string>
+    <string name="online_toggle">Tự tra cứu câu hỏi trên mạng</string>
+    <string name="online_notice">Jovi gửi nội dung tra cứu đến %1$s. Tránh hỏi về thông tin riêng tư. Câu hỏi về ngày, giờ và cách dùng được xử lý trên máy.</string>
+    <string name="online_disabled">Bạn có thể bật tra cứu trên mạng trong cài đặt Jovi.</string>
+    <string name="action_confirm">Bạn muốn thực hiện “%1$s”? Hãy nói “Xác nhận” hoặc “Hủy”.</string>
+    <string name="action_yes">Xác nhận</string>
+    <string name="screen_help">Hãy bật Trợ năng và gọi “Jovi Jovi” ngay trong ứng dụng cần điều khiển.</string>
+    <string name="search_info">Câu hỏi kiến thức được tra cứu qua %1$s. Bạn có thể tắt trong cài đặt.</string>
+    <string name="search_off">Tra cứu trên mạng đang tắt.</string>
+    <string name="example_search">Trí tuệ nhân tạo là gì?</string>
+    <string name="example_battery">Pin còn bao nhiêu?</string>
+    <string name="usage_note">Gọi “Jovi Jovi” sau khi bật nghe nền. Mở khóa để ra lệnh. Jovi có thể mở ứng dụng được phép và trả lời ngay khi bạn hỏi giờ hoặc pin.</string>
+    <string name="local_thinking">Đang xử lý trên thiết bị…</string>
+    <string name="call_allowed">Đã cấp quyền danh bạ và gọi điện.</string>
+    <string name="call_missing_phone">Đã cho phép đọc danh bạ. Chưa cấp quyền gọi điện.</string>
+    <string name="call_missing_contacts">Đã cho phép gọi điện. Chưa cấp quyền đọc danh bạ.</string>
+</resources>

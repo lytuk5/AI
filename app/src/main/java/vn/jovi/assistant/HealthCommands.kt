@@ -93,12 +93,19 @@ internal enum class HealthMetric(val title: Int, val permission: String) {
 object HealthCommands {
     internal const val EXTRA_METRIC = "vn.jovi.assistant.extra.HEALTH_METRIC"
     private val accents = Regex("\\p{M}+")
-    private val steps = Regex("\\b(buoc chan|bao nhieu buoc|so buoc|steps|step count)\\b")
+    private val steps = Regex("\\b(buoc chan|bao nhieu buoc|may buoc|so buoc|steps|step count)\\b")
     private val sleep = Regex("\\b(giac ngu|ngu dem qua|dem qua (?:toi |minh )?ngu|ngu hom qua|last night.s sleep|sleep duration)\\b")
     private val heart = Regex("\\b(nhip tim|heart rate)\\b")
     private val setup = Regex("^(mo|ket noi|cai dat|open|set up) health connect$")
     private val negated = Regex("^(dung|khong|do not|don't|cancel|huy)\\b")
     private val definition = Regex("^what (?:is|are) (?:heart rate|steps?|sleep(?: duration)?)$| la gi$")
+
+    @JvmStatic
+    fun handles(phrase: String): Boolean {
+        val text = CommandParser.foldAccents(CommandParser.command(phrase))
+        return setup.matches(text) || (!definition.containsMatchIn(text) && !negated.containsMatchIn(text)
+                && (steps.containsMatchIn(text) || sleep.containsMatchIn(text) || heart.containsMatchIn(text)))
+    }
 
     @JvmStatic
     fun run(context: Context, phrase: String, feedback: Consumer<String>): Boolean {

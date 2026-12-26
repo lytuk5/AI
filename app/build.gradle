@@ -20,8 +20,8 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 22
-        versionName '1.5.2-beta'
+        versionCode 24
+        versionName '1.6.1-beta'
         buildConfigField 'String', 'AI_ENDPOINT', groovy.json.JsonOutput.toJson(aiEndpoint)
     }
     buildFeatures { buildConfig = true }

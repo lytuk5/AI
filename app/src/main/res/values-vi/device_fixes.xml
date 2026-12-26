@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clock_past">Hôm nay đã qua giờ này. Hãy chọn giờ muộn hơn hoặc nói rõ “ngày mai”.</string>
+    <string name="clock_manual_date">Chưa đặt báo thức. Để tránh nhầm ngày, bạn hãy chọn %1$s ngày %2$s trong ứng dụng Đồng hồ.</string>
+    <string name="clock_requested_date">Đã chuyển yêu cầu báo thức lúc %1$s ngày %2$s sang Đồng hồ. Bạn hãy kiểm tra lại trong ứng dụng.</string>
+    <string name="clock_check_date">Ngày hoặc giờ đã thay đổi. Bạn hãy nói lại giờ báo thức.</string>
+</resources>

@@ -1,121 +1,262 @@
 package vn.jovi.assistant;
 
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.provider.Telephony;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat;
 
 import java.lang.ref.WeakReference;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 public final class MessageNotifications extends NotificationListenerService {
+    // NotificationListenerService callbacks, ReaderActivity and voice commands run on the main thread.
     private static WeakReference<MessageNotifications> connected = new WeakReference<>(null);
-    private static ReplyTarget lastRead;
-    private static final Pattern SECRET = Pattern.compile(
-            "otp|passcode|one.time|verification|security code|your code|mã xác thực|mã xác minh|mã bảo mật|mật khẩu");
+    private static final MessageReadSession session = new MessageReadSession();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable expire = () -> {
+        if (connected.get() == this) clearReplyTarget();
+    };
 
-    @Override public void onListenerConnected() { connected = new WeakReference<>(this); }
+    private final BroadcastReceiver invalidations = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (connected.get() != MessageNotifications.this) return;
+            Read read = session.selected();
+            if (read != null && (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+                    || (intent.getData() != null
+                    && read.packageName().equals(intent.getData().getSchemeSpecificPart())))) {
+                clearReplyTarget();
+            }
+        }
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener accessChanged = (prefs, key) -> {
+        Read read = session.selected();
+        if (connected.get() == this && read != null
+                && (key == null || key.equals("initial_inventory") || key.equals("app." + read.packageName())
+                    || key.equals(AppAccess.Scope.MESSAGES.key(read.packageName())))) {
+            clearReplyTarget();
+        }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        observe(new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        var packages = new IntentFilter(Intent.ACTION_PACKAGE_REMOVED);
+        packages.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        packages.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        packages.addDataScheme("package");
+        observe(packages);
+        getSharedPreferences("app_access", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(accessChanged);
+    }
+
+    private void observe(IntentFilter filter) {
+        androidx.core.content.ContextCompat.registerReceiver(this, invalidations, filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    @Override public void onListenerConnected() {
+        clearReplyTarget();
+        connected = new WeakReference<>(this);
+    }
 
     @Override public void onListenerDisconnected() {
         if (connected.get() == this) {
+            clearReplyTarget();
             connected.clear();
-            lastRead = null;
         }
+    }
+
+    @Override public void onDestroy() {
+        onListenerDisconnected();
+        main.removeCallbacks(expire);
+        unregisterReceiver(invalidations);
+        getSharedPreferences("app_access", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(accessChanged);
+        super.onDestroy();
+    }
+
+    @Override public void onNotificationPosted(StatusBarNotification item) { invalidateIfSelected(item); }
+    @Override public void onNotificationRemoved(StatusBarNotification item) { invalidateIfSelected(item); }
+
+    private void invalidateIfSelected(StatusBarNotification item) {
+        var read = session.selected();
+        if (connected.get() == this && read != null && item != null && read.key().equals(item.getKey())) {
+            clearReplyTarget();
+        }
+    }
+
+    static void clearReplyTarget() {
+        var service = connected.get();
+        if (service != null) service.main.removeCallbacks(service.expire);
+        session.clear();
     }
 
     static boolean available() { return connected.get() != null; }
 
-    static String latest() {
-        lastRead = null;
-        MessageNotifications service = connected.get();
-        if (service == null) return null;
-        StatusBarNotification[] notifications;
-        try {
-            notifications = service.getActiveNotifications();
-        } catch (SecurityException error) {
-            return null;
-        }
-        if (notifications == null) return null;
-        String sms = Telephony.Sms.getDefaultSmsPackage(service);
-        String latest = null;
-        long newest = Long.MIN_VALUE;
-        for (var item : notifications) {
-            String name = item.getPackageName();
-            String app = switch (name) {
-                case "com.facebook.orca" -> "Messenger";
-                case "com.zing.zalo" -> "Zalo";
-                case "com.whatsapp" -> "WhatsApp";
-                default -> name.equals(sms) ? "SMS" : null;
-            };
-            Notification notification = item.getNotification();
-            if (app == null || item.getPostTime() <= newest
-                    || !AppPolicy.canLaunch(service, name)) continue;
-            String candidate = preview(notification);
-            if (candidate == null) continue;
-            newest = item.getPostTime();
-            latest = candidate;
-            var title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
-            lastRead = title == null ? null : new ReplyTarget(item.getKey(), name, item.getPostTime(), title.toString());
-        }
-        return latest;
+    private boolean accessible() {
+        return WakeService.canHearCommand(this) && getSystemService(NotificationManager.class)
+                .isNotificationListenerAccessGranted(new ComponentName(this, MessageNotifications.class));
     }
 
-    record ReplyTarget(String key, String packageName, long posted, String conversation) {}
+    record Endpoint(PendingIntent intent, String resultKey) {}
+    record Read(String key, String packageName, long posted, String app, String conversation,
+                String text, Endpoint endpoint) {}
+    record ReplyTarget(String key, String packageName, long posted, String app, String conversation, long readAt) {}
+
+    static Read latest(Runnable onInvalidated) {
+        clearReplyTarget();
+        var service = connected.get();
+        if (service == null) return null;
+        try {
+            if (!service.accessible()) return null;
+            var notifications = service.getActiveNotifications();
+            if (notifications == null) return null;
+            Read newest = null;
+            for (var item : notifications) {
+                if (item == null || (newest != null && item.getPostTime() <= newest.posted())) continue;
+                try {
+                    var candidate = service.snapshot(item);
+                    if (candidate != null) newest = candidate;
+                } catch (RuntimeException malformedNotification) {
+                    // One invalid preview must not block other messages.
+                }
+            }
+            if (newest != null) {
+                session.begin(newest, onInvalidated);
+                service.expireAfter(300_000L); // Also limit stalled TTS and an unattended preview.
+            }
+            return newest;
+        } catch (RuntimeException malformedOrRemoved) {
+            clearReplyTarget();
+            return null;
+        }
+    }
+
+    private void expireAfter(long millis) {
+        main.removeCallbacks(expire);
+        main.postDelayed(expire, millis);
+    }
+
+    private Read snapshot(StatusBarNotification item) {
+        var app = appName(item);
+        if (app == null) return null;
+        var notification = item.getNotification();
+        var candidate = preview(notification);
+        if (candidate == null) return null;
+        var title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
+        var conversation = title == null ? null : title.toString();
+        Endpoint endpoint = MessageDraft.validBody(conversation) ? replyEndpoint(item) : null;
+        // In a group, the sender in the preview may differ from the conversation receiving the reply.
+        if (endpoint != null && !candidate.startsWith(conversation + ". ")) {
+            candidate = conversation + ". " + candidate;
+        }
+        return new Read(item.getKey(), item.getPackageName(), item.getPostTime(),
+                app, conversation, app + ". " + candidate, endpoint);
+    }
+
+    private String appName(StatusBarNotification item) {
+        if (!Process.myUserHandle().equals(item.getUser())) return null;
+        String name = item.getPackageName();
+        if (!AppPolicy.canReadMessages(this, name)) return null;
+        if (name.equals(Telephony.Sms.getDefaultSmsPackage(this))) return "SMS";
+        // Other messenger apps must publish a structured chat, not merely set CATEGORY_MESSAGE.
+        if (!"com.facebook.orca".equals(name) && !"com.zing.zalo".equals(name) && !"com.whatsapp".equals(name)
+                && NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(item.getNotification()) == null) {
+            return null;
+        }
+        try {
+            var pm = getPackageManager();
+            var app = pm.getApplicationInfo(name, 0);
+            String label = app.loadLabel(pm).toString();
+            return MessageDraft.validBody(label) && !MessagePrivacy.protectedText(label) ? label : null;
+        } catch (PackageManager.NameNotFoundException missing) {
+            return null;
+        }
+    }
+
+    private static Endpoint replyEndpoint(StatusBarNotification item) {
+        var actions = item.getNotification().actions;
+        if (actions == null) return null;
+        Endpoint result = null;
+        for (var action : actions) {
+            if (action == null) continue;
+            var inputs = action.getRemoteInputs();
+            if (action.getSemanticAction() != Notification.Action.SEMANTIC_ACTION_REPLY
+                    || (Build.VERSION.SDK_INT >= 31 && action.isAuthenticationRequired())
+                    || action.actionIntent == null
+                    || (Build.VERSION.SDK_INT >= 31 && action.actionIntent.isImmutable())
+                    || !item.getPackageName().equals(action.actionIntent.getCreatorPackage())
+                    || !Process.myUserHandle().equals(action.actionIntent.getCreatorUserHandle())
+                    || inputs == null || inputs.length != 1 || inputs[0] == null
+                    || !inputs[0].getAllowFreeFormInput()) continue;
+            if (result != null) return null;
+            result = new Endpoint(action.actionIntent, inputs[0].getResultKey());
+        }
+        return result;
+    }
+
+    // Require both the original read instance and unaltered notification, body and reply endpoint.
+    static boolean current(Read read) {
+        if (read == null || session.selected() != read) return false;
+        var service = connected.get();
+        try {
+            if (service != null && service.accessible()) {
+                var items = service.getActiveNotifications(new String[]{read.key()});
+                if (items != null && items.length == 1 && read.equals(service.snapshot(items[0]))) return true;
+            }
+        } catch (RuntimeException changed) {
+            // Permission, notification or application changed during selection.
+        }
+        clearReplyTarget();
+        return false;
+    }
+
+    static boolean complete(Read read) {
+        if (!current(read) || !session.complete(read, SystemClock.elapsedRealtime())) return false;
+        if (session.selected() == null) clearReplyTarget();
+        else connected.get().expireAfter(120_000L);
+        return true;
+    }
+
+    static void discard(Read read) {
+        if (read != null && session.selected() == read) clearReplyTarget();
+    }
 
     static ReplyTarget replyTarget() {
-        return replyAction(lastRead) == null ? null : lastRead;
-    }
-
-    private static Notification.Action replyAction(ReplyTarget target) {
-        var service = connected.get();
-        if (service == null || target == null) return null;
-        try {
-            var items = service.getActiveNotifications(new String[]{target.key()});
-            if (items == null || items.length != 1) return null;
-            var item = items[0];
-            var notification = item.getNotification();
-            var title = notification.extras == null ? null : notification.extras.getCharSequence(Notification.EXTRA_TITLE);
-            if (!target.packageName().equals(item.getPackageName()) || item.getPostTime() != target.posted()
-                    || title == null || !target.conversation().contentEquals(title)
-                    || !AppPolicy.canLaunch(service, item.getPackageName())
-                    || preview(notification) == null || notification.actions == null) return null;
-            Notification.Action result = null;
-            for (var action : notification.actions) {
-                var inputs = action.getRemoteInputs();
-                if (action.getSemanticAction() != Notification.Action.SEMANTIC_ACTION_REPLY
-                        || (Build.VERSION.SDK_INT >= 31 && action.isAuthenticationRequired())
-                        || action.actionIntent == null
-                        || !item.getPackageName().equals(action.actionIntent.getCreatorPackage())
-                        || inputs == null || inputs.length != 1 || !inputs[0].getAllowFreeFormInput()) continue;
-                if (result != null) return null;
-                result = action;
-            }
-            return result;
-        } catch (SecurityException failure) {
-            return null;
-        }
+        var target = session.target(SystemClock.elapsedRealtime());
+        return target != null && current(session.selected()) ? target : null;
     }
 
     static boolean reply(ReplyTarget target, String text) {
-        var action = replyAction(target);
-        if (action == null) return false;
-        var inputs = action.getRemoteInputs();
-        var results = new Bundle();
-        results.putCharSequence(inputs[0].getResultKey(), text);
-        var intent = new Intent();
-        RemoteInput.addResultsToIntent(inputs, intent, results);
+        if (target == null || target != replyTarget()) return false;
+        var service = connected.get();
+        var endpoint = session.selected().endpoint();
+        clearReplyTarget(); // Single use, including a failed or cancelled dispatch.
+        if (service == null || endpoint == null || !MessageDraft.validBody(text)) return false;
         try {
-            action.actionIntent.send(connected.get(), 0, intent);
-            lastRead = null;
+            var inputs = new RemoteInput[]{new RemoteInput.Builder(endpoint.resultKey()).build()};
+            var results = new Bundle();
+            results.putCharSequence(endpoint.resultKey(), text);
+            var intent = new Intent();
+            RemoteInput.addResultsToIntent(inputs, intent, results);
+            if (!service.accessible()) return false;
+            endpoint.intent().send(service, 0, intent);
             return true;
-        } catch (PendingIntent.CanceledException | SecurityException failure) {
+        } catch (PendingIntent.CanceledException | RuntimeException failure) {
             return false;
         }
     }
@@ -127,6 +268,7 @@ public final class MessageNotifications extends NotificationListenerService {
         if (extras == null) return null;
         CharSequence body = extras.getCharSequence(Notification.EXTRA_TEXT);
         CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
+        if (title != null && MessagePrivacy.protectedText(title.toString())) return null;
         var style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
         if (style != null && !style.getMessages().isEmpty()) {
             var messages = style.getMessages();
@@ -140,6 +282,6 @@ public final class MessageNotifications extends NotificationListenerService {
         }
         if (body == null || body.toString().trim().isEmpty()) return null;
         String candidate = title == null ? body.toString() : title + ". " + body;
-        return SECRET.matcher(candidate.toLowerCase(Locale.ROOT)).find() ? null : candidate;
+        return candidate.length() > 3000 || MessagePrivacy.protectedText(candidate) ? null : candidate;
     }
 }

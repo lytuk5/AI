@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unavailable">Android could not perform this action on this device.</string>
+    <string name="device_battery">Battery level is %1$d%%.</string>
+    <string name="device_charging">Battery level is %1$d%% and charging.</string>
+    <string name="device_no_flash">No rear flashlight is available.</string>
+    <string name="device_torch_busy">The flashlight is unavailable. Close any app using the camera and try again.</string>
+    <string name="device_flash_on">Flashlight on.</string>
+    <string name="device_flash_off">Flashlight off.</string>
+    <string name="device_volume">Media volume is %1$d%%.</string>
+    <string name="device_volume_invalid">Choose a media volume from 0 to 100 percent.</string>
+    <string name="device_wifi">Use the Wi-Fi switch in Android settings.</string>
+    <string name="device_bluetooth">Use the Bluetooth switch in Android settings.</string>
+</resources>

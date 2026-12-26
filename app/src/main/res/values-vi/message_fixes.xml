@@ -1,0 +1,7 @@
+<resources>
+    <string name="reply_reselect">Trả lời nhanh chỉ dùng được với thông báo vừa đọc. Hãy mở đúng cuộc trò chuyện hoặc đọc lại thông báo của người cần nhắn rồi nói “Trả lời là” kèm nội dung.</string>
+    <string name="draft_channel_unclear">Hãy nói tên một người nhận và một ứng dụng trước nội dung tin nhắn. Ví dụ “Nhắn cho An trên Zalo là mình đang đến”.</string>
+    <string name="draft_named_share">Chia sẻ qua %1$s. “%3$s”. Bạn cần tự chọn %2$s và bấm gửi trong %1$s. Nói “Mở bản nháp” hoặc “Hủy”.</string>
+    <string name="call_app_unsupported">Hãy mở ứng dụng bạn muốn dùng và chọn người cần gọi. Jovi chưa gọi được qua ứng dụng này.</string>
+    <string name="draft_body_for">SMS cho %1$s. Nội dung tin nhắn là gì? Để đổi người nhận, nói “Đổi người nhận thành” kèm tên hoặc số mới.</string>
+</resources>

@@ -20,6 +20,7 @@ final class VoiceInput {
     private final boolean appCommands;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable timeout;
+    private Runnable lockCheck;
     private SpeechRecognizer recognizer;
     private VietnameseVoiceInput vietnamese;
 
@@ -43,6 +44,10 @@ final class VoiceInput {
     private void listen(boolean preferAndroid, Runnable ready, Consumer<String> partial,
                         Consumer<String> result, Consumer<String> error) {
         closeActive();
+        if (!WakeService.canHearCommand(context)) {
+            error.accept(context.getString(R.string.wake_unlock));
+            return;
+        }
         active = new WeakReference<>(this);
         boolean useVietnamese = "vi".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage());
         boolean retryOffline = useVietnamese && preferAndroid;
@@ -58,32 +63,38 @@ final class VoiceInput {
             active = new WeakReference<>(this);
             startOffline(ready, partial, result, failed);
         } : failed;
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            unavailable.accept(context.getString(R.string.recognizer_missing));
-            return;
-        }
         try {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(context);
+            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(context);
+            }
         } catch (RuntimeException failure) {
             android.util.Log.w("Jovi", "Could not create speech recognition", failure);
+        }
+        if (recognizer == null) {
             unavailable.accept(context.getString(R.string.recognizer_missing));
             return;
         }
         SpeechRecognizer session = recognizer;
         boolean[] spoke = {false};
         WakeService.pauseForCommand();
+        lockCheck = new Runnable() {
+            @Override public void run() {
+                if (canContinue(session, error)) handler.postDelayed(this, 250);
+            }
+        };
+        handler.postDelayed(lockCheck, 250);
         timeout = () -> {
-            if (recognizer != session) return;
+            if (!canContinue(session, error)) return;
             close();
             (spoke[0] ? failed : unavailable).accept(context.getString(R.string.voice_timeout));
         };
         handler.postDelayed(timeout, 12000);
-        recognizer.setRecognitionListener(new RecognitionListener() {
+        RecognitionListener listener = new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle extras) {
-                if (recognizer == session) ready.run();
+                if (canContinue(session, error)) ready.run();
             }
             @Override public void onBeginningOfSpeech() {
-                if (recognizer == session && timeout != null) {
+                if (recognizer == session && !spoke[0] && timeout != null) {
                     spoke[0] = true;
                     handler.removeCallbacks(timeout);
                     handler.postDelayed(timeout, 12000);
@@ -93,13 +104,16 @@ final class VoiceInput {
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {}
             @Override public void onPartialResults(Bundle extras) {
-                if (recognizer != session || partial == null || extras == null) return;
-                var phrases = extras.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (phrases != null && !phrases.isEmpty() && phrases.get(0) != null) partial.accept(phrases.get(0));
+                if (extras == null || !canContinue(session, error)) return;
+                String phrase = firstPhrase(extras.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION));
+                if (phrase != null) {
+                    onBeginningOfSpeech(); // Some providers only report a partial transcript.
+                    if (partial != null) partial.accept(phrase);
+                }
             }
             @Override public void onEvent(int type, Bundle extras) {}
             @Override public void onError(int code) {
-                if (recognizer != session) return;
+                if (!canContinue(session, error)) return;
                 close();
                 android.util.Log.w("Jovi", "Speech recognition error: " + code);
                 int message = switch (code) {
@@ -119,7 +133,7 @@ final class VoiceInput {
                 }
             }
             @Override public void onResults(Bundle extras) {
-                if (recognizer != session) return;
+                if (!canContinue(session, error)) return;
                 close();
                 var phrases = extras == null ? null
                         : extras.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -130,16 +144,31 @@ final class VoiceInput {
                     result.accept(phrase);
                 }
             }
-        });
+        };
+        try {
+            session.setRecognitionListener(listener);
+        } catch (RuntimeException failure) {
+            close();
+            unavailable.accept(context.getString(R.string.recognizer_missing));
+            return;
+        }
         Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, useVietnamese ? "vi-VN" : "en-US")
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial != null);
-        WakeService.whenMicrophoneReleased(handler, () -> recognizer == session,
+        WakeService.whenMicrophoneReleased(handler, () -> canContinue(session, error),
                 () -> startRecognition(session, request, unavailable), () -> {
                     close();
                     error.accept(context.getString(R.string.voice_busy));
                 });
+    }
+
+    private boolean canContinue(SpeechRecognizer session, Consumer<String> error) {
+        if (recognizer != session) return false;
+        if (WakeService.canHearCommand(context)) return true;
+        close();
+        error.accept(context.getString(R.string.wake_unlock));
+        return false;
     }
 
     private void startOffline(Runnable ready, Consumer<String> partial, Consumer<String> result,
@@ -189,6 +218,10 @@ final class VoiceInput {
         if (timeout != null) {
             handler.removeCallbacks(timeout);
             timeout = null;
+        }
+        if (lockCheck != null) {
+            handler.removeCallbacks(lockCheck);
+            lockCheck = null;
         }
         if (recognizer != null) {
             SpeechRecognizer active = recognizer;

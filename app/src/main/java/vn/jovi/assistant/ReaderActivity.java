@@ -1,7 +1,7 @@
 package vn.jovi.assistant;
 
 import android.app.Activity;
-import android.app.KeyguardManager;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -15,6 +15,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ScrollView;
 
 import java.io.InputStreamReader;
 import java.lang.ref.WeakReference;
@@ -30,7 +31,13 @@ public final class ReaderActivity extends Activity {
     private TextView status;
     private int statusMessage;
     private Button retry;
+    private Button close;
     private Button notificationSettings;
+    private Button previewMessage;
+    private AlertDialog previewDialog;
+    private MessageNotifications.Read reading;
+    private WeakReference<MessageNotifications.Read> completed = new WeakReference<>(null);
+    private String utterance;
     private boolean waitingForNotificationAccess;
     private boolean initialized;
     private boolean ready;
@@ -47,7 +54,27 @@ public final class ReaderActivity extends Activity {
     }
 
     static boolean isStopCommand(String command) {
-        return command.equals("dừng đọc") || command.equals("ngừng đọc") || command.equals("stop reading");
+        return switch (CommandParser.foldAccents(command)) {
+            case "dung doc", "ngung doc", "stop reading" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean messageCommand(String command) {
+        return switch (command) {
+            case "đọc tin nhắn", "đọc tin mới nhất", "doc tin moi nhat", "đọc tin nhắn mới", "doc tin nhan moi",
+                    "đọc tin vừa nhận", "doc tin vua nhan", "doc tin nhan", "doc tin nhan moi nhat", "read latest messages",
+                    "đọc tin nhắn vừa nhận", "đọc tin nhắn mới nhất", "read latest message" -> true;
+            default -> false;
+        };
+    }
+
+    static boolean handles(String command) {
+        return isStopCommand(command) || messageCommand(command) || switch (command) {
+            case "đọc tệp", "đọc tệp văn bản", "đọc file", "đọc văn bản", "read text file",
+                    "read a text file", "read file" -> true;
+            default -> false;
+        };
     }
 
     static boolean run(Context context, String phrase, Consumer<String> feedback) {
@@ -55,16 +82,14 @@ public final class ReaderActivity extends Activity {
         if (isStopCommand(command)) {
             ReaderActivity current = foreground.get();
             if (current != null) current.stop();
+            MessageNotifications.clearReplyTarget();
             feedback.accept(context.getString(R.string.command_cancelled));
             return true;
         }
-        boolean message = switch (command) {
-            case "đọc tin nhắn", "đọc tin nhắn vừa nhận", "đọc tin nhắn mới nhất", "read latest message" -> true;
-            default -> false;
-        };
-        if (!message && !command.equals("đọc tệp") && !command.equals("đọc file")
-                && !command.equals("đọc văn bản") && !command.equals("read file")) return false;
-        if (context.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+        if (!handles(command)) return false;
+        MessageNotifications.clearReplyTarget();
+        boolean message = messageCommand(command);
+        if (!WakeService.canHearCommand(context)) {
             feedback.accept(context.getString(R.string.wake_unlock));
             return true;
         }
@@ -108,9 +133,18 @@ public final class ReaderActivity extends Activity {
             }
         });
         column.addView(notificationSettings);
-        var close = new Button(this);
+        previewMessage = new Button(this);
+        previewMessage.setText(R.string.reader_preview_message);
+        previewMessage.setFilterTouchesWhenObscured(true);
+        previewMessage.setVisibility(View.GONE);
+        previewMessage.setOnClickListener(view -> showPreview());
+        column.addView(previewMessage);
+        close = new Button(this);
         close.setText(android.R.string.cancel);
-        close.setOnClickListener(view -> finish());
+        close.setOnClickListener(view -> {
+            if (statusMessage != R.string.command_done) stop();
+            finish();
+        });
         column.addView(close);
         setContentView(column);
 
@@ -119,6 +153,7 @@ public final class ReaderActivity extends Activity {
         else if (state.getBoolean("waiting_for_notification_access")) showNotificationSetup();
         else {
             setStatus(state.getInt("reader_status", R.string.command_cancelled));
+            if (statusMessage == R.string.reader_no_voice && isMessage()) previewMessage.setVisibility(View.VISIBLE);
             retry.setVisibility(state.getBoolean("reader_retry_visible", true) ? View.VISIBLE : View.GONE);
         }
     }
@@ -131,8 +166,13 @@ public final class ReaderActivity extends Activity {
         state.putBoolean("reader_retry_visible", interrupted || retry.getVisibility() == View.VISIBLE);
     }
 
+    private boolean isMessage() { return getIntent().getBooleanExtra(MESSAGE, false); }
+
     private void beginReading() {
-        if (getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+        MessageNotifications.clearReplyTarget();
+        completed.clear();
+        previewMessage.setVisibility(View.GONE);
+        if (!WakeService.canHearCommand(this)) {
             setStatus(R.string.wake_unlock);
             retry.setVisibility(View.VISIBLE);
             return;
@@ -142,11 +182,12 @@ public final class ReaderActivity extends Activity {
         waitingForNotificationAccess = false;
         position = 0;
         setStatus(R.string.reader_loading);
-        if (getIntent().getBooleanExtra(MESSAGE, false)) {
+        if (isMessage()) {
             if (!MessageNotifications.available()) {
                 showNotificationSetup();
             } else {
-                text = MessageNotifications.latest();
+                reading = MessageNotifications.latest(this::invalidated);
+                text = reading == null ? null : reading.text();
                 if (text == null) {
                     setStatus(R.string.reader_no_message);
                     retry.setVisibility(View.VISIBLE);
@@ -154,6 +195,64 @@ public final class ReaderActivity extends Activity {
             }
         } else if (resumed) openFile();
         else chooseFile = true;
+    }
+
+    // Reading failed. Only a fresh, deliberately opened preview can enable a reply now.
+    private void noVoice() {
+        stop();
+        setStatus(R.string.reader_no_voice);
+        if (isMessage()) previewMessage.setVisibility(View.VISIBLE);
+    }
+
+    private void invalidated() {
+        if (reading == null) return;
+        reading = null;
+        stop();
+        setStatus(R.string.reader_changed);
+    }
+
+    private void showPreview() {
+        if (!resumed || isFinishing() || !isMessage() || !WakeService.canHearCommand(this)) return;
+        if (!MessageNotifications.available()) {
+            previewMessage.setVisibility(View.GONE);
+            showNotificationSetup();
+            return;
+        }
+        var selected = MessageNotifications.latest(this::invalidated);
+        if (selected == null) {
+            setStatus(R.string.reader_no_message);
+            retry.setVisibility(View.VISIBLE);
+            return;
+        }
+        reading = selected;
+        var content = new TextView(this);
+        int inset = Math.round(20 * getResources().getDisplayMetrics().density);
+        content.setPadding(inset, inset, inset, inset);
+        content.setTextSize(17);
+        content.setText(selected.text());
+        var scroll = new ScrollView(this);
+        scroll.addView(content);
+        var builder = new AlertDialog.Builder(this).setTitle(R.string.reader_preview_message)
+                .setView(scroll).setNegativeButton(android.R.string.cancel, null);
+        if (selected.endpoint() != null) {
+            builder.setPositiveButton(getString(R.string.reader_select_recipient, selected.conversation()), (d, i) -> {
+                if (resumed && !isFinishing() && reading == selected && MessageNotifications.complete(selected)) {
+                    reading = null;
+                    finish();
+                }
+            });
+        }
+        var dialog = builder.create();
+        previewDialog = dialog;
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(ignored -> {
+            if (previewDialog == dialog) previewDialog = null;
+            if (reading == selected) discardPending();
+        });
+        dialog.show();
+        if (selected.endpoint() != null) {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+        }
     }
 
     private void showNotificationSetup() {
@@ -190,12 +289,14 @@ public final class ReaderActivity extends Activity {
     @Override protected void onPause() {
         resumed = false;
         if (foreground.get() == this) foreground.clear();
-        if (text != null || loading) stop();
+        if (text != null || loading || reading != null) stop();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
         generation++;
+        utterance = null;
+        discardPending();
         engine.shutdown();
         super.onDestroy();
     }
@@ -249,47 +350,71 @@ public final class ReaderActivity extends Activity {
     }
 
     private void initialize(int result) {
-        if (isDestroyed()) return;
+        if (isDestroyed() || isFinishing()) return;
         initialized = true;
-        if (result == TextToSpeech.SUCCESS && engine.getVoices() != null) {
+        try {
+            configureVoice(result);
+        } catch (RuntimeException unavailable) {
+            ready = false;
+        }
+        speakNext();
+    }
+
+    private void configureVoice(int result) {
+        var voices = result == TextToSpeech.SUCCESS ? engine.getVoices() : null;
+        if (voices != null) {
             String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
-            for (var voice : engine.getVoices()) {
-                if (!voice.isNetworkConnectionRequired() && voice.getLocale().getLanguage().equals(language)
+            for (var voice : voices) {
+                if (voice != null && !voice.isNetworkConnectionRequired() && voice.getLocale().getLanguage().equals(language)
                         && engine.setVoice(voice) == TextToSpeech.SUCCESS) {
                     ready = true;
                     break;
                 }
             }
         }
-        engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+        int listener = engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) {}
             @Override public void onDone(String id) {
-                status.post(() -> { if (id.equals(Integer.toString(generation))) speakNext(); });
-            }
-            @Override public void onError(String id) {
                 status.post(() -> {
-                    if (id.equals(Integer.toString(generation))) {
-                        stop();
-                        setStatus(R.string.reader_no_voice);
-                    }
+                    if (id == null || !id.equals(utterance)) return;
+                    utterance = null;
+                    speakNext();
                 });
             }
+            @Override public void onError(String id) {
+                status.post(() -> { if (id != null && id.equals(utterance)) noVoice(); });
+            }
+            @Override public void onStop(String id, boolean interrupted) {
+                status.post(() -> { if (id != null && id.equals(utterance)) stop(); });
+            }
         });
-        if (!ready && status.getText().equals(getText(R.string.reader_loading))) {
-            setStatus(R.string.reader_no_voice);
-        }
-        speakNext();
+        if (listener != TextToSpeech.SUCCESS) ready = false;
     }
 
     private void speakNext() {
-        if (!resumed || text == null || getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+        if (!resumed || text == null || utterance != null || isFinishing()) return;
+        if (!WakeService.canHearCommand(this) || foreground.get() != this) {
+            stop();
+            return;
+        }
         if (!ready) {
-            if (initialized) setStatus(R.string.reader_no_voice);
+            if (initialized) noVoice();
             return;
         }
         if (position == text.length()) {
+            // End of the last chunk is reached only from its matching onDone callback.
+            if (reading != null && !MessageNotifications.complete(reading)) {
+                invalidated();
+                return;
+            }
+            completed = new WeakReference<>(reading);
+            reading = null;
             text = null;
             setStatus(R.string.command_done);
+            return;
+        }
+        if (reading != null && !MessageNotifications.current(reading)) {
+            invalidated();
             return;
         }
         int end = Math.min(position + 900, text.length());
@@ -299,26 +424,47 @@ public final class ReaderActivity extends Activity {
             else if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
         }
         setStatus(R.string.reader_speaking);
-        if (engine.speak(text.substring(position, end), TextToSpeech.QUEUE_FLUSH, null,
-                Integer.toString(generation)) == TextToSpeech.ERROR) {
-            stop();
-            setStatus(R.string.reader_no_voice);
-        } else {
-            position = end;
+        // Reusing one utterance ID for all chunks makes a late callback look like completion.
+        utterance = Integer.toString(++generation);
+        try {
+            if (engine.speak(text.substring(position, end), TextToSpeech.QUEUE_FLUSH, null,
+                    utterance) == TextToSpeech.SUCCESS) {
+                position = end;
+                return;
+            }
+        } catch (RuntimeException unavailable) {
+            ready = false;
+        }
+        noVoice();
+    }
+
+    private void discardPending() {
+        var pending = reading;
+        reading = null;
+        MessageNotifications.discard(pending);
+        if (previewDialog != null) {
+            previewDialog.dismiss();
+            previewDialog = null;
         }
     }
 
     private void stop() {
         generation++;
+        utterance = null;
+        discardPending();
+        MessageNotifications.discard(completed.get());
+        completed.clear();
+        previewMessage.setVisibility(View.GONE);
         loading = false;
         text = null;
-        engine.stop();
+        try { engine.stop(); } catch (RuntimeException unavailable) { ready = false; }
         showStopped();
     }
 
     private void setStatus(int message) {
         statusMessage = message;
         status.setText(message);
+        if (close != null) close.setText(message == R.string.command_done ? R.string.reader_close : android.R.string.cancel);
     }
 
     private void showStopped() {

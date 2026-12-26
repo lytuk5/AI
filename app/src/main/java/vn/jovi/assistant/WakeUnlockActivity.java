@@ -5,17 +5,23 @@ import android.app.KeyguardManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.widget.TextView;
 
 public final class WakeUnlockActivity extends Activity {
+    private static final String EXPIRES = "unlock_expires";
+    private static final long WINDOW_MS = 30000;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private long deadline;
     private boolean requestedUnlock;
     private boolean holdingWake;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (!WakeService.enabled() || !WakeService.screenOffEnabled(this)) {
+        long now = SystemClock.elapsedRealtime();
+        deadline = state == null ? now + WINDOW_MS : state.getLong(EXPIRES, 0);
+        if (!isFresh(now, deadline) || !stillAllowed(this)) {
             finish();
             return;
         }
@@ -28,12 +34,32 @@ public final class WakeUnlockActivity extends Activity {
         notice.setTextSize(20);
         notice.setText(R.string.wake_unlock_prompt);
         setContentView(notice);
-        handler.postDelayed(this::finish, 30000);
+        handler.postDelayed(this::finish, deadline - now);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putLong(EXPIRES, deadline);
+        super.onSaveInstanceState(state);
+    }
+
+    // Handler delays pause during deep sleep. Never use a late unlock as a fresh request.
+    static boolean isFresh(long now, long deadline) {
+        return deadline > now && deadline - now <= WINDOW_MS;
+    }
+
+    private static boolean stillAllowed(android.content.Context context) {
+        return WakeService.enabled() && WakeService.requested(context)
+                && WakeService.screenOffEnabled(context) && WakeService.hasAccess(context);
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused || isFinishing() || !holdingWake) return;
+        if (!isFresh(SystemClock.elapsedRealtime(), deadline)
+                || !stillAllowed(this)) {
+            finish();
+            return;
+        }
         var keyguard = getSystemService(KeyguardManager.class);
         if (!keyguard.isKeyguardLocked()) {
             continueAfterUnlock();
@@ -52,8 +78,9 @@ public final class WakeUnlockActivity extends Activity {
         var context = getApplicationContext();
         finish();
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (WakeService.enabled() && WakeService.screenOffEnabled(context)
-                    && !context.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+            if (isFresh(SystemClock.elapsedRealtime(), deadline)
+                    && stillAllowed(context)
+                    && WakeService.canHearCommand(context)) {
                 TikTokService.showWakePanel();
             }
         }, 300);

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calls_screening_name">Jovi call filter</string>
+    <string name="calls_invalid">Say “Block number” or “Unblock number” followed by a complete phone number.</string>
+    <string name="calls_need_role">In Jovi settings, choose Jovi as your caller ID and spam app to block numbers.</string>
+    <string name="calls_need_phone">Allow answering and declining calls in Jovi settings.</string>
+    <string name="calls_not_ringing">Jovi could not verify a single call was still ringing. Use the incoming call screen.</string>
+    <string name="calls_unsupported">Android could not perform this action. Use the Phone app on this device.</string>
+    <string name="calls_already">This number is already on your block list.</string>
+    <string name="calls_not_blocked">This number is not on your Jovi block list.</string>
+    <string name="calls_blocked">Added the number to your Jovi call block list.</string>
+    <string name="calls_unblocked">Removed this number from your Jovi block list.</string>
+    <string name="calls_answer_requested">Asked Android to answer the call.</string>
+    <string name="calls_reject_requested">Asked Android to decline the call.</string>
+    <string name="calls_hint">Say “Answer call”, “Decline call” or “Block number” followed by a number. Once you confirm a block, Jovi automatically declines future calls from that number when Android allows screening. Grant Contacts access to include saved numbers.</string>
+    <string name="calls_permission">Allow answering and declining calls</string>
+    <string name="calls_permitted">Call answering and declining permissions granted.</string>
+    <string name="calls_role">Choose Jovi as your call screening app</string>
+    <string name="calls_role_active">Jovi is your current call screening app.</string>
+    <string name="calls_manage">View and unblock numbers</string>
+    <string name="calls_empty">Your Jovi block list is empty.</string>
+    <string name="calls_remove">Unblock calls from %1$s?</string>
+    <string name="calls_remove_button">Unblock</string>
+</resources>

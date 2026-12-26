@@ -1,7 +1,6 @@
 package vn.jovi.assistant;
 
 import android.Manifest;
-import android.app.KeyguardManager;
 import android.app.LocaleManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -15,7 +14,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.text.TextUtils;
@@ -41,7 +39,7 @@ final class WakePanel {
     private final CommandHandler commands;
     private final IntSupplier activeWindow;
     private final Runnable cancelPendingCommand;
-    private final Communication communication = new Communication();
+    private final CommandSession session = new CommandSession();
     private TextToSpeech speech;
     private boolean speechReady;
     private int promptGeneration;
@@ -70,8 +68,7 @@ final class WakePanel {
     }
 
     boolean canShow() {
-        return context.getSystemService(PowerManager.class).isInteractive()
-                && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
+        return WakeService.canHearCommand(context) && TikTokService.canShowAssistant();
     }
 
     boolean show() {
@@ -129,7 +126,8 @@ final class WakePanel {
         int screen = context.getResources().getConfiguration().screenWidthDp;
         var params = new WindowManager.LayoutParams(dp(Math.min(272, Math.max(1, screen - 24))), -2,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_SECURE,
+                PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.END;
         params.x = dp(12);
         params.y = dp(8);
@@ -144,6 +142,7 @@ final class WakePanel {
         }
 
         panel = card;
+        session.onInvalidated(this::close);
         var filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         if (Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(screenOff, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -153,16 +152,17 @@ final class WakePanel {
         screenReceiverRegistered = true;
         voice = new VoiceInput(display, true);
         handler.postDelayed(dismiss, 35000);
-        listen(display, card, transcript, status, false);
+        listen(display, card, transcript, status, activeWindow.getAsInt());
         return true;
     }
 
-    private void listen(Context display, View card, TextView transcript, TextView status, boolean queryReply) {
-        cancelPendingCommand.run();
-        int windowId = activeWindow.getAsInt();
+    private void listen(Context display, View card, TextView transcript, TextView status, int windowId) {
+        // A follow-up confirmation must use the page captured before the first utterance.
+        if (session.waiting()) voice = new VoiceInput(display, false);
         boolean readingAtStart = ReaderActivity.isReading();
-        voice.listenInPanel(() -> status.setText(display.getString(R.string.listening)), text -> showTranscript(transcript, text),
+        voice.listenInPanel(() -> { if (!session.waiting()) status.setText(display.getString(R.string.listening)); }, text -> showTranscript(transcript, text),
                 text -> {
+                    if (panel != card) return;
                     if (!canShow()) {
                         close();
                         return;
@@ -177,24 +177,26 @@ final class WakePanel {
                         }
                         return;
                     }
-                    if (!queryReply && communication.run(display, text, question -> {
-                        status.setText(question);
-                        handler.removeCallbacks(dismiss);
-                        handler.postDelayed(dismiss, 45000);
-                        speakThen(display, card, question, 30000, () -> listen(display, card, transcript, status, false));
-                    }, response -> respond(display, card, status, response))) return;
-                    if (!queryReply && YouTubeSearch.needsQuery(text)) {
-                        askYouTubeQuery(display, card, transcript, status);
-                        return;
-                    }
-                    boolean cancelled = CommandParser.isCancel(reply);
-                    String command = queryReply && !cancelled ? "tìm video " + text + " trên YouTube" : text;
                     handler.removeCallbacks(dismiss);
                     handler.postDelayed(dismiss, 15000);
-                    commands.run(display, windowId, command, response -> respond(display, card, status, response),
-                            prompt -> askGemini(display, card, status, prompt));
+                    session.receive(display, text, prompt -> {
+                        if (panel != card || !canShow()) {
+                            close();
+                            return;
+                        }
+                        status.setText(prompt);
+                        handler.removeCallbacks(dismiss);
+                        handler.postDelayed(dismiss, session.promptTimeout());
+                        speakThen(display, card, prompt, 30000,
+                                () -> listen(display, card, transcript, status, windowId));
+                    }, response -> respond(display, card, status, response),
+                            prompt -> askGemini(display, card, status, prompt),
+                            confirmed -> commands.run(display, windowId, confirmed,
+                                    response -> respond(display, card, status, response),
+                                    prompt -> askGemini(display, card, status, prompt)));
                 }, error -> {
-                    communication.clear();
+                    if (panel != card) return;
+                    session.clear();
                     respond(display, card, status, error);
                 });
     }
@@ -208,7 +210,7 @@ final class WakePanel {
             question.cancel(true);
             question = null;
         }
-        communication.clear();
+        session.clear();
         promptGeneration++;
         handler.removeCallbacks(dismiss);
         if (speechReady) speech.stop();
@@ -230,7 +232,11 @@ final class WakePanel {
     }
 
     private void askGemini(Context display, View card, TextView status, String prompt) {
-        status.setText(R.string.ai_waiting);
+        if (GeminiQuestion.usesNetwork(prompt) && !QuestionSettings.onlineEnabled(display)) {
+            respond(display, card, status, display.getString(R.string.online_disabled));
+            return;
+        }
+        status.setText(GeminiQuestion.usesNetwork(prompt) ? R.string.ai_waiting : R.string.local_thinking);
         handler.removeCallbacks(dismiss);
         handler.postDelayed(dismiss, 40000);
         question = GeminiQuestion.ask(display, handler, prompt, answer -> {
@@ -250,14 +256,11 @@ final class WakePanel {
         if (panel != card || !canShow()) return;
         status.setText(response);
         handler.removeCallbacks(dismiss);
-        handler.postDelayed(dismiss, 15000);
-        speakThen(display, card, response, 15000, () -> {});
-    }
-
-    private void askYouTubeQuery(Context display, View card, TextView transcript, TextView status) {
-        String question = display.getString(R.string.youtube_ask_query);
-        status.setText(question);
-        speakThen(display, card, question, 5000, () -> listen(display, card, transcript, status, true));
+        long readingTime = Math.min(120000L, Math.max(15000L, response.length() * 95L));
+        speakThen(display, card, GeminiQuestion.spokenAnswer(response), readingTime, () -> {
+            handler.removeCallbacks(dismiss);
+            handler.postDelayed(dismiss, Math.min(60000L, readingTime));
+        });
     }
 
     private void speakThen(Context display, View card, String text, long timeoutMs, Runnable after) {

@@ -1,0 +1,7 @@
+<resources>
+    <string name="reply_reselect">A quick reply can only go to the notification you just read. Open the intended conversation or read its notification, then say “Reply with” followed by your message.</string>
+    <string name="draft_channel_unclear">Please name one recipient and one app before the message. For example, “Message An on Zalo saying I am on my way”.</string>
+    <string name="draft_named_share">Share on %1$s. “%3$s”. You must select %2$s and send the message yourself in %1$s. Say “open draft” or “cancel”.</string>
+    <string name="call_app_unsupported">Open the calling app and choose the contact there. Jovi cannot place this call in that app.</string>
+    <string name="draft_body_for">SMS to %1$s. What should the message say? Say “change recipient to” and a name to change it.</string>
+</resources>

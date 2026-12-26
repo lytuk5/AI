@@ -10,6 +10,7 @@ import android.graphics.Rect;
 import android.os.PowerManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
@@ -26,7 +27,8 @@ public final class TikTokService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Object pendingCommand = new Object();
     private Button control;
-    private VoiceInput voice;
+    private ScreenSafety.Window commandWindow;
+    private ScreenPage commandPage;
     private WakePanel wakePanel;
     private int commandGeneration;
     private static WeakReference<TikTokService> active = new WeakReference<>(null);
@@ -42,17 +44,56 @@ public final class TikTokService extends AccessibilityService {
         return false;
     }
 
+    static boolean readyForSearch(android.content.Context context) {
+        return active.get() != null && configured(context) && AppPolicy.canControl(context, YouTubeSearch.PACKAGE);
+    }
+
+    // A confirmed search from the activity has an explicit destination. It never clicks in the source app.
+    static void startSearch(MainActivity activity, String phrase, Consumer<String> feedback) {
+        TikTokService service = active.get();
+        if (service == null || !readyForSearch(activity)) {
+            feedback.accept(activity.getString(R.string.action_youtube_help));
+            return;
+        }
+        if (activity.isFinishing() || activity.isDestroyed() || !WakeService.canHearCommand(activity)) return;
+        var sequence = YouTubeSearch.searchAndPlay(phrase);
+        var root = ScreenPage.freshRoot(service);
+        if (sequence == null || root == null || !activity.getPackageName().contentEquals(
+                String.valueOf(root.getPackageName()))) {
+            feedback.accept(activity.getString(R.string.screen_changed));
+            return;
+        }
+        service.closeCommand();
+        var origin = new ScreenSafety.Window(root.getWindowId(), activity.getPackageName(), SystemClock.elapsedRealtime());
+        int generation = service.commandGeneration;
+        if (YouTubeSearch.launch(activity, sequence.query(), feedback)) {
+            service.playSearchResult(service, sequence, generation, 16, result -> {
+                if (!activity.isDestroyed()) feedback.accept(result);
+                if (!activity.hasWindowFocus()) service.message(result);
+            }, origin, null);
+        }
+    }
+
     static boolean showWakePanel() {
         TikTokService service = active.get();
         if (service == null || service.wakePanel == null) return false;
-        service.voice.close();
-        return service.wakePanel.show();
+        return service.canShowPanelOn(service.getRootInActiveWindow()) && service.wakePanel.show();
+    }
+
+    private boolean canShowPanelOn(AccessibilityNodeInfo root) {
+        return root != null && root.getPackageName() != null
+                && AppPolicy.canShowAssistant(this, root.getPackageName().toString());
+    }
+
+    static boolean canShowAssistant() {
+        TikTokService service = active.get();
+        return service != null && service.canShowPanelOn(service.getRootInActiveWindow());
     }
 
     static void dismissWakePanel() {
         TikTokService service = active.get();
         if (service == null) return;
-        service.cancelPendingCommand();
+        service.closeCommand();
         if (service.wakePanel != null) service.wakePanel.close();
     }
 
@@ -65,8 +106,8 @@ public final class TikTokService extends AccessibilityService {
     }
 
     @Override protected void onServiceConnected() {
-        voice = new VoiceInput(this);
-        wakePanel = new WakePanel(this, this::runVoiceCommand, this::activeWindowId, this::cancelPendingCommand);
+        if (wakePanel != null) wakePanel.destroy();
+        wakePanel = new WakePanel(this, this::runVoiceCommand, this::activeWindowId, this::closeCommand);
         active = new WeakReference<>(this);
         scheduleWindowCheck();
     }
@@ -85,17 +126,28 @@ public final class TikTokService extends AccessibilityService {
         return name != null && YouTubeSearch.PACKAGE.contentEquals(name);
     }
 
-    private boolean isSupported(AccessibilityNodeInfo root) {
-        return isTikTok(root) || isYouTube(root);
+    private boolean canShowControl(AccessibilityNodeInfo root) {
+        return (isTikTok(root) || isYouTube(root))
+                && getSystemService(PowerManager.class).isInteractive()
+                && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
+                && AppPolicy.canControl(this, root.getPackageName().toString());
+    }
+
+    private boolean stillControllable(AccessibilityNodeInfo expected, ScreenPage page) {
+        var current = ScreenPage.freshRoot(this);
+        return canShowControl(current) && page != null
+                && ScreenSafety.sameWindow(expected.getWindowId(), expected.getPackageName().toString(),
+                        current.getWindowId(), current.getPackageName().toString())
+                && page.matches(ScreenPage.capture(current));
     }
 
     private final Runnable windowCheck = () -> {
-        if (wakePanel != null && !wakePanel.canShow()) wakePanel.close();
-        if (isSupported(getRootInActiveWindow()) && getSystemService(PowerManager.class).isInteractive()
-                && !getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) {
+        var root = getRootInActiveWindow();
+        if (wakePanel != null && (!wakePanel.canShow() || !canShowPanelOn(root))) wakePanel.close();
+        if (commandWindow != null && !matchesCommandWindow(commandWindow.id(), root)) forgetPage();
+        if (canShowControl(root)) {
             showControl();
         } else {
-            if (voice != null) voice.close();
             removeControl();
         }
     };
@@ -109,7 +161,7 @@ public final class TikTokService extends AccessibilityService {
         if (control != null) return;
         Button button = new Button(this);
         button.setText(R.string.app_name);
-        button.setOnClickListener(view -> listen());
+        button.setOnClickListener(view -> openPanelFromControl());
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -123,22 +175,44 @@ public final class TikTokService extends AccessibilityService {
         }
     }
 
-    private void listen() {
+    private void openPanelFromControl() {
         var root = getRootInActiveWindow();
-        if (!isSupported(root)) return;
+        if (!canShowControl(root)) {
+            removeControl();
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             message(getString(R.string.permission_hint));
             return;
         }
-        int windowId = root.getWindowId();
-        dismissWakePanel();
-        voice.listen(() -> message(getString(R.string.listening)),
-                phrase -> runVoiceCommand(this, windowId, phrase, this::message, null), this::message);
+        // Voice controls and the wake word share the same confirmation and cancellation flow.
+        if (!showWakePanel()) message(getString(R.string.screen_unavailable));
     }
 
     private int activeWindowId() {
-        var root = getRootInActiveWindow();
-        return root == null ? -1 : root.getWindowId();
+        forgetPage();
+        var root = ScreenPage.freshRoot(this);
+        if (!canShowPanelOn(root)) return -1;
+        String pkg = root.getPackageName().toString();
+        commandWindow = new ScreenSafety.Window(root.getWindowId(), pkg, SystemClock.elapsedRealtime());
+        if (AppPolicy.canControl(this, pkg) || AppPolicy.canReadScreen(this, pkg)) commandPage = ScreenPage.capture(root);
+        return commandWindow.id();
+    }
+
+    private void forgetPage() {
+        commandWindow = null;
+        commandPage = null;
+    }
+
+    private void closeCommand() {
+        cancelPendingCommand();
+        forgetPage();
+    }
+
+    private boolean matchesCommandWindow(int id, AccessibilityNodeInfo root) {
+        return root != null && root.getPackageName() != null && commandWindow != null
+                && commandWindow.matches(id, root.getWindowId(), root.getPackageName().toString(),
+                        SystemClock.elapsedRealtime());
     }
 
     private void cancelPendingCommand() {
@@ -148,6 +222,9 @@ public final class TikTokService extends AccessibilityService {
 
     private void runVoiceCommand(android.content.Context display, int windowId, String phrase,
                                  Consumer<String> feedback, Consumer<String> askQuestion) {
+        var expected = commandPage;
+        var origin = commandWindow;
+        closeCommand(); // Consume even an interrupted, locked or cancelled attempt.
         if (!getSystemService(PowerManager.class).isInteractive()
                 || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) return;
         String command = VoiceInput.command(phrase);
@@ -157,29 +234,50 @@ public final class TikTokService extends AccessibilityService {
             }
             return;
         }
-        cancelPendingCommand();
         int generation = commandGeneration;
         if (CommandParser.isCancel(command)) {
             feedback.accept(display.getString(R.string.command_cancelled));
             return;
         }
-        AccessibilityNodeInfo root = getRootInActiveWindow();
+        AccessibilityNodeInfo root = ScreenPage.freshRoot(this);
+        boolean sameWindow = origin != null && root != null && root.getPackageName() != null
+                && origin.matches(windowId, root.getWindowId(), root.getPackageName().toString(),
+                        SystemClock.elapsedRealtime());
         var sequence = YouTubeSearch.searchAndPlay(phrase);
         if (sequence != null) {
-            if (YouTubeSearch.launch(display, sequence.query(), feedback)) {
-                playSearchResult(display, sequence, generation, 16, feedback);
+            // An intentional app launch may start from Jovi or Home, which are not controllable.
+            if (!sameWindow || !canShowPanelOn(root)
+                    || (AppPolicy.canControl(this, origin.packageName())
+                        && (expected == null || !expected.matches(ScreenPage.capture(root))))) {
+                feedback.accept(display.getString(R.string.screen_changed));
+            } else if (YouTubeSearch.launch(display, sequence.query(), feedback)) {
+                playSearchResult(display, sequence, generation, 16, feedback, origin, null);
             }
             return;
         }
-        CharSequence packageName = root == null ? null : root.getPackageName();
-        if (packageName != null && sameWindow(windowId, root.getWindowId()) && AppPolicy.canControl(this, packageName.toString())) {
-            if (isYouTube(root) && handleYouTube(display, root, phrase, generation, feedback)) return;
-            if (isTikTok(root) && isNextVideo(command)) {
-                nextVideo(display, feedback);
+        ScreenInput screen = ScreenInput.parse(phrase);
+        boolean onScreen = screen != null;
+        boolean readOnly = onScreen && screen.action() == ScreenInput.Action.READ;
+        boolean videoControl = YouTubeControls.resultNumber(command) != 0 || switch (command) {
+            case "pause", "pause video", "tạm dừng", "dừng video", "resume", "resume playback", "phát tiếp",
+                    "tiếp tục phát" -> true;
+            default -> false;
+        };
+        if (sameWindow && (readOnly ? AppPolicy.canReadScreen(this, origin.packageName())
+                : AppPolicy.canControl(this, origin.packageName()))
+                && (onScreen || (isYouTube(root) && (videoControl || isSearch(command)))
+                    || (isTikTok(root) && isNextVideo(command)))) {
+            if (expected == null || !expected.matches(ScreenPage.capture(root))) {
+                feedback.accept(display.getString(R.string.screen_changed));
                 return;
             }
-            if (ScreenCommands.run(this, root, phrase, feedback)) return;
-        } else if (ScreenCommands.handles(phrase)) {
+            if (!readOnly && isYouTube(root) && handleYouTube(display, root, phrase, generation, feedback, expected)) return;
+            if (isTikTok(root) && isNextVideo(command)) {
+                nextVideo(display, root, feedback, expected);
+                return;
+            }
+            if (ScreenCommands.run(this, root, phrase, feedback, expected)) return;
+        } else if (onScreen || videoControl || isNextVideo(command)) {
             feedback.accept(display.getString(R.string.screen_unavailable));
             return;
         }
@@ -188,30 +286,75 @@ public final class TikTokService extends AccessibilityService {
         AppCommands.run(display, phrase, feedback, askQuestion);
     }
 
-    static boolean sameWindow(int expected, int current) {
-        return expected >= 0 && expected == current;
-    }
-
     private void playSearchResult(android.content.Context display, YouTubeSearch.SearchAndPlay sequence,
-                                  int generation, int remaining, Consumer<String> feedback) {
+                                  int generation, int remaining, Consumer<String> feedback,
+                                  ScreenSafety.Window origin, ScreenPage results) {
         handler.postDelayed(() -> {
-            if (generation != commandGeneration
-                    || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
+            if (generation != commandGeneration) return;
+            var root = ScreenPage.freshRoot(this);
+            boolean inSource = root != null && root.getPackageName() != null
+                    && origin.matches(origin.id(), root.getWindowId(), root.getPackageName().toString(),
+                            SystemClock.elapsedRealtime());
+            if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
                     || !getSystemService(PowerManager.class).isInteractive()
-                    || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)) return;
-            var root = getRootInActiveWindow();
-            if (isYouTube(root) && YouTubeControls.showsQuery(root, sequence.query())
-                    && YouTubeControls.openResult(root, sequence.result())) {
-                feedback.accept(display.getString(R.string.command_done));
-            } else if (remaining > 1) {
-                playSearchResult(display, sequence, generation, remaining - 1, feedback);
+                    || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)
+                    || SystemClock.elapsedRealtime() - origin.startedAt() >= 60_000L
+                    || (root != null && !isYouTube(root) && !inSource)) {
+                feedback.accept(display.getString(R.string.screen_changed));
+                return;
+            }
+            boolean showing = isYouTube(root) && YouTubeControls.showsQuery(root, sequence.query());
+            if (results != null) {
+                // Require the same destination after the search settles. Never retry a click.
+                if (!showing || !results.matches(ScreenPage.capture(root))) {
+                    feedback.accept(display.getString(R.string.screen_changed));
+                } else {
+                    openVideo(display, root, sequence.result(), generation, feedback, results);
+                }
+                return;
+            }
+            ScreenPage candidate = showing ? ScreenPage.capture(root, sequence.result()) : null;
+            if (remaining > 1) {
+                playSearchResult(display, sequence, generation, remaining - 1, feedback, origin, candidate);
             } else {
                 feedback.accept(display.getString(R.string.result_missing, sequence.result()));
             }
         }, pendingCommand, 500);
     }
 
+    private void openVideo(android.content.Context display, AccessibilityNodeInfo root, int number, int generation,
+                           Consumer<String> feedback, ScreenPage expected) {
+        var selection = YouTubeControls.select(root, number);
+        if (selection == null) {
+            feedback.accept(display.getString(R.string.result_missing, number));
+        } else if (generation != commandGeneration || !stillControllable(root, expected) || !selection.open()) {
+            feedback.accept(display.getString(R.string.screen_changed));
+        } else {
+            checkPlayback(display, generation, selection.title(), 8, feedback);
+        }
+    }
+
+    // Observe only. Retrying a click here could open another video or toggle playback again.
+    private void checkPlayback(android.content.Context display, int generation, String expected, int remaining,
+                               Consumer<String> feedback) {
+        handler.postDelayed(() -> {
+            if (generation != commandGeneration || !WakeService.canHearCommand(this)) return;
+            var current = ScreenPage.freshRoot(this);
+            if (!isYouTube(current) || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)) {
+                feedback.accept(display.getString(R.string.video_requested));
+            } else if (YouTubeControls.playing(current, expected)) {
+                feedback.accept(display.getString(R.string.video_verified));
+            } else if (remaining > 1) {
+                checkPlayback(display, generation, expected, remaining - 1, feedback);
+            } else {
+                feedback.accept(display.getString(R.string.video_requested));
+            }
+        }, pendingCommand, 450);
+    }
+
     private static boolean isNextVideo(String command) {
+        String folded = CommandParser.foldAccents(command);
+        if (folded.equals("vuot len") || folded.equals("vuot len tren")) return true;
         return switch (command) {
             case "next video", "swipe up", "video tiếp theo", "lướt lên", "lướt sang video tiếp theo",
                  "lướt qua video tiếp theo", "lướt lên video tiếp theo" -> true;
@@ -219,58 +362,62 @@ public final class TikTokService extends AccessibilityService {
         };
     }
 
+    private static boolean isSearch(String command) {
+        return command.equals("tìm") || command.startsWith("tìm ") || command.equals("search")
+                || command.startsWith("search ") || command.equals("find") || command.startsWith("find ")
+                || command.startsWith("open youtube") || command.startsWith("mở youtube");
+    }
+
     private boolean handleYouTube(android.content.Context display, AccessibilityNodeInfo root, String phrase, int generation,
-                                  Consumer<String> feedback) {
+                                  Consumer<String> feedback, ScreenPage expected) {
         if (YouTubeSearch.handle(display, phrase, true, feedback)) return true;
         String command = VoiceInput.command(phrase);
         int result = YouTubeControls.resultNumber(command);
         if (result != 0) {
-            feedback.accept(YouTubeControls.openResult(root, result) ? display.getString(R.string.command_done)
-                    : display.getString(R.string.result_missing, result));
+            openVideo(display, root, result, generation, feedback, expected);
             return true;
         }
         switch (command) {
-            case "pause", "pause video", "tạm dừng", "dừng video" -> playback(display, root, true, generation, feedback);
-            case "resume", "resume playback", "phát tiếp", "tiếp tục phát" -> playback(display, root, false, generation, feedback);
+            case "pause", "pause video", "tạm dừng", "dừng video" -> playback(display, root, true, generation, feedback, expected);
+            case "resume", "resume playback", "phát tiếp", "tiếp tục phát" -> playback(display, root, false, generation, feedback, expected);
             default -> { return false; }
         }
         return true;
     }
 
     private void playback(android.content.Context display, AccessibilityNodeInfo root, boolean pause,
-                          int generation, Consumer<String> feedback) {
+                          int generation, Consumer<String> feedback, ScreenPage expected) {
         if (YouTubeControls.playback(root, pause)) {
             feedback.accept(display.getString(R.string.command_done));
             return;
         }
-        if (!YouTubeControls.revealPlayer(root)) {
+        if (!stillControllable(root, expected) || !YouTubeControls.revealPlayer(root)) {
             feedback.accept(display.getString(R.string.player_missing));
             return;
         }
-        retryPlayback(display, root.getWindowId(), pause, generation, 4, feedback);
+        retryPlayback(display, root.getWindowId(), pause, generation, 4, feedback, expected);
     }
 
     private void retryPlayback(android.content.Context display, int windowId, boolean pause, int generation, int remaining,
-                               Consumer<String> feedback) {
+                               Consumer<String> feedback, ScreenPage expected) {
         handler.postDelayed(() -> {
             if (generation != commandGeneration || !getSystemService(PowerManager.class).isInteractive()) return;
-            AccessibilityNodeInfo current = getRootInActiveWindow();
+            AccessibilityNodeInfo current = ScreenPage.freshRoot(this);
             if (!isYouTube(current) || current.getWindowId() != windowId
                     || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)
-                    || getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) return;
+                    || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
+                    || !expected.samePlayer(ScreenPage.capture(current))) {
+                feedback.accept(display.getString(R.string.screen_changed));
+                return;
+            }
             if (YouTubeControls.playback(current, pause)) feedback.accept(display.getString(R.string.command_done));
-            else if (remaining > 1) retryPlayback(display, windowId, pause, generation, remaining - 1, feedback);
+            else if (remaining > 1) retryPlayback(display, windowId, pause, generation, remaining - 1, feedback, expected);
             else feedback.accept(display.getString(R.string.player_missing));
         }, pendingCommand, 200);
     }
 
-    private void nextVideo(android.content.Context display, Consumer<String> feedback) {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (!isTikTok(root) || !getSystemService(PowerManager.class).isInteractive()
-                || getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) {
-            feedback.accept(display.getString(R.string.swipe_failed));
-            return;
-        }
+    private void nextVideo(android.content.Context display, AccessibilityNodeInfo root, Consumer<String> feedback,
+                           ScreenPage expected) {
         Rect bounds = new Rect();
         root.getBoundsInScreen(bounds);
         if (bounds.isEmpty()) {
@@ -290,7 +437,9 @@ public final class TikTokService extends AccessibilityService {
                 feedback.accept(display.getString(R.string.swipe_failed));
             }
         };
-        if (!dispatchGesture(gesture, callback, handler)) feedback.accept(display.getString(R.string.swipe_failed));
+        if (!stillControllable(root, expected) || !dispatchGesture(gesture, callback, handler)) {
+            feedback.accept(display.getString(R.string.swipe_failed));
+        }
     }
 
     private void message(String text) {
@@ -311,7 +460,7 @@ public final class TikTokService extends AccessibilityService {
     @Override public void onInterrupt() {
         if (wakePanel != null) wakePanel.close();
         handler.removeCallbacksAndMessages(null);
-        if (voice != null) voice.close();
+        forgetPage();
         removeControl();
     }
 

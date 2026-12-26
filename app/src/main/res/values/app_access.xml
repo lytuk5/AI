@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_access_manage">App access</string>
+    <string name="app_access_manage_hint">Choose apps Jovi can open. Clearing an app revokes its reading and control permissions too.</string>
+    <string name="app_access_notification">Jovi is waiting for approval. Tap to review new apps.</string>
+    <string name="app_access_allow">Allow</string>
+    <string name="app_access_deny">Deny</string>
+    <string name="app_access_later">Later</string>
+    <string name="app_access_waiting">Pending · %1$s</string>
+    <string name="app_access_choose">Choose apps Jovi can open. Grant reading and control permissions separately.</string>
+    <string name="app_access_save">Save</string>
+</resources>

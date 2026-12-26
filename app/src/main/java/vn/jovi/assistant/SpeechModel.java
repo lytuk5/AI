@@ -11,28 +11,46 @@ import java.util.zip.ZipInputStream;
 
 final class SpeechModel {
     private static final ConcurrentHashMap<File, Object> EXTRACTION_LOCKS = new ConcurrentHashMap<>();
+    // Both bundled Vosk models use this layout. A marker alone can outlive missing cache files.
+    private static final String[] CORE_FILES = {
+            "am/final.mdl", "conf/model.conf", "conf/mfcc.conf", "graph/HCLr.fst", "graph/Gr.fst",
+            "graph/disambig_tid.int", "graph/phones/word_boundary.int", "ivector/final.ie", "ivector/final.mat",
+            "ivector/final.dubm", "ivector/splice.conf", "ivector/global_cmvn.stats", "ivector/online_cmvn.conf"
+    };
+
+    @FunctionalInterface
+    interface Archive { java.io.InputStream open() throws IOException; }
 
     static File directory(Context context, String cache, String asset, String modelName,
                                        BooleanSupplier active) throws IOException, InterruptedException {
         File folder = new File(context.getNoBackupFilesDir(), cache).getCanonicalFile();
         synchronized (EXTRACTION_LOCKS.computeIfAbsent(folder, ignored -> new Object())) {
-            return extract(context, folder, asset, modelName, active);
+            return extract(folder, modelName, () -> context.getAssets().open(asset), active);
         }
     }
 
-    private static File extract(Context context, File folder, String asset, String modelName,
-                                BooleanSupplier active) throws IOException, InterruptedException {
+    private static boolean complete(File model) {
+        for (String name : CORE_FILES) {
+            File file = new File(model, name);
+            if (!file.isFile() || file.length() == 0) return false;
+        }
+        return true;
+    }
+
+    static File extract(File folder, String modelName, Archive archive,
+                        BooleanSupplier active) throws IOException, InterruptedException {
         if (!active.getAsBoolean()) throw new InterruptedException();
         File ready = new File(folder, "ready");
         File model = new File(folder, modelName);
-        if (ready.isFile()) return model;
+        if (ready.isFile() && complete(model)) return model;
+        Files.deleteIfExists(ready.toPath());
         Files.createDirectories(folder.toPath());
-        try (var zip = new ZipInputStream(context.getAssets().open(asset))) {
+        try (var zip = new ZipInputStream(archive.open())) {
             byte[] buffer = new byte[64 * 1024];
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 if (!active.getAsBoolean()) throw new InterruptedException();
                 File target = new File(folder, entry.getName()).getCanonicalFile();
-                if (!target.toPath().startsWith(folder.toPath())) throw new IOException("Invalid model path");
+                if (!target.toPath().startsWith(model.toPath())) throw new IOException("Invalid model path");
                 if (entry.isDirectory()) {
                     Files.createDirectories(target.toPath());
                 } else {
@@ -46,6 +64,8 @@ final class SpeechModel {
                 }
             }
         }
+        if (!active.getAsBoolean()) throw new InterruptedException();
+        if (!complete(model)) throw new IOException("Incomplete speech model: " + modelName);
         Files.createFile(ready.toPath());
         return model;
     }

@@ -8,8 +8,6 @@
     <string name="home_settings_show">Show settings</string>
     <string name="home_settings_hide">Hide settings</string>
     <string name="examples">Example commands</string>
-    <string name="example_tiktok">“Open TikTok”</string>
-    <string name="example_youtube">“Find the song Believer on YouTube”</string>
     <string name="controls">In-app controls</string>
     <string name="accessibility_hint">Enable Accessibility to let Jovi read and control supported screens on your spoken command.</string>
     <string name="accessibility_button">Open Accessibility settings</string>
@@ -27,7 +25,6 @@
     <string name="player_missing">Video controls are unavailable.</string>
     <string name="swipe_failed">Could not swipe in TikTok.</string>
     <string name="language">Language · Ngôn ngữ</string>
-    <string name="save_access">Save and continue</string>
     <string name="voice_timeout">Speech recognition did not respond. Check your voice service and try again.</string><string name="voice_network">Speech recognition could not connect. Check your network and try again.</string>
     <string name="offline_voice">Use offline voice input</string>
     <string name="system_voice">Use Android voice input</string>
@@ -46,7 +43,6 @@
     <string name="wake_failed">Could not start wake listening.</string>
     <string name="wake_unlock">Unlock your phone to run that command.</string>
     <string name="health_setup">Connect health data</string>
-    <string name="blocked_apps">Apps excluded from voice control</string>
     <string name="clock_requested">Request sent to the Clock app.</string>
     <string name="clock_unavailable">No compatible Clock app is available.</string>
     <string name="clock_invalid">Say a time such as 07:30, or a timer of 1 second to 24 hours.</string>
@@ -94,13 +90,13 @@
     <string name="health_sleep_empty">No sleep data for last night.</string>
     <string name="health_sleep_result">Last night’s sleep: %1$d h %2$d min.</string>
     <string name="health_heart_empty">No heart rate data in the last 30 days.</string>
-    <string name="health_heart_result">Your latest heart rate was %1$d beats per minute. Recorded at %2$s.</string>
+    <string name="health_heart_result">Your latest heart rate was %1$d bpm, recorded at %2$s.</string>
     <string name="health_open_in_jovi">Open Health Connect in Jovi.</string>
     <string name="wake_notification_required">Allow Jovi notifications to use hands-free listening.</string>
-    <string name="ai_limited">Gemini has reached a usage limit. Try again later.</string>
-    <string name="ai_failed">Could not get a response from Gemini. Check your connection and try again.</string>
-    <string name="ai_no_answer">Gemini did not return an answer.</string>
-    <string name="ai_waiting">Asking the online assistant…</string>
+    <string name="ai_limited">Too many searches. Try again later.</string>
+    <string name="ai_failed">Search failed. Try again later.</string>
+    <string name="ai_no_answer">I could not find enough reliable information to answer.</string>
+    <string name="ai_waiting">Searching and checking sources…</string>
     <string name="ai_unavailable">Online answers are currently unavailable.</string>
     <string name="ai_question_too_long">Ask a shorter question.</string>
 </resources>

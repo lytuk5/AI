@@ -1,0 +1,4 @@
+<resources>
+    <string name="screen_changed">Màn hình đã thay đổi hoặc chưa xác định được đúng trang. Hãy mở lại trang bạn muốn và nói lại lệnh.</string>
+    <string name="video_requested">Mình đã yêu cầu YouTube mở video. Chưa xác minh được video có đang phát hay không.</string>
+</resources>

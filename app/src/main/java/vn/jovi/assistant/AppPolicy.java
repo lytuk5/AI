@@ -4,10 +4,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 
 import java.text.Normalizer;
-import java.util.Collections;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Arrays;
 import java.util.Locale;
@@ -26,12 +27,14 @@ final class AppPolicy {
             "com.binance.dev", "com.coinbase.android", "io.metamask"));
     private static final Set<String> RESTRICTED_CONTROL_PACKAGES = new HashSet<>(Arrays.asList(
             "android", "com.android.vending", "com.sec.android.app.samsungapps", "com.huawei.appmarket"));
-    private static final String BLOCKED_APPS = "blocked_apps";
     private static final Pattern FINANCIAL_NAME = Pattern.compile(
             "\\b(?:bank(?:ing|s|app|mobile)?|mobilebank(?:ing)?|ngan hang|finance|financial|tai chinh|wallet|vi dien tu|"
                     + "chung khoan|securities|credit union|crypto(?:currency)?|vietcombank|vietinbank|"
                     + "bidv|agribank|techcombank|vpbank|tpbank|sacombank|hdbank|mb bank|"
-                    + "vib|myvib|acb one|ocb omni|seabank|eximbank|nam a bank|ncb izi|"
+                    + "vib|myvib|acb|acbone|ocb|ocbomni|seabank|eximbank|nam a bank|ncb|ncbizi|"
+                    + "vcb|vcbdigibank|mbmobile|tcb|tpb|vpb|shb|scb|msb|pvcom|vpneo|cake by vpbank|"
+                    + "timo|ubank|tnex|vietqr|woori|shinhan|hsbc|citibank|standard chartered|uob|"
+                    + "wells fargo|chase mobile|barclays|monzo|starling bank|n26|santander|natwest|"
                     + "momo|zalopay|shopeepay|vnpay|viettel money|paypal|revolut|binance|coinbase)\\b");
     private static final Pattern SYSTEM_CONTROL_NAME = Pattern.compile(
             "\\b(?:settings|security|securitycenter|installer|packageinstaller|permissioncontroller|launcher[0-9]*|"
@@ -49,28 +52,56 @@ final class AppPolicy {
                 .replaceAll("").replace('đ', 'd');
     }
 
-    private static boolean isFinancial(PackageManager manager, ApplicationInfo app) {
-        String packageName = app.packageName.toLowerCase(Locale.ROOT);
-        return FINANCIAL_PACKAGES.contains(packageName)
-                || FINANCIAL_NAME.matcher(packageName.replaceAll("[^a-z0-9]+", " ")).find()
-                || FINANCIAL_NAME.matcher(foldLabel(app.loadLabel(manager).toString())).find();
+    static boolean financialName(String value) {
+        if (value == null) return false;
+        String label = Normalizer.normalize(foldLabel(Normalizer.normalize(value, Normalizer.Form.NFKC)),
+                Normalizer.Form.NFC)
+                .replaceAll("\\p{Cf}", "");
+        String words = label.replaceAll("[^a-z0-9]+", " ");
+        String compact = words.replace(" ", "");
+        return FINANCIAL_PACKAGES.contains(label) || FINANCIAL_NAME.matcher(words).find()
+                || compact.contains("bank") || compact.contains("nganhang")
+                || label.contains("银行") || label.contains("銀行") || label.contains("은행");
+    }
+
+    static boolean financial(PackageManager manager, ApplicationInfo app, List<ResolveInfo> icons) {
+        if (financialName(app.packageName) || financialName(app.loadLabel(manager).toString())) return true;
+        // An app can use a different name on each launcher icon or alias.
+        for (var icon : icons) {
+            if (financialName(icon.loadLabel(manager).toString())) return true;
+        }
+        return false;
     }
 
     static boolean canLaunch(Context context, String packageName) {
-        ApplicationInfo app = applicationInfo(context, packageName);
-        return app != null && !isFinancial(context.getPackageManager(), app)
-                && !isBlocked(context, packageName);
+        return approved(context, packageName) != null;
     }
 
-    static boolean canControl(Context context, String packageName) {
-        ApplicationInfo app = applicationInfo(context, packageName);
+    static boolean canShowAssistant(Context context, String packageName) {
+        return context.getPackageName().equals(packageName) || canLaunch(context, packageName);
+    }
+
+    static boolean canReadScreen(Context context, String name) {
+        return canInteract(context, name) && AppAccess.permitted(context, name, AppAccess.Scope.SCREEN);
+    }
+
+    static boolean canReadMessages(Context context, String name) {
+        return canInteract(context, name) && AppAccess.permitted(context, name, AppAccess.Scope.MESSAGES);
+    }
+
+    static boolean canControl(Context context, String name) {
+        return canInteract(context, name) && AppAccess.permitted(context, name, AppAccess.Scope.CONTROL);
+    }
+
+    // Sharing to a designated app uses a platform intent, never Accessibility.
+    static boolean canInteract(Context context, String packageName) {
+        ApplicationInfo app = approved(context, packageName);
         if (app == null || packageName.equals(context.getPackageName())
                 || RESTRICTED_CONTROL_PACKAGES.contains(packageName)) {
             return false;
         }
 
         PackageManager manager = context.getPackageManager();
-        if (isFinancial(manager, app) || isBlocked(context, packageName)) return false;
         String packageWords = packageName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ");
         if (SYSTEM_CONTROL_NAME.matcher(packageWords).find()) return false;
 
@@ -87,26 +118,16 @@ final class AppPolicy {
         return new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"));
     }
 
-    static Set<String> blockedApps(Context context) {
-        var saved = context.getSharedPreferences("app_access", Context.MODE_PRIVATE)
-                .getStringSet(BLOCKED_APPS, Collections.emptySet());
-        return new HashSet<>(saved);
-    }
-
-    private static boolean isBlocked(Context context, String packageName) {
-        return context.getSharedPreferences("app_access", Context.MODE_PRIVATE)
-                .getStringSet(BLOCKED_APPS, Collections.emptySet()).contains(packageName);
-    }
-
-    static void setBlockedApps(Context context, Set<String> packages) {
-        context.getSharedPreferences("app_access", Context.MODE_PRIVATE).edit()
-                .putStringSet(BLOCKED_APPS, new HashSet<>(packages)).apply();
-    }
-
-    private static ApplicationInfo applicationInfo(Context context, String packageName) {
+    private static ApplicationInfo approved(Context context, String packageName) {
         if (packageName == null || packageName.isEmpty()) return null;
         try {
-            return context.getPackageManager().getApplicationInfo(packageName, 0);
+            PackageManager manager = context.getPackageManager();
+            var installed = manager.getPackageInfo(packageName, 0);
+            var app = installed.applicationInfo;
+            if (app == null || !app.enabled || !AppAccess.allowed(context, installed)) return null;
+            var icons = manager.queryIntentActivities(new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName), 0);
+            return financial(manager, app, icons) ? null : app;
         } catch (PackageManager.NameNotFoundException | SecurityException error) {
             return null;
         }

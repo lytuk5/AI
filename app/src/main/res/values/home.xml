@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="type_command">Type a command</string>
+    <string name="offline_short">Offline</string>
+    <string name="system_short">Android mic</string>
+    <string name="input_hint">Enter a command or question</string>
+    <string name="reply_hint">Type your reply</string>
+    <string name="run_command">Continue</string>
+    <string name="example_time">What time is it?</string>
+    <string name="example_help">What can you do?</string>
+    <string name="example_timer">Set a timer for 5 minutes</string>
+    <string name="example_draft">Compose a message</string>
+    <string name="wake_toggle">Listen for “Jovi Jovi” while unlocked</string>
+    <string name="wake_stopped">Background listening is off. You can still speak or type.</string>
+    <string name="online_title">Questions</string>
+    <string name="online_toggle">Automatically look up questions online</string>
+    <string name="online_notice">Jovi sends search terms to %1$s. Avoid private information. Date, time and help stay on this device.</string>
+    <string name="online_disabled">Enable online search in Jovi settings to look up this question.</string>
+    <string name="action_confirm">Proceed with “%1$s”? Say “Confirm” or “Cancel”.</string>
+    <string name="action_yes">Confirm</string>
+    <string name="screen_help">Enable Accessibility and say “Jovi Jovi” in the app you want to control.</string>
+    <string name="search_info">Jovi looks up questions using %1$s. Turn this off in settings.</string>
+    <string name="search_off">Online search is off.</string>
+    <string name="example_search">What is artificial intelligence?</string>
+    <string name="example_battery">Battery level</string>
+    <string name="usage_note">Say “Jovi Jovi” after enabling background listening. Unlock your phone to give commands. Jovi can open approved apps and answer questions about the time and battery directly.</string>
+    <string name="local_thinking">Processing on this device…</string>
+    <string name="call_allowed">Contacts and phone access granted.</string>
+    <string name="call_missing_phone">Contacts access granted. Phone access is missing.</string>
+    <string name="call_missing_contacts">Phone access granted. Contacts access is missing.</string>
+</resources>

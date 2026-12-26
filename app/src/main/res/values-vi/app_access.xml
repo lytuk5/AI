@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_access_manage">Quyền truy cập ứng dụng</string>
+    <string name="app_access_manage_hint">Chọn ứng dụng Jovi được phép mở. Bỏ chọn sẽ thu hồi cả quyền đọc và điều khiển.</string>
+    <string name="app_access_notification">Jovi đang chờ bạn duyệt. Nhấn để xem ứng dụng mới.</string>
+    <string name="app_access_allow">Cho phép</string>
+    <string name="app_access_deny">Từ chối</string>
+    <string name="app_access_later">Để sau</string>
+    <string name="app_access_waiting">Chờ duyệt · %1$s</string>
+    <string name="app_access_choose">Chọn ứng dụng Jovi được mở. Quyền đọc và điều khiển cần được cấp riêng.</string>
+    <string name="app_access_save">Lưu</string>
+</resources>

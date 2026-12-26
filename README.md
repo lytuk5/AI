@@ -1,81 +1,93 @@
-# Jovi
+# Jovi 1.6.1 beta
 
-Trợ lý giọng nói tiếng Việt cho Android 10 trở lên. Jovi có thể mở ứng dụng theo tên, thao tác trên màn hình có hỗ trợ Trợ năng, gửi yêu cầu cho ứng dụng Đồng hồ và đọc dữ liệu sức khỏe theo yêu cầu.
+Jovi là trợ lý tiếng Việt và tiếng Anh cho Android 10 trở lên. Bạn có thể ra lệnh bằng giọng nói hoặc chọn **Nhập lệnh**. Bản APK thử nghiệm có sẵn hai mô hình nhận giọng nói và tra cứu được kiến thức, thời tiết mà không cần khóa API.
 
-## Gọi Jovi khi đang dùng điện thoại
+[**Tải APK Jovi 1.6.1 beta**](https://github.com/lytuk5/AI/releases/download/v1.6.1-beta/Jovi-1.6.1-beta.apk) · [Chi tiết bản phát hành và mã SHA-256](https://github.com/lytuk5/AI/releases/tag/v1.6.1-beta)
 
-1. Trong Jovi, chọn **Thiết lập gọi Jovi bằng giọng nói**. Cấp quyền micrô và thông báo nếu được hỏi rồi bật dịch vụ **Điều khiển giọng nói Jovi** trong Trợ năng.
-2. Về màn hình chính hoặc mở ứng dụng khác khi điện thoại đang mở khóa. Nói **“Jovi Jovi”**.
-3. Khi khung chat ở góc trên bên phải hiện **Đang nghe…**, nói lệnh như **“Mở YouTube”**. Jovi sẽ hiện câu nhận được trong khung.
+Bản thử nghiệm dùng chữ ký Android Debug. Nếu cập nhật từ 1.6.0, vào **Mở cài đặt → Quyền đọc và điều khiển** để chọn lại từng ứng dụng.
 
-Mặc định Jovi chỉ nghe câu gọi khi màn hình sáng và điện thoại đã mở khóa. Để tiếp tục nghe khi màn hình tắt, bật **Nghe “Jovi Jovi” khi tắt màn hình** và hoàn tất thiết lập micrô, thông báo và Trợ năng. Khi nhận câu gọi, Jovi bật màn hình. Nếu điện thoại khóa, Android yêu cầu mở khóa trước khi Jovi nghe lệnh. Chế độ này có thể tốn pin hơn. Với tiếng Việt, khung thử nhận dạng giọng nói của Android trước và chuyển sang Vosk ngoại tuyến khi phù hợp.
+## Bắt đầu trên điện thoại
 
-## Hỏi đáp trực tuyến
+1. Cài APK trên máy Android của bạn rồi mở **Jovi → Mở cài đặt**. Nếu Android báo xung đột chữ ký với bản cũ, hãy giữ dữ liệu và kiểm tra nguồn bản cũ trước khi quyết định gỡ.
+2. Trong **Quyền truy cập ứng dụng**, kiểm tra danh sách. Bỏ chọn các ứng dụng riêng tư và mọi ứng dụng tài chính còn hiển thị. Nhấn **Lưu**. Tiếp theo, vào **Quyền đọc và điều khiển**. Chọn từng nhóm quyền, đánh dấu ứng dụng cần dùng và lưu. Khi nâng cấp từ 1.6.0, hãy cấp lại các quyền chi tiết này.
+3. Bật **Nghe “Jovi Jovi” khi mở khóa**. Cho phép micrô, thông báo và bật **Điều khiển giọng nói Jovi** trong Trợ năng Android. Quyền Trợ năng cho phép đọc nội dung và thao tác trên cửa sổ ứng dụng nên chỉ cấp cho bản bạn tin cậy.
+4. Muốn gọi lúc màn hình tắt, bật thêm **Nghe “Jovi Jovi” khi tắt màn hình**. Quay lại Jovi và kiểm tra thông báo nghe nền. Lần đầu cần chờ giải nén mô hình.
+5. Về màn hình chính. Nói **“Jovi Jovi”**, đợi khung ở góc trên hiện **Đang nghe…** rồi nói **“Mở Đồng hồ”**. Thử **“Pin còn bao nhiêu?”** để nghe kết quả ngay. Nói **“Hẹn giờ”**, đợi Jovi hỏi thời lượng, nói **“2 phút 30 giây”** rồi chọn **“Hủy”** để thử mà không đặt hẹn giờ.
 
-Gọi **“Jovi Jovi”**, rồi hỏi **“Tại sao bầu trời có màu xanh?”**. Khung nổi hiện lời nói nhận dạng được và câu trả lời. Jovi đọc thành tiếng nếu máy có giọng ngoại tuyến phù hợp.
+Khi máy khóa, Jovi chỉ nghe từ khóa trên thiết bị. Android yêu cầu mở khóa trước khi nhận lệnh. Nghe nền dùng pin và có thể bị gián đoạn khi ứng dụng khác dùng mic, quyền bị thu hồi hoặc hệ thống tiết kiệm pin. Chọn **Tắt nghe nền** trên thông báo để dừng. Sau khi khởi động lại hoặc cập nhật, chạm thông báo nhắc hoặc mở Jovi để tiếp tục. Điện thoại đã tắt nguồn không thể chạy Jovi.
 
-Jovi xử lý lệnh Android trước. Với câu hỏi nhận diện được, Jovi gửi phần văn bản của câu hỏi tới Gemini qua Internet. Tính năng hỏi Gemini không có lịch sử hội thoại và không bật Google Search.
+Khung nổi thử dùng dịch vụ nhận dạng của Android rồi có thể chuyển sang Vosk cho tiếng Việt. Dịch vụ nhận dạng hệ thống có thể dùng mạng tùy thiết bị. Muốn đọc kết quả thành tiếng, cài giọng đọc ngoại tuyến phù hợp với ngôn ngữ đã chọn.
 
-## Lệnh chung
+## Cấp đúng quyền cho từng ứng dụng
 
-Các tích hợp được hỗ trợ bật mặc định. Những quyền cần thiết vẫn do người dùng cấp trong Android.
+Mở **Jovi → Mở cài đặt → Quyền đọc và điều khiển**. Chỉ các ứng dụng đủ điều kiện và đã được cho phép mở mới có trong danh sách.
 
-- Nói **Mở Lịch**, **Đọc màn hình**, **Bấm Tìm kiếm**, **Nhập cà phê**, **Cuộn xuống** hoặc **Quay lại**. Nút cần có nhãn duy nhất, còn lệnh nhập cần ô văn bản đang được chọn.
-- Nói **Đặt báo thức lúc 7 giờ 30** hoặc **Hẹn giờ 5 phút**. Ứng dụng Đồng hồ trên máy xử lý yêu cầu.
-- Jovi chặn các ứng dụng tài chính nhận diện được theo tên và mã gói, đồng thời giới hạn thao tác trên màn hình hệ thống và các trường nhạy cảm nhận diện được. Vào **Ứng dụng loại trừ khỏi điều khiển giọng nói** để chặn thêm ứng dụng. Việc phân loại tự động có thể bỏ sót tên hoặc mã gói mới.
+| Bạn cần Jovi làm gì? | Quyền trong Jovi | Cài đặt Android |
+| --- | --- | --- |
+| Mở ứng dụng theo tên | Quyền truy cập ứng dụng | Không cần bật Trợ năng khi nhập lệnh mở trên màn hình chính của Jovi. |
+| Đọc chữ trong ứng dụng đang hiện | Đọc nội dung màn hình | Bật dịch vụ Trợ năng Jovi. |
+| Chạm, nhập chữ, cuộn hoặc chọn video | Điều khiển màn hình | Bật Trợ năng. Jovi phải phân tích được các thành phần giao diện để chọn đích. |
+| Đọc và trả lời tin nhắn từ thông báo | Đọc và trả lời thông báo tin nhắn | Bật quyền truy cập thông báo cho Jovi. Ứng dụng nhắn tin phải có bản xem trước phù hợp. |
 
-## Sức khỏe
+Quyền điều khiển cho phép phân tích giao diện. Bạn có thể tắt riêng việc đọc chữ ra ngoài. Khi một ứng dụng mới được phát hiện, hãy kiểm tra tên và mã gói. Nếu chỉ cho phép mở, để trống các ô quyền bổ sung. Khi từ chối rồi cấp lại quyền mở hoặc cài lại ứng dụng, kiểm tra lại từng nhóm quyền. Không cấp cho ứng dụng tài chính.
 
-Trong Jovi, mở **Kết nối dữ liệu sức khỏe** và cấp quyền đọc trong Health Connect. Sau đó thử **Hôm nay tôi đi bao nhiêu bước?**, **Đêm qua tôi ngủ bao lâu?** hoặc **Nhịp tim gần nhất của tôi?**. Các số liệu phụ thuộc vào nguồn đã đồng bộ. Jovi hiển thị kết quả và có thể đọc tiếng Việt nếu máy có giọng đọc ngoại tuyến.
+## Các lệnh có thể thử
 
-## Đọc thành tiếng
+| Bạn nói | Jovi xử lý thế nào |
+| --- | --- |
+| Mở YouTube | Mở ngay khi ứng dụng được phép. |
+| Đọc chữ trên màn hình | Xác nhận rồi đọc các nhãn mà Trợ năng truy cập được trong cửa sổ hiện tại. |
+| Bấm Tìm kiếm, Cuộn xuống, Quay lại | Nói từng lệnh trong khung nổi. Jovi hỏi trước khi thao tác. Tên nút cần khớp duy nhất. |
+| Nhập cà phê | Điền vào ô trống đang chọn nếu được phép. Jovi dừng khi phát hiện bản nháp cũ. Tránh nhập dữ liệu riêng tư bằng giọng nói. |
+| Bật đèn pin, Chỉnh âm lượng 40%, Hẹn giờ 5 phút | Nói từng lệnh và xác nhận. Hẹn giờ cần ứng dụng Đồng hồ tương thích. |
+| Mở cài đặt Wi-Fi | Sau khi xác nhận, Jovi mở trang Android để bạn đổi kết nối. Bluetooth cũng tương tự. |
+| Tìm video cách pha cà phê trên YouTube | Xác nhận để mở kết quả. Có thể thử “Mở kết quả thứ hai” nếu giao diện hỗ trợ. |
+| Đọc tệp văn bản | Chọn tệp .txt UTF-8 tối đa 100.000 ký tự trong trình chọn của Android. |
+| Hôm nay tôi đi bao nhiêu bước? | Chọn **Kết nối dữ liệu sức khỏe** và cấp quyền Health Connect trước. Cần dữ liệu đã đồng bộ. |
 
-- **Đọc tin nhắn vừa nhận** đọc nội dung xem trước mới nhất còn trong thông báo SMS mặc định, Messenger, Zalo hoặc WhatsApp. Cấp quyền **Đọc tin nhắn Jovi** trong cài đặt quyền đọc thông báo. Jovi chỉ lấy nội dung khi bạn yêu cầu.
-- **Đọc file** mở trình chọn tệp Android. Chọn tệp văn bản UTF-8 (.txt) tối đa 100.000 ký tự. Bạn có thể thử **Bấm [tên tệp]** nếu trình chọn tệp cung cấp nhãn tương ứng cho Trợ năng.
-- **Dừng đọc** dừng phát. Tính năng dùng giọng đọc ngoại tuyến phù hợp với ngôn ngữ Jovi.
+Mở ứng dụng đã duyệt, xem giờ, ngày, pin và mức âm lượng hiện tại được xử lý ngay khi đủ điều kiện. Câu hỏi kiến thức được tra cứu tự động khi bật tra cứu. Các thao tác thay đổi trạng thái và đọc dữ liệu riêng cần xác nhận theo lời nhắc. Nói **Hủy** để bỏ lệnh. Xác nhận thông thường chỉ dùng được một lần trong 45 giây. Khi đang đọc, có thể yêu cầu **Dừng đọc**.
 
-## Gọi điện và trả lời
+### Hội thoại nhiều bước
 
-- Trong cài đặt Jovi, chọn **Cấp quyền danh bạ và gọi điện**. Gọi **“Jovi Jovi”**, rồi nói **“Gọi cho Mai”**. Nếu trùng tên hoặc có nhiều số, nói **“Chọn số 2”**. Sau khi nghe tên và bốn số cuối, nói **“Gọi đi”** hoặc **“Hủy”**.
-- Sau khi Jovi đọc xong tin nhắn, gọi lại Jovi và nói **“Trả lời là tôi đang trên đường”**. Kiểm tra tên cuộc trò chuyện và nội dung, sau đó nói **“Gửi đi”** hoặc **“Hủy”**. Ứng dụng nhắn tin phải cung cấp nút trả lời trực tiếp và thông báo phải còn hiệu lực.
-- Khi Jovi được đặt làm trợ lý mặc định, thao tác gọi trợ lý của Android có thể mở khung Jovi nếu Trợ năng và quyền mic đã bật.
+- **“Đặt báo thức” → “7 giờ sáng mai”**. Kiểm tra ngày và giờ trong lời xác nhận. Nếu Android chỉ đặt được lần 7 giờ tiếp theo và lần đó rơi vào hôm nay, Jovi đề nghị mở Đồng hồ để bạn tự chọn ngày mai. Kiểm tra lại báo thức trong Đồng hồ.
+- **“Mở YouTube tìm video học Python rồi phát video thứ hai”**. Cho phép mở và điều khiển YouTube trước. Sau khi bạn xác nhận, Jovi kiểm tra từ khóa và danh sách kết quả, bỏ các mục có dấu hiệu quảng cáo và chỉ chọn khi nhận diện được video yêu cầu. Nếu giao diện không cung cấp đủ thông tin, hãy chọn thủ công. Chỉ khi khớp tiêu đề và trạng thái trình phát thì Jovi mới báo video đang phát. Tính năng này còn thử nghiệm.
+- **“Tăng âm lượng lên 50%”**. Kiểm tra mức mới và xác nhận. Nếu yêu cầu không rõ mức cần đặt, hãy nói con số phần trăm cụ thể.
+- **“Bấm Bài viết”**. Gọi khung nổi từ đúng trang cần dùng. Nếu giao diện đổi trong lúc Jovi hỏi hoặc có hai nút trùng tên, hãy kiểm tra lại trang. Khi Jovi chỉ báo đã chuyển yêu cầu, bạn cần kiểm tra kết quả trong ứng dụng đích.
 
-## Thử TikTok
+## Ứng dụng và quyền riêng tư
 
-1. Mở Jovi, chạm **Nói với Jovi** và cấp quyền micrô.
-2. Bật dịch vụ **Điều khiển giọng nói Jovi** trong Trợ năng.
-3. Nói “Jovi, mở TikTok”. Khi đang ở bảng tin TikTok, chạm nút **Jovi** rồi nói “Video tiếp theo” để vuốt lên.
+Jovi cho phép các ứng dụng có biểu tượng khởi chạy mà Android cho phép nhận diện ở lần quét đầu, trừ những ứng dụng bị loại trừ. Với ứng dụng mới hoặc cài lại, Jovi chờ bạn chọn **Cho phép**. Khi dịch vụ nghe nền đang chạy và thông báo được bật, Jovi báo có ứng dụng cần duyệt. Nếu bỏ lỡ, mở lại Jovi. Chọn **Để sau** vẫn giữ ứng dụng ở trạng thái chưa được phép.
 
-## Tìm trên YouTube
+Bộ lọc dùng tên hiển thị và mã gói để chặn ngân hàng, ví điện tử và một số ứng dụng tài chính. Tên lạ có thể bị bỏ sót. Jovi hạn chế điều khiển trang hệ thống, màn hình nhạy cảm và ô mật khẩu. Ảnh, video và ứng dụng không cung cấp văn bản cho Trợ năng có thể không đọc được.
 
-- Trong Jovi, chạm **Nói với Jovi** rồi nói “Jovi, tìm bài hát Believer trên YouTube”.
-- Trong YouTube, gọi **“Jovi Jovi”** hoặc chạm nút **Jovi** rồi nói “Tìm video cách pha cà phê”.
-- Trong khung gọi rảnh tay, nói **“Tìm trên YouTube”** để Jovi hỏi bạn muốn tìm gì rồi tự nghe câu trả lời. Bạn cũng có thể nói **“Mở YouTube rồi tìm nhạc Trịnh”**.
-- YouTube mở màn hình kết quả. Chạm **Jovi** rồi nói “Mở kết quả thứ hai” để mở video thứ hai đang hiển thị. Khi đang xem, chạm nút **Jovi** và nói “Tạm dừng” hoặc “Phát tiếp”.
+## Tin nhắn và cuộc gọi
 
-## Phạm vi phát triển
+- Chọn **Mở cài đặt quyền đọc thông báo**, bật **Đọc tin nhắn Jovi** rồi nói **“Đọc tin nhắn mới nhất”**. Cấp cả quyền thông báo Android và quyền chi tiết cho ứng dụng nhắn tin trong Jovi. Sau khi xác nhận, Jovi đọc bản xem trước phù hợp còn trong thông báo. Nếu không có giọng đọc, chọn **Xem tin nhắn**, kiểm tra nội dung và chọn đúng cuộc trò chuyện để trả lời. Bộ lọc bỏ qua một số nội dung nhạy cảm như mã OTP. Jovi không truy xuất toàn bộ lịch sử trò chuyện.
+- Sau khi đọc, thử **“Trả lời là mình sẽ tới lúc ba giờ”**. Kiểm tra tên cuộc trò chuyện, nội dung rồi nói **“Gửi đi”**. Thông báo phải còn hiệu lực và có nút trả lời tương thích. Không chỉ định tên khác trong lệnh trả lời. Nếu muốn đổi người, hãy chọn lại đúng cuộc trò chuyện. Đích trả lời hết hạn sau 2 phút và có thể bị hủy sớm khi khóa màn hình hoặc thông báo đổi.
+- Thử **“Nhắn tin cho Mai nội dung là mình đã về”**. Dùng **“Mở bản nháp”** để kiểm tra trong ứng dụng SMS. Để gửi trực tiếp, cần cấp riêng quyền gửi SMS, có SIM mặc định phù hợp và nói **“Gửi đi”**. Có thể mất phí nhà mạng. Khi đang soạn thử **“Sửa thành mình sẽ về lúc 6 giờ”** hoặc **“Đổi người nhận thành Bình”**, rồi kiểm tra lại cả nội dung và người nhận. Với **“Mở Zalo rồi nhắn cho An là mình tới muộn”**, Jovi giữ kênh Zalo. Bạn cần chọn đúng An và gửi trong ứng dụng đích. Không tự chuyển sang SMS.
+- Chọn **Cấp quyền danh bạ và gọi điện**, nói **“Gọi cho Mai”**. Chọn số nếu trùng tên, kiểm tra người nhận rồi nói **“Gọi đi”**.
+- Bật **Cho phép nhận và từ chối cuộc gọi**. Khi có một cuộc gọi SIM đang đổ chuông, nói **“Nghe máy”** hoặc **“Từ chối cuộc gọi”** và xác nhận ngay. Android có thể từ chối nếu trạng thái cuộc gọi thay đổi hoặc máy không hỗ trợ.
+- Chọn **Chọn Jovi làm ứng dụng lọc cuộc gọi**. Nói **“Chặn số”** và số đầy đủ, sau đó xác nhận. Jovi sẽ tự từ chối các cuộc gọi sau từ số này khi Android chuyển cuộc gọi đến bộ lọc. Dùng **“Bỏ chặn số”** kèm số hoặc **Xem và bỏ chặn số điện thoại**. Lọc số trong danh bạ cần quyền đọc danh bạ.
 
-- Xác minh độ ổn định và mức tiêu thụ pin của câu gọi khi màn hình tắt trên điện thoại thật.
-- Quản lý cuộc gọi SIM khi người dùng chọn Jovi làm ứng dụng Điện thoại mặc định.
-- Tích hợp Messenger, Zalo, WhatsApp và SMS để nhận diện người gửi, tìm người theo tên, ghi nguyên văn, đọc lại rồi gửi sau xác nhận.
-- Dùng tính năng tự điền của Android cho ứng dụng được phép. Ứng dụng ngân hàng nằm ngoài phạm vi tích hợp.
+## Tra cứu câu hỏi
 
-Các mục trên đang chờ triển khai hoặc xác minh.
+Thử **“Tại sao bầu trời có màu xanh?”** hoặc **“Thời tiết hôm nay ở Hà Nội?”**. Giờ, ngày và hướng dẫn sử dụng được xử lý trên máy. **Tự tra cứu câu hỏi trên mạng** bật mặc định và có thể tắt trong cài đặt. Tránh nói thông tin cá nhân trong câu hỏi vì bộ lọc chỉ nhận ra một số mẫu.
 
-## Build
+Bản mặc định gửi từ khóa tới Wikipedia, chọn câu liên quan, bỏ ý trùng và hiện nguồn. Dự báo dùng tên địa điểm với Open-Meteo. Có thể thiếu câu trả lời cho câu hỏi mới, chuyên sâu hoặc không rõ nghĩa. Xem lại nguồn khi cần độ chính xác cao. [Wikipedia](https://www.wikipedia.org/) cung cấp văn bản theo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Dữ liệu thời tiết do [Open-Meteo](https://open-meteo.com/) cung cấp.
 
-Trên Windows, chạy `.\gradlew.bat :app:assembleDebug` với Android SDK 36.1 và JDK 21. Khi chưa có dữ liệu build, Gradle tải hai mô hình Vosk cho câu gọi và nhận dạng tiếng Việt, kiểm tra SHA-256 rồi đóng gói vào APK. APK debug nằm tại `app/build/outputs/apk/debug/app-debug.apk`.
+## Phạm vi thử nghiệm
 
-## Xác minh
+Bản này xử lý các chuỗi lệnh được hỗ trợ bằng quy tắc và trạng thái tạm trong phiên. Tìm kiếm trên mạng phục vụ trả lời câu hỏi. Jovi không thể điều khiển mọi giao diện hoặc tự bỏ qua màn hình khóa và giới hạn quyền Android. Không nhập OTP, mật khẩu hay số tài khoản vào Jovi. Bộ lọc có thể bỏ sót cách viết lạ hoặc chặn nhầm nội dung bình thường. Chỉ dùng dữ liệu thử khi kiểm tra luồng gửi tin và cuộc gọi.
 
-Cài APK debug trên thiết bị hoặc máy ảo, cấp quyền micrô và bật Trợ năng theo hướng dẫn trên.
+## Dành cho phát triển
 
-1. Khi điện thoại đang mở khóa, nói **“Jovi Jovi”**. Kiểm tra khung nổi hiển thị chữ nhận dạng. Tắt màn hình khi khung đang mở, rồi mở khóa và gọi Jovi lần nữa.
-2. Kiểm tra Jovi mở ứng dụng theo tên. Thử lệnh TikTok và YouTube ở các mục trên khi những ứng dụng này đã được cài.
-3. Trên điện thoại thật, thử lại câu gọi, lệnh tiếng Việt và chuyển sang nhận dạng ngoại tuyến khi dịch vụ nhận dạng của Android không khả dụng.
+Mở thư mục chứa `settings.gradle` trong Android Studio, dùng JDK 21 và Android SDK 36.1. Gradle tải hai mô hình Vosk khi build lần đầu và kiểm tra SHA-256. Chạy các lệnh sau tại thư mục gốc trên Windows.
 
-Xem [nhật ký thay đổi](CHANGELOG.md) để biết kết quả đã xác minh.
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+node --test server/jovi-ai.test.mjs
+```
 
-## Triển khai hỏi đáp
+APK ở `app/build/outputs/apk/debug/app-debug.apk`. Bản tiêu chuẩn không cần máy chủ riêng. [Máy chủ tùy chọn](server/README.md) hỗ trợ thử nghiệm Gemini với Google Search. Không nhúng khóa vào Android. Trước khi phát hành cần bảo vệ máy chủ và hoàn thiện cách hiển thị gợi ý tìm kiếm theo yêu cầu của Google. Bản APK bàn giao sử dụng Wikipedia và Open-Meteo.
 
-Chạy `node server/jovi-ai.mjs` với khóa dự án trong biến môi trường `GEMINI_API_KEY` của máy chủ. Dịch vụ mặc định nghe tại `127.0.0.1:8080`. Đưa tuyến `POST /v1/question` ra qua HTTPS và đặt `JOVI_AI_ENDPOINT` thành URL đầy đủ của tuyến khi build APK. Bản build thiếu URL vẫn chạy lệnh Android và báo hỏi đáp trực tuyến chưa khả dụng. Máy chủ giới hạn lưu lượng theo tiến trình, vì vậy môi trường nhiều bản sao cần giới hạn chung tại cổng HTTPS.
+Xem [đội phát triển Jovi](.codex/README.md) và [nhật ký thay đổi](CHANGELOG.md).

@@ -8,65 +8,85 @@ import android.content.Context;
 import android.content.Intent;
 import android.provider.AlarmClock;
 
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 final class ClockCommands {
-    private static final Pattern ALARM_PREFIX = Pattern.compile("^(?:đặt báo thức|báo thức|set (?:an )?alarm)(?: (?:lúc|at))?\\b");
-    private static final Pattern TIMER_PREFIX = Pattern.compile("^(?:hẹn giờ|đếm ngược|(?:set|start) (?:a )?timer)(?: (?:trong|for))?\\b");
-    private static final Pattern ALARM_TIME = Pattern.compile("([0-9]{1,2})(?::([0-9]{2})| giờ(?: ([0-9]{1,2})(?: phút)?)?)");
-    private static final Pattern TIMER_LENGTH = Pattern.compile("([0-9]{1,5}) (giây|phút|giờ|seconds?|minutes?|hours?)");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT);
 
     static Intent parse(String command) {
-        var alarm = ALARM_PREFIX.matcher(command);
-        if (alarm.find()) {
-            var time = ALARM_TIME.matcher(command.substring(alarm.end()).trim());
-            if (!time.matches()) return null;
-            int hour = Integer.parseInt(time.group(1));
-            String minutes = time.group(2) == null ? time.group(3) : time.group(2);
-            int minute = minutes == null ? 0 : Integer.parseInt(minutes);
-            if (hour > 23 || minute > 59) return null;
+        return parse(command, ClockInput.requestedAlarm(command), ZonedDateTime.now());
+    }
+
+    private static Intent parse(String command, ClockInput.Alarm alarm, ZonedDateTime now) {
+        if (alarm != null) {
+            // Never send an hour-only SET_ALARM if the next occurrence is on the wrong date.
+            if (!alarm.canSet(now)) return new Intent(AlarmClock.ACTION_SHOW_ALARMS);
             return new Intent(AlarmClock.ACTION_SET_ALARM)
-                    .putExtra(AlarmClock.EXTRA_HOUR, hour).putExtra(AlarmClock.EXTRA_MINUTES, minute);
+                    .putExtra(AlarmClock.EXTRA_HOUR, alarm.time().getHour())
+                    .putExtra(AlarmClock.EXTRA_MINUTES, alarm.time().getMinute());
         }
-        var timer = TIMER_PREFIX.matcher(command);
-        if (!timer.find()) return null;
-        var length = TIMER_LENGTH.matcher(command.substring(timer.end()).trim());
-        if (!length.matches()) return null;
-        int seconds = Integer.parseInt(length.group(1)) * switch (length.group(2)) {
-            case "giờ", "hour", "hours" -> 3600;
-            case "phút", "minute", "minutes" -> 60;
-            default -> 1;
-        };
-        return seconds < 1 || seconds > 86400 ? null : new Intent(AlarmClock.ACTION_SET_TIMER)
+        int seconds = ClockInput.timerSeconds(command);
+        return seconds < 1 ? null : new Intent(AlarmClock.ACTION_SET_TIMER)
                 .putExtra(AlarmClock.EXTRA_LENGTH, seconds);
     }
 
+    static String confirmation(Context context, String phrase) {
+        var alarm = ClockInput.requestedAlarm(phrase);
+        if (alarm == null || alarm.day() == ClockInput.Day.NEXT) return phrase;
+        var now = ZonedDateTime.now();
+        return context.getString(alarm.canSet(now) ? R.string.confirm_alarm : R.string.confirm_manual_alarm,
+                alarm.time().toString(), DATE.format(alarm.date(now)));
+    }
+
     static boolean run(Context context, String phrase, Consumer<String> feedback) {
-        String command = CommandParser.command(phrase);
-        if (!ALARM_PREFIX.matcher(command).find() && !TIMER_PREFIX.matcher(command).find()) return false;
-        if (context.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+        if (!ClockInput.handles(phrase)) return false;
+        KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
+        if (keyguard == null || keyguard.isKeyguardLocked()) {
             feedback.accept(context.getString(R.string.wake_unlock));
             return true;
         }
-        Intent intent = parse(command);
+        var now = ZonedDateTime.now();
+        var alarm = ClockInput.requestedAlarm(phrase);
+        if (alarm != null && alarm.day() == ClockInput.Day.TODAY && !alarm.time().isAfter(now.toLocalTime())) {
+            feedback.accept(context.getString(R.string.clock_past));
+            return true;
+        }
+        Intent intent = parse(phrase, alarm, now);
         if (intent == null) {
             feedback.accept(context.getString(R.string.clock_invalid));
             return true;
         }
-        ComponentName target = intent.resolveActivity(context.getPackageManager());
-        if (target == null || target.getPackageName().equals("android")
-                || !AppPolicy.canLaunch(context, target.getPackageName())) {
-            feedback.accept(context.getString(R.string.clock_unavailable));
-            return true;
-        }
-        intent.setComponent(target).putExtra(AlarmClock.EXTRA_SKIP_UI, true);
-        if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        boolean manual = AlarmClock.ACTION_SHOW_ALARMS.equals(intent.getAction());
+        String manualStep = manual ? context.getString(R.string.clock_manual_date,
+                alarm.time().toString(), DATE.format(alarm.date(now))) : null;
         try {
+            ComponentName target = intent.resolveActivity(context.getPackageManager());
+            if (target == null || target.getPackageName().equals("android")
+                    || !AppPolicy.canLaunch(context, target.getPackageName())) {
+                feedback.accept(manual ? manualStep : context.getString(R.string.clock_unavailable));
+                return true;
+            }
+            intent.setComponent(target);
+            if (!manual) intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+            if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (alarm != null && !manual && alarm.day() != ClockInput.Day.NEXT) {
+                var current = ZonedDateTime.now();
+                if (!alarm.date(now).equals(alarm.date(current)) || !alarm.canSet(current)) {
+                    feedback.accept(context.getString(R.string.clock_check_date));
+                    return true;
+                }
+            }
             context.startActivity(intent);
-            feedback.accept(context.getString(R.string.clock_requested));
+            if (manual) feedback.accept(manualStep);
+            else if (alarm != null && alarm.day() != ClockInput.Day.NEXT) {
+                feedback.accept(context.getString(R.string.clock_requested_date,
+                        alarm.time().toString(), DATE.format(alarm.date(now))));
+            } else feedback.accept(context.getString(R.string.clock_requested));
         } catch (ActivityNotFoundException | SecurityException error) {
-            feedback.accept(context.getString(R.string.clock_unavailable));
+            feedback.accept(manual ? manualStep : context.getString(R.string.clock_unavailable));
         }
         return true;
     }

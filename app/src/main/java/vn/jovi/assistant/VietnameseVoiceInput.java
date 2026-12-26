@@ -23,7 +23,9 @@ final class VietnameseVoiceInput {
     private static final int SAMPLE_RATE = 16000;
     private static final Set<String> OPEN_COMMANDS = new HashSet<>(Arrays.asList("open youtube", "open tiktok",
             "open messenger", "open zalo", "open whatsapp", "open messages"));
-    private static final String OPEN_GRAMMAR = openGrammar();
+    private static final class Grammar {
+        static final String OPEN = openGrammar();
+    }
 
     private static String openGrammar() {
         var phrases = new JSONArray().put("[unk]");
@@ -60,9 +62,18 @@ final class VietnameseVoiceInput {
     void start() {
         WakeService.pauseForCommand();
         WakeService.whenMicrophoneReleased(handler, () -> !cancelled, () -> {
+            if (!WakeService.canHearCommand(context)) {
+                finish("", R.string.wake_unlock);
+                return;
+            }
             recordingStarted = true;
             WakeService.setOfflineWorker(true);
-            new Thread(this::recognize, "Jovi Vietnamese speech").start();
+            try {
+                new Thread(this::recognize, "Jovi Vietnamese speech").start();
+            } catch (RuntimeException unavailable) {
+                WakeService.setOfflineWorker(false);
+                finish("", R.string.voice_busy);
+            }
         }, () -> finish("", R.string.voice_busy));
     }
 
@@ -72,19 +83,23 @@ final class VietnameseVoiceInput {
         if (!recordingStarted) WakeService.resumeWake();
     }
 
-    void stop() { stopRequested = true; }
+    void stop() {
+        if (cancelled) return;
+        stopRequested = true;
+        if (!recordingStarted) finish("", R.string.no_command);
+    }
 
     private void recognize() {
         String text = "";
         int message = R.string.no_command;
         try {
             var path = SpeechModel.directory(context, "jovi-voice-vi-v1", "voice-vi-model.zip",
-                    "vosk-model-small-vn-0.4", () -> !cancelled);
-            if (!cancelled) {
+                    "vosk-model-small-vn-0.4", () -> !cancelled && !stopRequested);
+            if (!cancelled && !stopRequested) {
                 try (Model model = new Model(path.getAbsolutePath());
                      Recognizer recognizer = new Recognizer(model, SAMPLE_RATE);
                      Recognizer appOpener = appCommands
-                             ? new Recognizer(model, SAMPLE_RATE, OPEN_GRAMMAR) : null) {
+                             ? new Recognizer(model, SAMPLE_RATE, Grammar.OPEN) : null) {
                     if (appOpener != null) appOpener.setWords(true);
                     text = listen(recognizer, appOpener);
                 }
@@ -107,24 +122,30 @@ final class VietnameseVoiceInput {
 
     @SuppressLint("MissingPermission") // Both voice entry points check RECORD_AUDIO before starting.
     private String listen(Recognizer recognizer, Recognizer appOpener) throws Exception {
-        if (cancelled) return "";
+        if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
         int bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (bufferSize <= 0) throw new IllegalStateException("Unsupported microphone format");
         AudioRecord mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(bufferSize, 6400));
         try {
+            if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
             mic.startRecording();
             if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IllegalStateException("Vietnamese microphone did not start recording");
             }
-            handler.post(() -> { if (!cancelled) ready.run(); });
+            handler.post(() -> { if (!cancelled && !stopRequested && WakeService.canHearCommand(context)) ready.run(); });
             short[] samples = new short[1600];
             long deadline = SystemClock.elapsedRealtime() + 12000;
             JSONObject openResult = null;
             long lastPreview = 0;
+            long nextLockCheck = 0;
             String preview = "";
             while (!cancelled && !stopRequested && SystemClock.elapsedRealtime() < deadline) {
+                if (SystemClock.elapsedRealtime() >= nextLockCheck) {
+                    if (!WakeService.canHearCommand(context)) return "";
+                    nextLockCheck = SystemClock.elapsedRealtime() + 200;
+                }
                 int count = mic.read(samples, 0, samples.length, AudioRecord.READ_NON_BLOCKING);
                 if (count < 0) throw new IllegalStateException("AudioRecord read: " + count);
                 if (count == 0) {
@@ -145,7 +166,9 @@ final class VietnameseVoiceInput {
                     String words = new JSONObject(recognizer.getPartialResult()).optString("partial");
                     if (!words.trim().isEmpty() && !words.equals(preview)) {
                         preview = words;
-                        handler.post(() -> { if (!cancelled) partial.accept(words); });
+                        handler.post(() -> {
+                            if (!cancelled && !stopRequested && WakeService.canHearCommand(context)) partial.accept(words);
+                        });
                     }
                 }
             }
@@ -188,7 +211,8 @@ final class VietnameseVoiceInput {
         WakeService.resumeWake();
         if (cancelled) return;
         cancelled = true;
-        if (text.isEmpty()) error.accept(context.getString(message));
+        if (!WakeService.canHearCommand(context)) error.accept(context.getString(R.string.wake_unlock));
+        else if (text.isEmpty()) error.accept(context.getString(message));
         else result.accept(text);
     }
 }

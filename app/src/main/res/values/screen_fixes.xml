@@ -1,0 +1,4 @@
+<resources>
+    <string name="screen_changed">The screen changed or could not be verified. Return to the intended page and repeat your request.</string>
+    <string name="video_requested">I asked YouTube to open the video. Playback is unconfirmed.</string>
+</resources>

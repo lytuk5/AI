@@ -12,49 +12,46 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
+
+import vn.jovi.assistant.ScreenInput.Action;
 
 final class ScreenCommands {
     private static final int MAX_NODES = 800;
     private static final int MAX_READ_LENGTH = 500;
-    private static final Pattern CLICK = Pattern.compile(
-            "^(?:bấm|bam|nhấn|nhan|chạm|cham|click|tap) +(.+)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern TYPE = Pattern.compile(
-            "^(?:nhập|nhap|gõ|go|type|enter text) +(.+)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern SENSITIVE = Pattern.compile(
-            "\\b(?:password|passcode|passphrase|otp|pin|verification code|security code|recovery code"
-                    + "|one.time (?:code|password)|credit card|card number|cvv|cvc|private key"
-                    + "|mật khẩu|mã pin|mã otp|mã xác (?:thực|minh)|mã khôi phục|số thẻ)\\b",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-
-    private static final Pattern RESTRICTED_CLICK = Pattern.compile(
-            "\\b(?:send|purchase|buy|delete|remove|confirm|submit|pay|checkout|place order|order now"
-                    + "|transfer|authorize|authorise|approve|accept|allow|grant|enable|install"
-                    + "|gửi|mua|xóa|xoá|xác nhận|nộp|thanh toán|đặt (?:hàng|mua)|chuyển tiền"
-                    + "|ủy quyền|uỷ quyền|phê duyệt|chấp thuận|chấp nhận|cho phép|cấp quyền|bật|cài đặt)\\b",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     static boolean handles(String phrase) {
-        return parse(phrase) != null;
+        return ScreenInput.parse(phrase) != null;
     }
 
     static boolean run(AccessibilityService service, AccessibilityNodeInfo root, String phrase,
             Consumer<String> feedback) {
-        Command command = parse(phrase);
+        return run(service, root, phrase, feedback, ScreenPage.capture(root));
+    }
+
+    static boolean run(AccessibilityService service, AccessibilityNodeInfo root, String phrase,
+            Consumer<String> feedback, ScreenPage expected) {
+        ScreenInput command = ScreenInput.parse(phrase);
         if (command == null) return false;
 
         boolean vi = "vi".equals(service.getResources().getConfiguration().getLocales().get(0).getLanguage());
-        if (root == null || blockedPackage(root.getPackageName()) || sensitive(root)) {
-            feedback.accept(vi ? "Không thể thao tác trên màn hình này." : "Screen controls are unavailable here.");
+        if (root == null || expected == null || blockedPackage(root.getPackageName()) || !permitted(service, root, root, command.action() == Action.READ)) {
+            feedback.accept(service.getString(R.string.screen_unavailable));
             return true;
         }
-        if (command.action() == Action.CLICK && restrictedClick(command.payload())) {
+        if ((command.action() == Action.CLICK && ScreenSafety.restrictedClick(command.payload()))
+                || (command.action() == Action.TYPE && (command.payload().length() > 500
+                        || ScreenSafety.sensitiveText(command.payload())))) {
             blockedClick(vi, feedback);
             return true;
         }
-        if (command.action() == Action.BACK) {
-            if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
-                feedback.accept(service.getString(R.string.command_done));
+        if (command.navigation()) {
+            int action = switch (command.action()) {
+                case HOME -> AccessibilityService.GLOBAL_ACTION_HOME;
+                case RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS;
+                default -> AccessibilityService.GLOBAL_ACTION_BACK;
+            };
+            if (canActNow(service, root, expected) && service.performGlobalAction(action)) {
+                feedback.accept(service.getString(R.string.action_requested));
             } else {
                 failed(vi, feedback);
             }
@@ -68,14 +65,18 @@ final class ScreenCommands {
         AccessibilityNodeInfo target = null;
         AccessibilityNodeInfo clickDestination = null;
         int matches = 0;
-        int visited = 0;
+        int inspected = 1;
         int readLength = 0;
         boolean truncated = false;
         while (!queue.isEmpty()) {
-            visited++;
             var node = queue.remove();
-            if (!node.isVisibleToUser() || sensitive(node)
-                    || !Objects.equals(packageName, node.getPackageName())) continue;
+            if (!node.isVisibleToUser()) continue;
+            if (root.getWindowId() != node.getWindowId() || !Objects.equals(packageName, node.getPackageName())
+                    || sensitive(node)) {
+                // A code or password may appear in a different node from its hint.
+                feedback.accept(service.getString(R.string.screen_unavailable));
+                return true;
+            }
 
             switch (command.action()) {
                 case READ -> {
@@ -110,7 +111,7 @@ final class ScreenCommands {
                         target = node;
                     }
                 }
-                case UP, DOWN -> {
+                case UP, DOWN, LEFT, RIGHT -> {
                     if (node.isEnabled() && supportsScroll(node, command.action())) {
                         matches++;
                         target = node;
@@ -118,21 +119,22 @@ final class ScreenCommands {
                 }
                 default -> { }
             }
-            if (command.action() == Action.READ && readLength >= MAX_READ_LENGTH - 2) break;
             if (matches > 1) break;
             int children = node.getChildCount();
             for (int i = 0; i < children; i++) {
-                if (visited + queue.size() >= MAX_NODES) {
+                if (++inspected > MAX_NODES) {
                     truncated = true;
                     break;
                 }
                 var child = node.getChild(i);
                 if (child != null) queue.add(child);
             }
+            if (truncated) break;
         }
 
         if (command.action() == Action.READ) {
-            feedback.accept(labels.isEmpty()
+            if (truncated || !canActNow(service, root, expected, true)) failed(vi, feedback);
+            else feedback.accept(labels.isEmpty()
                     ? (vi ? "Không tìm thấy nội dung có thể đọc." : "There is no readable content.")
                     : String.join(". ", labels));
             return true;
@@ -145,36 +147,36 @@ final class ScreenCommands {
             failed(vi, feedback);
             return true;
         }
-        var activeRoot = service.getRootInActiveWindow();
-        if (!root.equals(activeRoot)) {
-            failed(vi, feedback);
-        } else {
-            perform(service, root, target, clickDestination, command, vi, feedback);
-        }
+        perform(service, root, target, clickDestination, command, vi, feedback, expected);
         return true;
     }
 
-    private static Command parse(String phrase) {
-        if (phrase == null) return null;
-        return switch (CommandParser.command(phrase)) {
-            case "đọc màn hình", "doc man hinh", "read screen", "read the screen" -> new Command(Action.READ, "");
-            case "cuộn lên", "cuon len", "scroll up" -> new Command(Action.UP, "");
-            case "cuộn xuống", "cuon xuong", "scroll down" -> new Command(Action.DOWN, "");
-            case "quay lại", "quay lai", "trở về", "tro ve", "go back", "back" -> new Command(Action.BACK, "");
-            default -> {
-                String spoken = CommandParser.stripWakeWord(phrase);
-                var click = CLICK.matcher(spoken);
-                if (click.matches()) yield new Command(Action.CLICK, normalize(click.group(1)));
-                var type = TYPE.matcher(spoken);
-                if (type.matches()) yield new Command(Action.TYPE, type.group(1));
-                yield null;
-            }
-        };
+    private static boolean canActNow(AccessibilityService service, AccessibilityNodeInfo root, ScreenPage expected) {
+        return canActNow(service, root, expected, false);
+    }
+
+    private static boolean canActNow(AccessibilityService service, AccessibilityNodeInfo root, ScreenPage expected,
+                                     boolean readOnly) {
+        var current = ScreenPage.freshRoot(service);
+        return permitted(service, root, current, readOnly) && expected.matches(ScreenPage.capture(current))
+                && permitted(service, root, service.getRootInActiveWindow(), readOnly);
+    }
+
+    private static boolean permitted(AccessibilityService service, AccessibilityNodeInfo root,
+            AccessibilityNodeInfo current, boolean readOnly) {
+        return current != null && root.equals(current)
+                && ScreenSafety.sameWindow(root.getWindowId(), value(root.getPackageName()),
+                        current.getWindowId(), value(current.getPackageName()))
+                && service.getSystemService(android.os.PowerManager.class).isInteractive()
+                && !service.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
+                && (readOnly ? AppPolicy.canReadScreen(service, value(current.getPackageName()))
+                             : AppPolicy.canControl(service, value(current.getPackageName())))
+                && !sensitive(current);
     }
 
     private static AccessibilityNodeInfo clickTarget(AccessibilityNodeInfo root, AccessibilityNodeInfo node) {
         for (int depth = 0; depth < MAX_NODES && node != null; depth++, node = node.getParent()) {
-            if (sensitive(node) || !node.isVisibleToUser() || !node.isEnabled()
+            if (node.getWindowId() != root.getWindowId() || sensitive(node) || !node.isVisibleToUser() || !node.isEnabled()
                     || !Objects.equals(root.getPackageName(), node.getPackageName())) return null;
             if (hasAction(node, AccessibilityNodeInfo.ACTION_CLICK)) return node;
             if (node.equals(root)) return null;
@@ -183,15 +185,21 @@ final class ScreenCommands {
     }
 
     private static boolean supportsScroll(AccessibilityNodeInfo node, Action action) {
-        return hasAction(node, scrollAction(action)) || (node.isScrollable()
+        return hasAction(node, scrollAction(action)) || ((action == Action.UP || action == Action.DOWN)
+                && node.isScrollable()
                 && !hasAction(node, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.getId())
                 && !hasAction(node, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.getId())
                 && hasAction(node, fallbackScrollAction(action)));
     }
 
     private static int scrollAction(Action action) {
-        return (action == Action.UP ? AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP
-                : AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN).getId();
+        return switch (action) {
+            case UP -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.getId();
+            case DOWN -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.getId();
+            case LEFT -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.getId();
+            case RIGHT -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.getId();
+            default -> throw new IllegalArgumentException("Not a scroll action");
+        };
     }
 
     private static int fallbackScrollAction(Action action) {
@@ -200,9 +208,17 @@ final class ScreenCommands {
     }
 
     private static void perform(AccessibilityService service, AccessibilityNodeInfo root, AccessibilityNodeInfo target,
-            AccessibilityNodeInfo clickDestination, Command command, boolean vi, Consumer<String> feedback) {
-        if (!target.refresh() || !target.isVisibleToUser() || sensitive(target)) {
+            AccessibilityNodeInfo clickDestination, ScreenInput command, boolean vi, Consumer<String> feedback,
+            ScreenPage expected) {
+        if (!target.refresh() || !target.isVisibleToUser()
+                || !ScreenSafety.sameWindow(root.getWindowId(), value(root.getPackageName()),
+                        target.getWindowId(), value(target.getPackageName())) || sensitive(target)) {
             failed(vi, feedback);
+            return;
+        }
+        if (command.action() == Action.TYPE && !target.isShowingHintText() && !value(target.getText()).isEmpty()) {
+            feedback.accept(vi ? "Hãy chọn ô nhập trống để tránh ghi đè nội dung."
+                    : "Choose an empty field to avoid overwriting existing text.");
             return;
         }
         boolean done;
@@ -215,30 +231,30 @@ final class ScreenCommands {
                 failed(vi, feedback);
                 return;
             }
-            if (clickable != null && (restrictedClick(clickable.getText())
-                    || restrictedClick(clickable.getContentDescription())
-                    || restrictedClick(value(clickable.getViewIdResourceName()).replace('_', ' ')))) {
+            if (restrictedNode(target) || (clickable != null && restrictedNode(clickable))) {
                 blockedClick(vi, feedback);
                 return;
             }
-            done = clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            done = clickable != null && canActNow(service, root, expected)
+                    && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK);
         } else {
             done = switch (command.action()) {
             case TYPE -> {
-                if (!target.isEnabled() || !target.isEditable() || !target.isFocused()) yield false;
+                if (!target.isEnabled() || !target.isEditable() || !target.isFocused()
+                        || !hasAction(target, AccessibilityNodeInfo.ACTION_SET_TEXT)) yield false;
                 var arguments = new Bundle();
                 arguments.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, command.payload());
-                yield target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments);
+                yield canActNow(service, root, expected) && target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments);
             }
-            case UP, DOWN -> {
+            case UP, DOWN, LEFT, RIGHT -> {
                 int directional = scrollAction(command.action());
-                yield target.isEnabled() && supportsScroll(target, command.action())
+                yield target.isEnabled() && supportsScroll(target, command.action()) && canActNow(service, root, expected)
                         && target.performAction(hasAction(target, directional) ? directional : fallbackScrollAction(command.action()));
             }
             default -> false;
             };
         }
-        if (done) feedback.accept(service.getString(R.string.command_done));
+        if (done) feedback.accept(service.getString(R.string.action_requested));
         else failed(vi, feedback);
     }
 
@@ -249,7 +265,7 @@ final class ScreenCommands {
                 || name.endsWith(".packageinstaller") || name.endsWith(".credentialmanager");
     }
 
-    private static boolean sensitive(AccessibilityNodeInfo node) {
+    static boolean sensitive(AccessibilityNodeInfo node) {
         if (node.isPassword() || (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive())) return true;
         int inputType = node.getInputType();
         int variation = inputType & InputType.TYPE_MASK_VARIATION;
@@ -260,12 +276,9 @@ final class ScreenCommands {
         if (inputClass == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) return true;
-        return sensitiveLabel(node.getText()) || sensitiveLabel(node.getContentDescription())
-                || sensitiveLabel(node.getHintText()) || sensitiveLabel(value(node.getViewIdResourceName()).replace('_', ' '));
-    }
-
-    private static boolean sensitiveLabel(CharSequence text) {
-        return SENSITIVE.matcher(value(text)).find();
+        return ScreenSafety.sensitiveText(node.getText()) || ScreenSafety.sensitiveText(node.getContentDescription())
+                || ScreenSafety.sensitiveText(node.getHintText())
+                || ScreenSafety.sensitiveText(ScreenSafety.resourceWords(node.getViewIdResourceName()));
     }
 
     private static boolean hasAction(AccessibilityNodeInfo node, int action) {
@@ -283,8 +296,8 @@ final class ScreenCommands {
         return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 
-    private static boolean restrictedClick(CharSequence text) {
-        return RESTRICTED_CLICK.matcher(value(text)).find();
+    private static boolean restrictedNode(AccessibilityNodeInfo node) {
+        return ScreenSafety.restrictedNode(node.getText(), node.getContentDescription(), node.getViewIdResourceName());
     }
 
     private static void blockedClick(boolean vi, Consumer<String> feedback) {
@@ -295,8 +308,4 @@ final class ScreenCommands {
     private static void failed(boolean vi, Consumer<String> feedback) {
         feedback.accept(vi ? "Không thể thực hiện lệnh trên màn hình này." : "Could not perform the screen command.");
     }
-
-    private enum Action { READ, CLICK, TYPE, UP, DOWN, BACK }
-
-    private record Command(Action action, String payload) { }
 }

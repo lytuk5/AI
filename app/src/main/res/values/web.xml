@@ -1,0 +1,4 @@
+<resources>
+    <string name="web_uncertain">I couldn’t verify an answer in the available sources. Try a more specific question. Live news and prices need a search server.</string>
+    <string name="web_city">Please name a city, for example “Weather in Hanoi today”. Jovi supports today and tomorrow.</string>
+</resources>

@@ -1,11 +1,13 @@
 package vn.jovi.assistant;
 
+import android.Manifest;
 import android.app.*;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
@@ -22,13 +24,17 @@ public final class WakeService extends Service {
     private static final int ID = 18;
     private static final int SAMPLE_RATE = 16000;
     private static final int ZERO_STREAM_RETRIES = 3;
+    private static final int ACCESS_CHECK_MS = 5000;
+    private static final String STOP = "vn.jovi.assistant.STOP_WAKE";
+    private static final String REQUESTED = "requested";
+    private static final long NO_INPUT_TIMEOUT_MS = 4000;
     private static final String SCREEN_OFF = "screen_off_wake";
     private static final String WAKE_GRAMMAR = """
             ["jovi jovi", "joe vee joe vee", "joe v joe v", "joey joey", "joby joby", "[unk]"]
             """;
-    private static WakeService current;
+    private static volatile WakeService current;
     private static volatile int commandSessions;
-    private static boolean offlineWorker;
+    private static volatile boolean offlineWorker;
     private static final java.util.concurrent.atomic.AtomicBoolean capturing = new java.util.concurrent.atomic.AtomicBoolean();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean running;
@@ -38,16 +44,60 @@ public final class WakeService extends Service {
     private PowerManager.WakeLock cpuLock;
     private boolean screenReceiverRegistered;
     private final BroadcastReceiver screenChange = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { updateCpuLock(); }
+        @Override public void onReceive(Context context, Intent intent) {
+            if (running && !authorized()) stopListening();
+            else updateCpuLock();
+        }
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (prefs, key) -> {
-        if (SCREEN_OFF.equals(key)) refreshScreenOffMode();
+        if (running && !requested(this)) stopListening();
+        else if (SCREEN_OFF.equals(key)) refreshScreenOffMode();
+    };
+    private final Runnable checkAccess = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            if (!authorized()) stopListening();
+            else handler.postDelayed(this, ACCESS_CHECK_MS);
+        }
     };
 
-    static boolean enabled() { return current != null; }
+    static boolean enabled() {
+        WakeService service = current;
+        return service != null && service.running;
+    }
 
     private static SharedPreferences settings(Context context) {
         return context.getSharedPreferences("wake_settings", Context.MODE_PRIVATE);
+    }
+
+    static boolean requested(Context context) { return settings(context).getBoolean(REQUESTED, false); }
+
+    static boolean notificationsAllowed(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+        return manager.areNotificationsEnabled()
+                && (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED)
+                && (channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE);
+    }
+
+    static boolean hasAccess(Context context) {
+        return context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                && notificationsAllowed(context) && TikTokService.configured(context);
+    }
+
+    private boolean authorized() {
+        return requested(this) && hasAccess(this);
+    }
+
+    static void createChannel(Context context) {
+        context.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(
+                CHANNEL, context.getString(R.string.wake_title), NotificationManager.IMPORTANCE_LOW));
+    }
+
+    static PendingIntent openApp(Context context) {
+        return PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
     }
 
     static boolean screenOffEnabled(Context context) { return settings(context).getBoolean(SCREEN_OFF, false); }
@@ -60,13 +110,19 @@ public final class WakeService extends Service {
         return screenOffEnabled || (interactive && !locked);
     }
 
+    // Screen-off consent covers the local wake phrase only, never a spoken command.
+    static boolean canHearCommand(Context context) {
+        PowerManager power = context.getSystemService(PowerManager.class);
+        KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
+        return mayListen(power.isInteractive(), keyguard.isKeyguardLocked() || keyguard.isDeviceLocked(), false);
+    }
+
     static void pauseForCommand() {
         commandSessions++;
     }
 
     static void resumeWake() {
-        if (--commandSessions == 0 && current != null) current.pausedUntil = 0;
-        assert commandSessions >= 0;
+        if (commandSessions > 0 && --commandSessions == 0 && current != null) current.pausedUntil = 0;
     }
 
     static void setOfflineWorker(boolean active) { offlineWorker = active; }
@@ -87,52 +143,103 @@ public final class WakeService extends Service {
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
-    @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (running) return START_NOT_STICKY;
-        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(
-                CHANNEL, getString(R.string.wake_title), NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+    @Override public void onCreate() {
+        super.onCreate();
         preferences = settings(this);
         preferences.registerOnSharedPreferenceChangeListener(settingsChanged);
+        AppAccess.watch(this);
+    }
+
+    private void stopListening() {
+        running = false;
+        handler.removeCallbacks(checkAccess);
+        if (cpuLock != null && cpuLock.isHeld()) cpuLock.release();
+        if (current == this) TikTokService.dismissWakePanel();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && STOP.equals(intent.getAction())) {
+            stopListening();
+            preferences.edit().putBoolean(REQUESTED, false).putBoolean(SCREEN_OFF, false).apply();
+            WakeBootReceiver.clear(this);
+            return START_NOT_STICKY;
+        }
+        // A null intent is a system restart. Never treat a restart as fresh consent.
+        if (!authorized()) {
+            stopListening();
+            return START_NOT_STICKY;
+        }
+        if (running) return START_STICKY;
+        createChannel(this);
+        PendingIntent open = openApp(this);
         cpuLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jovi:Hotword");
         cpuLock.setReferenceCounted(false);
         listenWithScreenOff = screenOffEnabled(this);
         Notification notification = notification(open, listenWithScreenOff);
-        if (Build.VERSION.SDK_INT >= 30) {
-            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        } else {
-            startForeground(ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            } else {
+                startForeground(ID, notification);
+            }
+        } catch (SecurityException | IllegalStateException denied) {
+            // The initiating Activity may have gone into the background before Android starts us.
+            Log.w("Jovi", "Microphone foreground service unavailable", denied);
+            android.widget.Toast.makeText(this, R.string.wake_failed, android.widget.Toast.LENGTH_LONG).show();
+            WakeBootReceiver.remind(this);
+            stopSelf(startId);
+            return START_NOT_STICKY;
         }
         running = true;
         current = this;
+        WakeBootReceiver.clear(this);
+        handler.postDelayed(checkAccess, ACCESS_CHECK_MS);
         var screens = new IntentFilter(Intent.ACTION_SCREEN_ON);
         screens.addAction(Intent.ACTION_SCREEN_OFF);
+        screens.addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED);
+        screens.addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenChange, screens, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screenChange, screens);
         screenReceiverRegistered = true;
         updateCpuLock();
         new Thread(this::listen, "Jovi wake word").start();
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private Notification notification(PendingIntent open, boolean screenOff) {
-        return new Notification.Builder(this, CHANNEL)
+        PendingIntent stop = PendingIntent.getService(this, 1,
+                new Intent(this, WakeService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(getString(screenOff ? R.string.wake_screen_off_notification : R.string.wake_waiting))
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentIntent(open)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_SERVICE)
                 .setOngoing(true)
-                .build();
+                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(
+                        this, android.R.drawable.ic_media_pause), getString(R.string.wake_stop_action), stop).build());
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
+        return builder.build();
     }
 
     private void refreshScreenOffMode() {
         if (!running || cpuLock == null) return;
         listenWithScreenOff = screenOffEnabled(this);
         updateCpuLock();
-        getSystemService(NotificationManager.class).notify(ID, notification(
-                PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE),
-                listenWithScreenOff));
+        if (!notificationsAllowed(this)) {
+            stopListening();
+            return;
+        }
+        try {
+            getSystemService(NotificationManager.class).notify(ID, notification(openApp(this), listenWithScreenOff));
+        } catch (SecurityException revoked) {
+            stopListening();
+        }
     }
 
     // The lock follows the screen-off period and is also released when the service stops.
@@ -151,13 +258,11 @@ public final class WakeService extends Service {
             int size = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT);
             if (size <= 0) throw new IllegalStateException("Unsupported wake microphone format: " + size);
-            PowerManager power = getSystemService(PowerManager.class);
-            KeyguardManager keyguard = getSystemService(KeyguardManager.class);
             short[] audio = new short[1600];
             int retryDelay = 250;
             int zeroRetries = 0;
             while (running) {
-                if (!listenWithScreenOff && !mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), false)) {
+                if (!listenWithScreenOff && !canHearCommand(this)) {
                     Thread.sleep(500);
                     continue;
                 }
@@ -178,20 +283,19 @@ public final class WakeService extends Service {
                 }
                 try {
                     // Publish capture before checking whether a command has claimed the mic.
-                    if (!running || commandSessions > 0) continue;
+                    if (!running || commandSessions > 0 || (!listenWithScreenOff && !canHearCommand(this))) continue;
                     mic = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
                             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(size, 6400));
                     recognizer.reset();
-                    mic.startRecording();
-                    if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                        throw new IllegalStateException("Wake microphone did not start recording");
-                    }
+                    retryCapture = !startCapture(mic);
                     int zeroSamples = 0;
                     int partialSamples = 0;
-                    while (running && commandSessions == 0 && pausedUntil <= SystemClock.elapsedRealtime()
-                            && (listenWithScreenOff || mayListen(power.isInteractive(), keyguard.isKeyguardLocked(), false))) {
+                    long lastRead = SystemClock.elapsedRealtime();
+                    while (!retryCapture && running && commandSessions == 0 && pausedUntil <= SystemClock.elapsedRealtime()
+                            && (listenWithScreenOff || canHearCommand(this))) {
                         int count = mic.read(audio, 0, audio.length, AudioRecord.READ_NON_BLOCKING);
-                        if (count == AudioRecord.ERROR_DEAD_OBJECT) {
+                        if (count == AudioRecord.ERROR_DEAD_OBJECT || count == AudioRecord.ERROR_INVALID_OPERATION
+                                || (count == 0 && SystemClock.elapsedRealtime() - lastRead >= NO_INPUT_TIMEOUT_MS)) {
                             retryCapture = true;
                             break;
                         }
@@ -200,6 +304,7 @@ public final class WakeService extends Service {
                             Thread.sleep(20);
                             continue;
                         }
+                        lastRead = SystemClock.elapsedRealtime();
                         if (zeroRetries < ZERO_STREAM_RETRIES || retryDelay > 250) {
                             if (zeroRetries < ZERO_STREAM_RETRIES) zeroSamples += count;
                             for (int i = 0; i < count; i++) {
@@ -236,19 +341,25 @@ public final class WakeService extends Service {
                     }
                 }
                 if (running && retryCapture) {
+                    // Calls and other recorders can hold the microphone for several minutes.
+                    // Back off while the visible service remains authorized, then try again.
                     Thread.sleep(retryDelay);
-                    retryDelay = Math.min(retryDelay * 2, 4000);
+                    retryDelay = nextRetryDelay(retryDelay);
                 }
                 if (running && detected) {
                     handler.post(() -> {
                         if (!running) return;
+                        if (!authorized()) {
+                            stopListening();
+                            return;
+                        }
                         if (commandSessions != 0) {
                             pausedUntil = 0;
                             return;
                         }
                         Log.i("Jovi", "Wake phrase detected");
                         try {
-                            if (power.isInteractive() && !keyguard.isKeyguardLocked()) {
+                            if (canHearCommand(this)) {
                                 if (!TikTokService.showWakePanel()) pausedUntil = 0;
                             } else if (!listenWithScreenOff || !TikTokService.openLockscreenWake()) {
                                 pausedUntil = 0;
@@ -265,10 +376,26 @@ public final class WakeService extends Service {
             if (running) {
                 Log.e("Jovi", "Wake listener stopped", error);
                 handler.post(() -> {
+                    if (!running) return;
                     android.widget.Toast.makeText(this, R.string.wake_failed, android.widget.Toast.LENGTH_LONG).show();
-                    stopSelf();
+                    stopListening();
+                    WakeBootReceiver.remind(this);
                 });
             }
+        }
+    }
+
+    static int nextRetryDelay(int delay) {
+        return Math.min(delay * 2, 15000);
+    }
+
+    private static boolean startCapture(AudioRecord mic) {
+        if (mic.getState() != AudioRecord.STATE_INITIALIZED) return false;
+        try {
+            mic.startRecording();
+            return mic.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING;
+        } catch (IllegalStateException temporarilyUnavailable) {
+            return false;
         }
     }
 
@@ -282,10 +409,14 @@ public final class WakeService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        AppAccess.unwatch(this);
         if (screenReceiverRegistered) unregisterReceiver(screenChange);
         if (preferences != null) preferences.unregisterOnSharedPreferenceChangeListener(settingsChanged);
         if (cpuLock != null && cpuLock.isHeld()) cpuLock.release();
-        if (current == this) current = null;
+        if (current == this) {
+            current = null;
+            TikTokService.dismissWakePanel();
+        }
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

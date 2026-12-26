@@ -5,85 +5,104 @@ import android.os.Handler;
 
 import org.json.JSONObject;
 
-import java.io.InputStreamReader;
-import java.net.URL;
+import java.io.IOException;
+import java.net.URI;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
-
-import javax.net.ssl.HttpsURLConnection;
 
 final class GeminiQuestion {
-    private static final Pattern QUESTION = Pattern.compile(
-            "^(?:ai|gì|sao|tại sao|vì sao|thế nào|như thế nào|khi nào|bao giờ|bao nhiêu|ở đâu"
-                    + "|cái gì|điều gì|làm sao|làm thế nào|liệu|giải thích|cho (?:tôi|mình) biết"
-                    + "|who|what|why|how|when|where|which|is|are|was|were|does|do|did|can|could|would|should"
-                    + "|explain|tell me)(?= |$).+"
-                    + "|.+ (?:là gì|là ai|ở đâu|thế nào|như thế nào|bao nhiêu|khi nào|ngày mấy|mấy giờ|phải không)$"
-                    + "|(?:.* )?có .+ không$");
-    private static final Pattern ACTION = Pattern.compile(
-            "^(?:mở|vào|bấm|nhấn|chạm|nhập|gõ|đọc|cuộn|gọi|gửi|trả lời|đặt|hẹn|dừng"
-                    + "|open|click|tap|type|enter|read|scroll|call|send|reply|set|stop)(?= |$)");
-
     static boolean isQuestion(String phrase) {
-        String command = CommandParser.command(phrase);
-        return !command.isEmpty() && !ACTION.matcher(command).find()
-                && (CommandParser.stripWakeWord(phrase).endsWith("?") || QUESTION.matcher(command).matches());
+        return switch (QuestionRoute.classify(phrase)) {
+            case NONE, PRIVATE -> false;
+            default -> true;
+        };
+    }
+
+    static boolean usesNetwork(String prompt) {
+        return QuestionRoute.classify(prompt) == QuestionRoute.ONLINE;
+    }
+
+    static String networkLabel() {
+        return BuildConfig.AI_ENDPOINT.isEmpty() ? "Wikipedia, Open-Meteo"
+                : URI.create(BuildConfig.AI_ENDPOINT).getHost() + " (Gemini)";
+    }
+
+    static String spokenAnswer(String answer) {
+        return answer.split("\\n(?:Nguồn|Sources?)\\s*[:：]", 2)[0].replaceAll("https?://\\S+", "").trim();
+    }
+
+    private static String answer(Context context, String prompt, WebRequest request) throws Exception {
+        var locale = context.getResources().getConfiguration().getLocales().get(0);
+        return switch (QuestionRoute.classify(prompt)) {
+            case TIME -> context.getString(R.string.local_time,
+                    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(LocalDateTime.now()));
+            case DATE -> DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(LocalDateTime.now());
+            case INTRO -> context.getString(R.string.local_intro);
+            case HELP -> context.getString(R.string.local_help);
+            case PRIVATE, NONE -> context.getString(R.string.local_not_sent);
+            case TOO_LONG -> context.getString(R.string.ai_question_too_long);
+            case ONLINE -> {
+                String text = CommandParser.stripWakeWord(prompt);
+                if (SensitiveData.privateQuery(text)) yield context.getString(R.string.local_not_sent);
+                if (!QuestionSettings.onlineEnabled(context)) yield context.getString(R.string.online_disabled);
+                if (!BuildConfig.AI_ENDPOINT.isEmpty()) {
+                    byte[] body = new JSONObject().put("question", text).toString().getBytes(StandardCharsets.UTF_8);
+                    String reply = WebAnswers.grounded(request.json(BuildConfig.AI_ENDPOINT, body),
+                            locale.getLanguage().equals("vi"));
+                    yield reply == null ? context.getString(R.string.ai_no_answer) : reply;
+                }
+                yield WebAnswers.lookup(context, request, text, locale);
+            }
+        };
     }
 
     static FutureTask<Void> ask(Context context, Handler handler, String prompt, Consumer<String> result) {
+        var request = new WebRequest();
         FutureTask<Void> task = new FutureTask<>(() -> {
             String answer;
             try {
-                answer = BuildConfig.AI_ENDPOINT.isEmpty()
-                        ? context.getString(R.string.ai_unavailable) : request(context, prompt);
+                answer = answer(context, prompt, request);
+            } catch (WebRequest.HttpError error) {
+                answer = context.getString(errorForStatus(error.status));
+            } catch (SocketTimeoutException error) {
+                answer = context.getString(R.string.ai_timeout);
+            } catch (IOException error) {
+                answer = context.getString(R.string.ai_connection_error);
             } catch (Exception error) {
                 answer = context.getString(R.string.ai_failed);
             }
-            if (!Thread.currentThread().isInterrupted()) {
+            if (!request.cancelled) {
                 String response = answer;
-                handler.post(() -> result.accept(response));
+                handler.post(() -> {
+                    if (!request.cancelled) result.accept(response);
+                });
             }
             return null;
-        });
-        new Thread(task, "Jovi online answer").start();
+        }) {
+            @Override public boolean cancel(boolean mayInterruptIfRunning) {
+                // The worker may already be done while its callback is still waiting on the UI thread.
+                request.cancel();
+                return super.cancel(mayInterruptIfRunning);
+            }
+        };
+        new Thread(task, "Jovi answer").start();
         return task;
     }
 
-    private static String request(Context context, String prompt) throws Exception {
-        if (prompt.length() > 1000) return context.getString(R.string.ai_question_too_long);
-        byte[] body = new JSONObject().put("question", prompt).toString().getBytes(StandardCharsets.UTF_8);
-        HttpsURLConnection connection = (HttpsURLConnection) new URL(BuildConfig.AI_ENDPOINT).openConnection();
-        try {
-            connection.setRequestMethod("POST");
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(8000);
-            connection.setReadTimeout(25000);
-            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            connection.setDoOutput(true);
-            connection.setFixedLengthStreamingMode(body.length);
-            try (var output = connection.getOutputStream()) {
-                output.write(body);
-            }
-            int status = connection.getResponseCode();
-            if (status == 429) return context.getString(R.string.ai_limited);
-            if (status == 503) return context.getString(R.string.ai_unavailable);
-            if (status != 200) return context.getString(R.string.ai_failed);
-            try (var reader = new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)) {
-                var json = new StringBuilder();
-                char[] buffer = new char[1024];
-                for (int count; (count = reader.read(buffer)) != -1; ) {
-                    if (json.length() + count > 8192 || Thread.currentThread().isInterrupted()) {
-                        return context.getString(R.string.ai_failed);
-                    }
-                    json.append(buffer, 0, count);
-                }
-                String answer = new JSONObject(json.toString()).optString("answer").trim();
-                return answer.isEmpty() ? context.getString(R.string.ai_no_answer) : answer;
-            }
-        } finally {
-            connection.disconnect();
-        }
+    static int errorForStatus(int status) {
+        return switch (status) {
+            case 200 -> 0;
+            case 408, 504 -> R.string.ai_timeout;
+            case 413 -> R.string.ai_question_too_long;
+            case 429 -> R.string.ai_limited;
+            case 503 -> R.string.ai_unavailable;
+            default -> R.string.ai_failed;
+        };
     }
+
 }

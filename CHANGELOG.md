@@ -1,5 +1,23 @@
 # Bản vá Jovi
 
+## 1.6.1 thử nghiệm
+
+- Tách quyền mở, đọc màn hình, điều khiển và xử lý tin nhắn theo từng lần cài ứng dụng. Sau khi nâng cấp, vào **Quyền đọc và điều khiển** để chọn từng ứng dụng.
+- Vô hiệu hóa đích trả lời khi chưa đọc xong hoặc chưa xác nhận xem trước, khi đổi thông báo, khóa màn hình, đổi quyền hoặc hết hạn. Dừng khi lời nhắn chỉ định một đích khác.
+- Phân biệt kênh nhắn tin và SMS, hỗ trợ sửa nội dung và đổi người nhận của bản nháp trước khi xác nhận. Chặn chuyển kênh khi câu lệnh mâu thuẫn.
+- Kiểm tra lại trang, cửa sổ, quyền và đích trước khi thao tác. Bảo vệ ô đã có nội dung. Phân biệt đã chuyển yêu cầu và đã xác minh trạng thái phát trên YouTube.
+- Hỏi phần giờ còn thiếu, xử lý hôm nay và ngày mai theo múi giờ máy, nhận biết thêm câu phủ định và cách hỏi pin, âm lượng. Bỏ xác nhận khi chỉ xem pin hoặc âm lượng.
+- Cải thiện bộ lọc nội dung nhạy cảm trên thiết bị và ở máy chủ tùy chọn. Thực hiện tra danh bạ và dò ứng dụng theo tên trên luồng nền, bỏ kết quả đến muộn.
+
+## 1.6.0 thử nghiệm
+
+- Dùng chung bước xác nhận lệnh trong ứng dụng và khung nổi. Tách lệnh mở ứng dụng khỏi các thao tác khác.
+- Thêm danh sách quyền theo từng lần cài đặt, nhắc duyệt ứng dụng mới và mở rộng bộ lọc tài chính.
+- Thêm nhận, từ chối và lọc cuộc gọi, soạn tin, gửi SMS tùy chọn, đọc và trả lời thông báo tương thích.
+- Thêm lệnh pin, âm lượng, đèn pin, cài đặt kết nối và điều hướng màn hình.
+- Tra cứu Wikipedia và Open-Meteo kèm nguồn theo mặc định. Thêm kiểm thử cho máy chủ Gemini tùy chọn.
+- Cải thiện chuyển micrô giữa các lượt nói, xử lý khóa màn hình và nhắc tiếp tục sau khi khởi động lại.
+
 ## 1.5.2 thử nghiệm
 
 - Giảm tần suất đọc kết quả trung gian của Vosk và giới hạn khởi tạo lại micrô khi luồng chỉ trả mẫu 0.

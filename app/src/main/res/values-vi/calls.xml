@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calls_screening_name">Jovi • Chặn cuộc gọi</string>
+    <string name="calls_invalid">Hãy nói “Chặn số” hoặc “Bỏ chặn số” kèm đầy đủ số điện thoại.</string>
+    <string name="calls_need_role">Trong cài đặt Jovi, chọn Jovi làm ứng dụng nhận diện và lọc cuộc gọi trước khi chặn số.</string>
+    <string name="calls_need_phone">Trong cài đặt Jovi, cấp quyền nhận và từ chối cuộc gọi.</string>
+    <string name="calls_not_ringing">Không xác định được một cuộc gọi đang đổ chuông liên tục. Hãy dùng màn hình cuộc gọi.</string>
+    <string name="calls_unsupported">Android không cho phép thao tác này trên thiết bị hiện tại. Hãy dùng ứng dụng Điện thoại.</string>
+    <string name="calls_already">Số này đã có trong danh sách chặn.</string>
+    <string name="calls_not_blocked">Số này không có trong danh sách chặn của Jovi.</string>
+    <string name="calls_blocked">Đã thêm số vào danh sách chặn cuộc gọi của Jovi.</string>
+    <string name="calls_unblocked">Đã bỏ chặn số này trong Jovi.</string>
+    <string name="calls_answer_requested">Đã yêu cầu Android nhận cuộc gọi.</string>
+    <string name="calls_reject_requested">Đã yêu cầu Android từ chối cuộc gọi.</string>
+    <string name="calls_hint">Nói “Nghe máy”, “Từ chối cuộc gọi” hoặc “Chặn số” kèm số điện thoại. Sau khi xác nhận chặn, Jovi tự từ chối những cuộc gọi tiếp theo từ số đó khi Android cho phép lọc. Để lọc số đã lưu, hãy cho phép đọc danh bạ.</string>
+    <string name="calls_permission">Cho phép nhận và từ chối cuộc gọi</string>
+    <string name="calls_permitted">Đã cấp quyền nhận và từ chối cuộc gọi.</string>
+    <string name="calls_role">Chọn Jovi làm ứng dụng lọc cuộc gọi</string>
+    <string name="calls_role_active">Jovi đang là ứng dụng lọc cuộc gọi.</string>
+    <string name="calls_manage">Xem và bỏ chặn số điện thoại</string>
+    <string name="calls_empty">Danh sách chặn của Jovi đang trống.</string>
+    <string name="calls_remove">Bỏ chặn cuộc gọi từ %1$s?</string>
+    <string name="calls_remove_button">Bỏ chặn</string>
+</resources>

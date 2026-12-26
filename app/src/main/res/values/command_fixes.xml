@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_none">There is no pending action to confirm.</string>
+    <string name="action_unknown">I could not identify a supported action. Try “Help” for examples.</string>
+    <string name="action_invalid_day">The date or time zone changed. Please set your alarm again.</string>
+    <string name="action_private_query">This search may contain private information. Nothing was sent.</string>
+    <string name="action_youtube_help">To search and open a result, enable Jovi accessibility controls and allow YouTube. You can also ask to search only.</string>
+    <string name="action_youtube_unknown">Say which video to find and select a result from 1 to 5.</string>
+    <string name="action_screen_protected">Please handle this sensitive step directly on the phone.</string>
+    <string name="action_reminder">Calendar reminders are not available. You can ask me to set an alarm or a timer.</string>
+    <string name="action_youtube_sent">I sent your search to YouTube.</string>
+    <string name="confirm_alarm">set an alarm for %1$s on %2$s</string>
+    <string name="confirm_manual_alarm">open Clock so you can manually set %1$s on %2$s because Android cannot schedule that exact date by command</string>
+    <string name="confirm_wifi">open Wi-Fi settings so you can turn Wi-Fi on or off</string>
+    <string name="confirm_bluetooth">open Bluetooth settings so you can turn Bluetooth on or off</string>
+    <string name="action_requested">The app received the action request.</string>
+    <string name="action_youtube_unavailable">YouTube is unavailable. Check its installation and access in Jovi.</string>
+    <string name="access_details">Reading and control permissions</string>
+    <string name="access_screen">Read screen contents</string>
+    <string name="access_control">Control the screen</string>
+    <string name="access_messages">Read and reply to message notifications</string>
+    <string name="access_new_title">Allow opening %1$s?\nChoose additional permissions if needed.</string>
+    <string name="access_scope_hint">%1$s\nSelect permitted apps. Only eligible apps approved for opening are listed.</string>
+    <string name="app_access_new">New app access</string>
+    <string name="video_verified">YouTube is playing the selected video.</string>
+    <string name="lookup_failed">Could not look this up on the device. Please try again.</string>
+    <string name="ask_alarm_time">What time should the alarm go off?</string>
+    <string name="ask_duration">How long should the timer run?</string>
+</resources>

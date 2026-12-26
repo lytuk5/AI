@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_none">Hiện không có thao tác nào cần xác nhận.</string>
+    <string name="action_unknown">Mình chưa hiểu lệnh này. Bạn có thể nói “Trợ giúp” để xem các lệnh mẫu.</string>
+    <string name="action_invalid_day">Ngày hoặc múi giờ đã thay đổi. Bạn hãy đặt lại báo thức.</string>
+    <string name="action_private_query">Từ khóa có thể chứa thông tin riêng tư. Jovi chưa gửi yêu cầu tìm kiếm.</string>
+    <string name="action_youtube_help">Để tìm và mở một kết quả, hãy bật Trợ năng cho Jovi và cho phép YouTube. Bạn cũng có thể yêu cầu chỉ tìm video.</string>
+    <string name="action_youtube_unknown">Bạn hãy nói tên video cần tìm và chọn kết quả từ 1 đến 5.</string>
+    <string name="action_screen_protected">Bạn hãy tự thực hiện bước nhạy cảm này trên điện thoại.</string>
+    <string name="action_reminder">Jovi chưa hỗ trợ nhắc lịch. Bạn có thể yêu cầu đặt báo thức hoặc hẹn giờ.</string>
+    <string name="action_youtube_sent">Đã chuyển yêu cầu tìm kiếm sang YouTube.</string>
+    <string name="confirm_alarm">đặt báo thức lúc %1$s ngày %2$s</string>
+    <string name="confirm_manual_alarm">mở Đồng hồ để bạn tự chọn %1$s ngày %2$s vì Android không thể đặt chính xác ngày này qua lệnh</string>
+    <string name="confirm_wifi">mở cài đặt Wi-Fi để bạn tự bật hoặc tắt</string>
+    <string name="confirm_bluetooth">mở cài đặt Bluetooth để bạn tự bật hoặc tắt</string>
+    <string name="action_requested">Đã chuyển yêu cầu thao tác cho ứng dụng.</string>
+    <string name="action_youtube_unavailable">Chưa thể mở YouTube. Kiểm tra ứng dụng và quyền mở YouTube trong Jovi.</string>
+    <string name="access_details">Quyền đọc và điều khiển</string>
+    <string name="access_screen">Đọc nội dung màn hình</string>
+    <string name="access_control">Điều khiển màn hình</string>
+    <string name="access_messages">Đọc và trả lời thông báo tin nhắn</string>
+    <string name="access_new_title">Cho phép mở %1$s?\nChọn thêm quyền nếu cần.</string>
+    <string name="access_scope_hint">%1$s\nChọn ứng dụng được phép. Chỉ hiện ứng dụng đã duyệt và đủ điều kiện.</string>
+    <string name="app_access_new">Quyền truy cập ứng dụng mới</string>
+    <string name="video_verified">YouTube đang phát video bạn đã chọn.</string>
+    <string name="lookup_failed">Không thể tra cứu trên máy lúc này. Hãy thử lại.</string>
+    <string name="ask_alarm_time">Bạn muốn đặt báo thức lúc mấy giờ?</string>
+    <string name="ask_duration">Bạn muốn hẹn giờ bao lâu?</string>
+</resources>

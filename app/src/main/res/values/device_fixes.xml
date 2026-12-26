@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clock_past">That time has already passed today. Choose a later time or say “tomorrow”.</string>
+    <string name="clock_manual_date">No alarm has been set. Please select %1$s on %2$s in Clock so the date is correct.</string>
+    <string name="clock_requested_date">Sent the request to Clock for %1$s on %2$s. Please check the alarm in Clock.</string>
+    <string name="clock_check_date">The date or time changed. Please say the alarm time again.</string>
+</resources>

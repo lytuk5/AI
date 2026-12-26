@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unavailable">Android chưa thể thực hiện thao tác này trên thiết bị.</string>
+    <string name="device_battery">Pin còn %1$d%%.</string>
+    <string name="device_charging">Pin ở mức %1$d%% và đang sạc.</string>
+    <string name="device_no_flash">Thiết bị không có đèn flash phía sau để làm đèn pin.</string>
+    <string name="device_torch_busy">Chưa dùng được đèn pin. Hãy đóng ứng dụng đang dùng camera rồi thử lại.</string>
+    <string name="device_flash_on">Đã bật đèn pin.</string>
+    <string name="device_flash_off">Đã tắt đèn pin.</string>
+    <string name="device_volume">Âm lượng đa phương tiện ở mức %1$d%%.</string>
+    <string name="device_volume_invalid">Hãy chọn âm lượng từ 0 đến 100 phần trăm.</string>
+    <string name="device_wifi">Bạn có thể bật hoặc tắt Wi-Fi trong phần cài đặt vừa mở.</string>
+    <string name="device_bluetooth">Bạn có thể bật hoặc tắt Bluetooth trong phần cài đặt vừa mở.</string>
+</resources>
