@@ -6,6 +6,8 @@ import java.util.regex.Pattern;
 record CallInput(Action action, String number) {
     enum Action { ANSWER, REJECT, BLOCK, UNBLOCK }
 
+    @Override public String toString() { return "CallInput[" + action + ", redacted]"; }
+
     private static final Pattern NUMBER_COMMAND = Pattern.compile(
             "^(bo chan|chan|unblock|block)(?: (.*))?$");
     private static final Pattern PREFIX = Pattern.compile(
@@ -37,7 +39,7 @@ record CallInput(Action action, String number) {
     boolean incoming() { return action == Action.ANSWER || action == Action.REJECT; }
 
     private static String parseNumber(String text) {
-        if (text.length() > 160) return "";
+        if (text.length() > 160 || multipleNumbers(text)) return "";
         var digits = new StringBuilder();
         for (String token : text.split(" ")) {
             switch (token) {
@@ -58,8 +60,14 @@ record CallInput(Action action, String number) {
         return numeric(digits.toString());
     }
 
+    private static final Pattern TWO_NUMBERS = Pattern.compile("[0-9]{7,}[\\s\\p{Z}]+[0-9]{7,}");
+
+    static boolean multipleNumbers(String text) {
+        return TWO_NUMBERS.matcher(text).find();
+    }
+
     static String numeric(String number) {
-        if (number == null || number.length() > 80) return "";
+        if (number == null || number.length() > 80 || multipleNumbers(number)) return "";
         String digits = number.replaceAll("[ ()\\-.]", "");
         return VALID.matcher(digits).matches() ? digits : "";
     }

@@ -71,7 +71,9 @@ class AiChatActivity : ComponentActivity() {
         super.onPause()
     }
     override fun onStop() {
-        if (!isChangingConfigurations) state.stop()
+        if (!isChangingConfigurations) {
+            if (isFinishing) state.reset() else state.stop()
+        }
         super.onStop()
     }
     override fun onDestroy() {
@@ -106,7 +108,7 @@ class AiChatActivity : ComponentActivity() {
         var confirm by remember { mutableStateOf(false) }
         val canClear = s.history.isNotEmpty() || s.busy || s.draft.isNotEmpty() || mic!=null
         fun send() {
-            if (!s.canSend || mic!=null || !resumed) return
+            if (!s.canSend || mic!=null || !resumed || !WakeService.canHearCommand(this@AiChatActivity)) return
             quiet()
             issue = ""
             focus.clearFocus()
@@ -148,8 +150,8 @@ class AiChatActivity : ComponentActivity() {
                                 OutlinedButton(onClick={s.edit(prompt);issue=""},enabled=mic==null,
                                     shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) { Text(prompt) }
                             }
-                            Text(l("Giữ tối đa 4 lượt gần đây làm ngữ cảnh. Thoát màn hình này sẽ xóa cuộc trò chuyện. Lần đầu cần thêm khoảng 540 MB dung lượng trống.",
-                                "Up to 4 recent exchanges provide context. Leaving this screen clears the chat. First use needs about 540 MB of free storage."),
+                            Text(l("Khi tắt ngữ cảnh, mỗi câu được trả lời riêng. Quay lại sẽ xóa phiên. Lần đầu cần khoảng 560 MB trống.",
+                                "Turn context off to ask independent questions. Back clears this chat. First use needs about 560 MB of free storage."),
                                 color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -170,10 +172,25 @@ class AiChatActivity : ComponentActivity() {
                         Exchange(s.pending,s.partial,false,true,profile.assistant) {}
                     }
                 }
+                if (!s.busy && mic == null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween,
+                        verticalAlignment=Alignment.CenterVertically) {
+                        FilterChip(selected=s.useContext, onClick={s.changeContext(!s.useContext)},
+                            modifier=Modifier.weight(1f,fill=false),
+                            label={Text(if(s.useContext) l("Ngữ cảnh · tối đa 4 lượt","Context · up to 4 turns")
+                                else l("Ngữ cảnh tắt","Context off"))})
+                        if (s.history.isNotEmpty() && s.draft.isEmpty()) {
+                            TextButton(onClick={quiet();issue="";s.edit(s.history.last().question)}) {
+                                Text(l("Sửa câu hỏi","Edit question"))
+                            }
+                        }
+                    }
+                }
                 val warning = when(s.error) {
                     AiIssue.SPACE -> l("Hãy giải phóng ít nhất 560 MB rồi thử lại.","Free at least 560 MB and try again.")
                     AiIssue.DEVICE -> l("Cần Android 64 bit hỗ trợ ARM64 hoặc x86-64.","Requires 64-bit Android on ARM64 or x86-64.")
                     AiIssue.SHORTEN -> l("Câu hỏi quá dài với mô hình này. Hãy rút ngắn.","Too many tokens. Shorten your question.")
+                    AiIssue.EMPTY -> l("Jovi chưa có câu trả lời. Bạn thử diễn đạt lại câu hỏi nhé.","No answer was generated. Try rephrasing your question.")
                     AiIssue.ENGINE -> l("Không chạy được mô hình. Đóng bớt ứng dụng rồi thử lại.","Could not run the model. Close other apps and retry.")
                     AiIssue.STOPPED -> l("Đã dừng. Bạn có thể sửa và gửi lại.","Stopped. Edit and send again.")
                     AiIssue.TIMEOUT -> l("Hết thời gian. Hãy thử câu ngắn hơn.","Timed out. Try a shorter question.")
@@ -246,7 +263,7 @@ class AiChatActivity : ComponentActivity() {
                 }
                 Text(rich,lineHeight=24.sp)
             }
-            if (capped) Text(l("Đã dừng vì câu trả lời dài hoặc lặp lại.","Stopped because of length or repetition."),color=colors.onSurfaceVariant)
+            if (capped) Text(l("Câu trả lời đã được rút ngắn. Hãy hỏi thêm về ý cần làm rõ.","Reply shortened. Ask about a specific point."),color=colors.onSurfaceVariant)
             if (!generating) TextButton(onClick=read,enabled=!state.busy && mic==null) {
                 Text(if(reading)l("Dừng đọc","Stop reading") else l("Đọc lại","Read aloud"))
             }

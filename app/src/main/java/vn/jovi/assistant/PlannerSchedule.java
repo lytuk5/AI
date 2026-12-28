@@ -7,12 +7,14 @@ import java.time.temporal.ChronoUnit;
 
 /** Repeat relative to the original local date, including after a short month or a DST gap. */
 final class PlannerSchedule {
-    enum Repeat { ONCE, DAILY, WEEKLY, MONTHLY }
+    enum Repeat { ONCE, DAILY, WEEKLY, MONTHLY, WEEKDAYS }
 
     final LocalDateTime start;
     final Repeat repeat;
 
     PlannerSchedule(LocalDateTime start, Repeat repeat) {
+        if (repeat == Repeat.WEEKDAYS && start.getDayOfWeek().getValue() > 5)
+            throw new IllegalArgumentException("A weekday reminder must begin Monday through Friday");
         this.start = start;
         this.repeat = repeat;
     }
@@ -22,6 +24,10 @@ final class PlannerSchedule {
         return switch (repeat) {
             case ONCE -> index == 0 ? start : null;
             case DAILY -> start.plusDays(index);
+            case WEEKDAYS -> {
+                long weekends = (start.getDayOfWeek().getValue() - 1L + index) / 5;
+                yield start.plusDays(index + 2 * weekends);
+            }
             case WEEKLY -> start.plusWeeks(index);
             case MONTHLY -> start.plusMonths(index);
         };
@@ -34,6 +40,12 @@ final class PlannerSchedule {
             case ONCE -> 0;
             case DAILY -> ChronoUnit.DAYS.between(first, day);
             case WEEKLY -> ChronoUnit.WEEKS.between(first, day);
+            case WEEKDAYS -> {
+                // Settle missed weekend checks on Friday without walking every day.
+                int offset = first.getDayOfWeek().getValue() - 1;
+                long calendar = ChronoUnit.DAYS.between(first, day) + offset;
+                yield calendar / 7 * 5 + Math.min(calendar % 7, 4) - offset;
+            }
             case MONTHLY -> ChronoUnit.MONTHS.between(first.withDayOfMonth(1), day.withDayOfMonth(1));
         };
     }

@@ -45,4 +45,12 @@ public class BedtimePlanTest {
         var spring = ZonedDateTime.parse("2026-03-08T00:30:00-05:00[America/New_York]");
         assertFalse(new BedtimePlan(true, 20, true, 150).stillValid(spring, spring, 1));
     }
+
+    @Test public void malformedSavedRoutineCannotCrashTheEditor() {
+        assertEquals(preset, BedtimePlan.restore(java.util.Map.of("minutes", "oops")));
+        assertEquals(preset, BedtimePlan.restore(java.util.Map.of(
+                "minutes", 1440, "percent", 50, "volume", false, "alarm", true)));
+        assertEquals(new BedtimePlan(true, 0, true, 1439), BedtimePlan.restore(java.util.Map.of(
+                "minutes", 1439, "percent", 0, "volume", true, "alarm", true)));
+    }
 }

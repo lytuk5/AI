@@ -23,19 +23,11 @@ final class WebSummary {
                 ? "vi" : "en";
     }
 
-    static boolean tomorrow(String text) {
-        return WeatherContext.dayIndex(text) == 1;
-    }
-
     static boolean weather(String text) {
         String s = fold(CommandParser.command(text));
         if (s.matches(".*\\b(?:la gi|la nhu the nao|why|tai sao|vi sao|how does|giai thich|what is weather)\\b.*")) return false;
         return s.matches(".*\\b(?:thoi tiet|weather|forecast|co mua khong|will it rain|may do|bao nhieu do)\\b.*")
                 || s.matches(".*\\b(?:nhiet do|temperature)\\b.*\\b(?:o|tai|in|hom nay|ngay mai|today|tomorrow)\\b.*");
-    }
-
-    static String city(String text) {
-        return WeatherContext.forecastCity(text);
     }
 
     static String extractCity(String text) {

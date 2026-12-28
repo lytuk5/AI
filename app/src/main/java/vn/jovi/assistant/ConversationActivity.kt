@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager.LayoutParams.*
+import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -35,7 +36,7 @@ import kotlinx.coroutines.*
 import java.util.Locale
 
 private enum class Source { SUMMARY, LISTEN, MESSAGES, TEXT }
-private typealias ThreadPreview = MessageNotifications.SummaryThread
+private typealias ThreadPreview = MessageNotifications.SummaryChoice
 
 /** Session state lives only in memory. No transcripts in intents, saved state or chat history. */
 internal class RecapState : ViewModel() {
@@ -63,6 +64,7 @@ internal class RecapState : ViewModel() {
     fun summarize() {
         if (text.isBlank() || busy || limited) return
         val input = text
+        failed = false
         busy = true
         job = viewModelScope.launch {
             try {
@@ -204,15 +206,16 @@ class ConversationActivity : ComponentActivity() {
     private fun loadThreads() {
         if (!active) return
         clearSession()
-        threads = MessageNotifications.summaryThreads(this)
+        threads = MessageNotifications.summaryChoices(this)
     }
 
     private fun select(thread: ThreadPreview) {
-        loadThreads()
-        if (threads?.contains(thread) != true) { stale = true; return }
+        if (!active || threads?.contains(thread) != true) return
+        val snapshot = MessageNotifications.summaryFor(this, thread)
+        clearSession()
+        if (snapshot == null) { stale = true; return }
         selected = thread
-        threads = null
-        state.edit(thread.text())
+        state.edit(snapshot.text())
         state.summarize()
     }
 
@@ -252,8 +255,15 @@ class ConversationActivity : ComponentActivity() {
                     } else {
                         if (state.warning.isNotBlank()) Hint(state.warning)
                         if (state.failed) Hint(l("Chưa tóm tắt được. Hãy thử một đoạn ngắn hơn.","Try summarizing a shorter passage."))
-                        if (state.limited) Hint(l("Vượt 60.000 ký tự. Nội dung trước đó vẫn còn. Hãy chia nhỏ đoạn chat.",
-                                                 "Over 60,000 characters. Your previous text is unchanged. Try a smaller section."))
+                        if (state.limited) {
+                            Hint(l("Vượt 60.000 ký tự. Nội dung trước đó vẫn còn. Hãy chia nhỏ đoạn chat.",
+                                   "Over 60,000 characters. Your previous text is unchanged. Try a smaller section."))
+                            if (state.text.isNotBlank() && mic == null && !state.busy) {
+                                OutlinedButton(onClick = { state.limited = false; state.summarize() }) {
+                                    Text(l("Tóm tắt phần đã giữ", "Summarize retained text"))
+                                }
+                            }
+                        }
                         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         selected?.let { Text(it.label(),fontWeight=FontWeight.Bold) }
                         state.digest?.let { DigestCards(it) }
@@ -307,7 +317,7 @@ class ConversationActivity : ComponentActivity() {
         if (denied) {
             Hint(l("Cần quyền mic để nghe. Bạn vẫn có thể dán đoạn chat.","Allow microphone access to listen, or paste a chat."))
             TextButton(onClick={
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+packageName)))
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri()))
             }) { Text(l("Cài đặt ứng dụng","App settings")) }
         }
         Hint(l("Mic chỉ nghe trên màn hình này. Tối đa 10 phút mỗi lần. Hãy kiểm tra tên riêng và số liệu.",
@@ -341,7 +351,7 @@ class ConversationActivity : ComponentActivity() {
         if (thread != null) {
             LaunchedEffect(thread) {
                 while (isActive && active) {
-                    if (thread !in MessageNotifications.summaryThreads(this@ConversationActivity)) {
+                    if (MessageNotifications.summaryFor(this@ConversationActivity, thread)?.text() != state.text) {
                         clearSession()
                         stale=true
                         break
@@ -360,6 +370,17 @@ class ConversationActivity : ComponentActivity() {
             Text(if(threads==null) l("Chọn thông báo","Choose notification") else l("Làm mới","Refresh"))
         }
         threads?.let { options ->
+            if (options.isNotEmpty()) LaunchedEffect(options) {
+                // Do not leave labels visible after listener access is revoked.
+                while (isActive && active) {
+                    delay(2500)
+                    if (!MessageNotifications.choicesCurrent(options)) {
+                        clearSession()
+                        stale = true
+                        break
+                    }
+                }
+            }
             if (options.isEmpty()) Hint(l("Không có tin phù hợp. Kiểm tra quyền thông báo và quyền Tin nhắn cho từng ứng dụng.",
                 "No eligible messages. Check notification access and the Messages permission for each app."))
             options.forEachIndexed { index,item ->

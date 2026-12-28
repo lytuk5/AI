@@ -7,6 +7,16 @@ import java.time.ZonedDateTime;
 record BedtimePlan(boolean setVolume, int percent, boolean setAlarm, int minutes) {
     static final BedtimePlan DEFAULT = new BedtimePlan(true, 20, true, 390);
 
+    static BedtimePlan restore(java.util.Map<String, ?> preferences) {
+        if (preferences.get("volume") instanceof Boolean volume
+                && preferences.get("percent") instanceof Integer percent
+                && preferences.get("alarm") instanceof Boolean alarm
+                && preferences.get("minutes") instanceof Integer minutes
+                && percent >= 0 && percent <= 100 && minutes >= 0 && minutes < 1440)
+            return new BedtimePlan(volume, percent, alarm, minutes);
+        return DEFAULT;
+    }
+
     BedtimePlan {
         if (percent < 0 || percent > 100 || minutes < 0 || minutes >= 1440)
             throw new IllegalArgumentException("Invalid bedtime settings");

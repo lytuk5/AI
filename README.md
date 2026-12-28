@@ -1,4 +1,22 @@
-# Jovi 3.0.0-beta.7
+# Jovi 3.0.0-beta.9
+
+**Cài thử trên Android 10 trở lên.** Dùng Jovi-3.0.0-beta.9-debug.apk (khoảng 810 MB). Chat AI cần thiết bị 64 bit và dung lượng trống để chuẩn bị mô hình. Chọn **Trang chủ → Trò chuyện AI trên máy**. Mã nguồn dùng JDK 21, Android SDK 36.1 và Node.js 22 trở lên. Gradle tải mô hình khi biên dịch lần đầu, cần mạng. Xem [phân công đội AI, di động và pháp lý](.codex/README.md).
+
+## Beta 9 · Bảo mật và API
+
+- Khi tắt tra cứu, Jovi loại bỏ kết quả đang chờ. Bật lại chỉ áp dụng cho yêu cầu mới. Dữ liệu đã gửi trước khi thu hồi có thể đã đến nhà cung cấp.
+- Ứng dụng kiểm tra địa chỉ HTTPS và đường dẫn trước khi gửi. Bản tiêu chuẩn chỉ tra Wikipedia và Open-Meteo sau khi bạn đồng ý. Để sử dụng Gemini cần [cấu hình máy chủ](server/README.md) và biên dịch bản dùng máy chủ đó.
+- API chỉ nhận một trường JSON cho mỗi tuyến. Ứng dụng dùng chung cơ chế hủy cho hỏi đáp và gợi ý lệnh. Xem [phạm vi kiểm thử](KIEM-THU.md).
+
+## Những thay đổi ở Beta 8
+
+- Chat AI chạy Qwen3 trên thiết bị 64 bit, cho phép sửa câu hỏi và bật hoặc tắt ngữ cảnh tối đa 4 lượt. Mô hình có thể trả lời sai và không tự điều khiển thiết bị.
+- Sổ tay có tìm kiếm không dấu, lọc việc chưa xong và nhắc vào các ngày làm việc từ thứ Hai đến thứ Sáu. Phần Học yêu cầu xác nhận khi dùng ML Kit. Khung nổi mặc định nhận dạng giọng nói bằng Vosk trên máy.
+- Tra cứu mạng mặc định tắt. Bản tiêu chuẩn sử dụng Wikipedia và Open-Meteo khi được phép. Gemini cần cấu hình máy chủ HTTPS riêng. Xem [cấu hình và kiểm tra API](server/README.md). Với phản hồi có gợi ý HTML bắt buộc từ Google Search, phiên bản này thông báo giới hạn và ẩn toàn bộ kết quả vì chưa có giao diện hiển thị đầy đủ gợi ý.
+- Bản thử nghiệm này yêu cầu xác nhận lại thông báo phiên bản 4. Các mục Beta 7 và cũ hơn bên dưới ghi lại lịch sử phiên bản.
+
+
+[Thủ tục tại Việt Nam](THU-TUC-PHAT-HANH.md) · [20 mục rà soát](RA-SOAT-20-MUC.md) · [Checklist phát hành Google Play](CHECKLIST-PHAT-HANH.md) · [Kiểm thử](KIEM-THU.md)
 
 <!-- beta7-start -->
 ## Jovi 3.0.0 Beta 7 · Chat AI ngoại tuyến

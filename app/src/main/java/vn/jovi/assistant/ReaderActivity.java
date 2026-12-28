@@ -46,7 +46,7 @@ public final class ReaderActivity extends Activity {
     private boolean loading;
     private String text;
     private int position;
-    private int generation;
+    private volatile int generation;
 
     static boolean isReading() {
         ReaderActivity current = foreground.get();
@@ -128,7 +128,7 @@ public final class ReaderActivity extends Activity {
         notificationSettings.setOnClickListener(view -> {
             try {
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-            } catch (ActivityNotFoundException error) {
+            } catch (ActivityNotFoundException | SecurityException error) {
                 setStatus(R.string.reader_permission);
             }
         });
@@ -146,9 +146,19 @@ public final class ReaderActivity extends Activity {
             finish();
         });
         column.addView(close);
-        setContentView(column);
+        var scroll = new ScrollView(this);
+        scroll.addView(column);
+        setContentView(scroll);
 
-        engine = new TextToSpeech(this, result -> status.post(() -> initialize(result)));
+        if (!PolicyConsent.accepted(this)) {
+            finish();
+            return;
+        }
+        try {
+            engine = new TextToSpeech(this, result -> status.post(() -> initialize(result)));
+        } catch (RuntimeException unavailable) {
+            initialized = true;
+        }
         if (state == null) beginReading();
         else if (state.getBoolean("waiting_for_notification_access")) showNotificationSetup();
         else {
@@ -266,8 +276,11 @@ public final class ReaderActivity extends Activity {
         super.onResume();
         resumed = true;
         foreground = new WeakReference<>(this);
-        if (waitingForNotificationAccess && MessageNotifications.available()) beginReading();
-        else if (chooseFile) {
+        // Granting notification access does not automatically speak a private message.
+        if (waitingForNotificationAccess && MessageNotifications.available()) {
+            showStopped();
+            previewMessage.setVisibility(View.VISIBLE);
+        } else if (chooseFile) {
             chooseFile = false;
             openFile();
         } else {
@@ -280,7 +293,7 @@ public final class ReaderActivity extends Activity {
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain");
         try {
             startActivityForResult(picker, PICK_FILE);
-        } catch (ActivityNotFoundException error) {
+        } catch (ActivityNotFoundException | SecurityException error) {
             setStatus(R.string.reader_error);
             retry.setVisibility(View.VISIBLE);
         }
@@ -297,7 +310,11 @@ public final class ReaderActivity extends Activity {
         generation++;
         utterance = null;
         discardPending();
-        engine.shutdown();
+        try {
+            if (engine != null) engine.shutdown();
+        } catch (RuntimeException disconnected) {
+            // A failed speech service must not keep the activity alive.
+        }
         super.onDestroy();
     }
 
@@ -305,7 +322,7 @@ public final class ReaderActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request != PICK_FILE) return;
         Uri uri = data == null ? null : data.getData();
-        if (result != RESULT_OK || uri == null || !"content".equals(uri.getScheme())) {
+        if (!WakeService.canHearCommand(this) || result != RESULT_OK || uri == null || !"content".equals(uri.getScheme())) {
             finish();
             return;
         }
@@ -323,27 +340,32 @@ public final class ReaderActivity extends Activity {
             var body = new StringBuilder();
             char[] buffer = new char[4096];
             int count;
-            while ((count = reader.read(buffer)) != -1) {
+            while (session == generation && (count = reader.read(buffer)) != -1) {
                 if (body.length() + count > MAX_CHARS) throw new java.io.IOException("Document too large");
                 body.append(buffer, 0, count);
             }
+            if (session != generation) return;
             String loaded = body.toString().trim();
             if (loaded.startsWith("\uFEFF")) loaded = loaded.substring(1).trim();
             String document = loaded;
             status.post(() -> {
                 if (session != generation || isFinishing()) return;
                 loading = false;
-                if (document.isEmpty()) setStatus(R.string.reader_empty);
+                if (document.isEmpty()) {
+                    setStatus(R.string.reader_empty);
+                    retry.setVisibility(View.VISIBLE);
+                }
                 else {
                     text = document;
                     speakNext();
                 }
             });
-        } catch (java.io.IOException | SecurityException error) {
+        } catch (java.io.IOException | RuntimeException error) {
             status.post(() -> {
                 if (session == generation && !isFinishing()) {
                     loading = false;
                     setStatus(R.string.reader_error);
+                    retry.setVisibility(View.VISIBLE);
                 }
             });
         }
@@ -457,7 +479,7 @@ public final class ReaderActivity extends Activity {
         previewMessage.setVisibility(View.GONE);
         loading = false;
         text = null;
-        try { engine.stop(); } catch (RuntimeException unavailable) { ready = false; }
+        try { if (engine != null) engine.stop(); } catch (RuntimeException unavailable) { ready = false; }
         showStopped();
     }
 

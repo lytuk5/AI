@@ -5,6 +5,8 @@ import java.util.regex.Pattern;
 
 /** Parses a single destination. Sending requires a separate, explicit confirmation. */
 record MessageDraft(Channel channel, String recipient, String body) {
+    @Override public String toString() { return "MessageDraft[" + channel + ", redacted]"; }
+
     enum Channel {
         SMS("SMS", null),
         ZALO("Zalo", "com.zing.zalo"),
@@ -120,6 +122,7 @@ record MessageDraft(Channel channel, String recipient, String body) {
     }
 
     record Edit(boolean recipient, String value) {
+        @Override public String toString() { return "Edit[redacted]"; }
         MessageDraft applyTo(MessageDraft draft) {
             return recipient ? new MessageDraft(draft.channel, recipientName(value), draft.body)
                     : new MessageDraft(draft.channel, draft.recipient, value);
@@ -136,12 +139,14 @@ record MessageDraft(Channel channel, String recipient, String body) {
     }
 
     static boolean validName(String name) {
-        return !name.trim().isEmpty() && name.length() <= 80 && !HIDDEN.matcher(name).find()
+        return name != null && !name.trim().isEmpty() && name.length() <= 80 && !HIDDEN.matcher(name).find()
                 && !hasAppHint(name) && !AMBIGUOUS.matcher(name).find() && !name.matches(".*[+0-9].*");
     }
 
     // Convert only complete sequences of single digits. Never dial USSD, extensions or lists.
     static String phone(String spoken) {
+        if (spoken == null || spoken.length() > 160 || HIDDEN.matcher(spoken).find()
+                || CallInput.multipleNumbers(spoken)) return null;
         var digits = new StringBuilder();
         for (String part : spoken.toLowerCase(Locale.ROOT).replaceAll("[().-]", " ").trim().split("\\s+")) {
             digits.append(switch (part) {
@@ -160,7 +165,7 @@ record MessageDraft(Channel channel, String recipient, String body) {
             });
         }
         String number = digits.toString();
-        return number.matches("\\+?[0-9]{7,15}") ? number : null;
+        return !CallInput.numeric(number).isEmpty() ? number : null;
     }
 
     static boolean confirmsDraft(String command) {

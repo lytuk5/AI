@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 
@@ -33,9 +34,12 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+
+internal data class StudyScan(val uri: Uri, val mime: String, val capture: File?)
 
 internal data class StudyState(
     val source: StudySource = StudySource(""),
@@ -43,7 +47,8 @@ internal data class StudyState(
     val busy: Boolean = false,
     val title: Int = 0,
     val result: String = "",
-    val answers: String = ""
+    val answers: String = "",
+    val pending: StudyScan? = null
 )
 
 // Preserve the last complete result when a replacement is unusable or cancelled.
@@ -65,6 +70,7 @@ internal class StudyModel(app: Application) : AndroidViewModel(app) {
 
     fun reset(status: Int = R.string.study_ready) {
         job?.cancel()
+        state.value.pending?.capture?.delete()
         question = ""
         beforeTask = null
         state.value = StudyState(status = status)
@@ -81,6 +87,39 @@ internal class StudyModel(app: Application) : AndroidViewModel(app) {
         execute(R.string.study_reading) { prior.withDocument(reader()) }
     }
 
+    fun importFile(uri: Uri, type: String?, photo: File? = null) {
+        val prior = beforeTask ?: state.value
+        val app = getApplication<Application>()
+        if (photo != null) {
+            state.value = prior.copy(pending = StudyScan(uri, "image/jpeg", photo))
+            return
+        }
+        execute(R.string.study_reading) {
+            try {
+                prior.withDocument(StudyReader.read(app, uri, type))
+            } catch (need: StudyScanRequired) {
+                prior.copy(pending = StudyScan(uri, need.mime, null))
+            }
+        }
+    }
+
+    fun resolveScan(scan: StudyScan, allow: Boolean) {
+        if (state.value.pending !== scan) return
+        state.value = state.value.copy(pending = null)
+        val app = getApplication<Application>()
+        if (!allow || !PolicyConsent.accepted(app)) {
+            scan.capture?.delete()
+            return
+        }
+        val prior = state.value
+        execute(R.string.study_reading) {
+            prior.withDocument(StudyReader.read(app, scan.uri, scan.mime,
+                camera = scan.capture != null, approvedScan = true))
+        }
+        // A cancelled coroutine may never enter its body or the reader's finally.
+        scan.capture?.let { file -> job?.invokeOnCompletion { file.delete() } }
+    }
+
     fun analyze(action: Int, toVietnamese: Boolean = false) {
         val doc = state.value.source
         val query = question
@@ -95,7 +134,7 @@ internal class StudyModel(app: Application) : AndroidViewModel(app) {
                     answers = quiz.mapIndexed { n, item -> (n + 1).toString() + ". " + item.second }.joinToString("\n")
                     quiz.mapIndexed { n, item -> (n + 1).toString() + ". " + item.first }.joinToString("\n\n")
                 }
-                R.string.study_translate -> StudyReader.translate(doc.text, toVietnamese)
+                R.string.study_translate -> StudyReader.translate(getApplication<Application>(), doc.text, toVietnamese)
                 else -> error("Unknown study action")
             }
             val status = when {
@@ -113,10 +152,8 @@ internal class StudyModel(app: Application) : AndroidViewModel(app) {
         beforeTask = previous
         state.value = previous.copy(status = status, busy = true)
         job = viewModelScope.launch {
-            state.value = try {
-                runInterruptible(Dispatchers.IO) { task() }.also {
-                    if (it.source !== previous.source) question = ""
-                }
+            val completed = try {
+                runInterruptible(Dispatchers.IO) { task() }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: StudyLimit) {
@@ -125,7 +162,12 @@ internal class StudyModel(app: Application) : AndroidViewModel(app) {
                 previous.recover(if (status == R.string.study_translating)
                     R.string.study_translation_error else R.string.study_failed)
             }
+            // Some content providers throw an I/O exception when interrupted. A cancelled
+            // job must not restore a document after Clear or overwrite a newer import.
+            ensureActive()
+            if (completed.source !== previous.source) question = ""
             beforeTask = null
+            state.value = completed
         }
     }
 
@@ -137,6 +179,7 @@ internal class StudyModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         capture?.delete()
+        state.value.pending?.capture?.delete()
     }
 }
 
@@ -152,11 +195,12 @@ class StudyActivity : ComponentActivity() {
     private lateinit var answers: Button
     private lateinit var stop: Button
     private lateinit var question: EditText
+    private var scanDialog: AlertDialog? = null
     private val ink = Color.rgb(20, 46, 65)
     private val teal = Color.rgb(0, 100, 94)
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) open(uri, null)
+        if (uri != null && PolicyConsent.accepted(this)) model.importFile(uri, null)
     }
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val file = model.capture ?: return@registerForActivityResult
@@ -166,14 +210,14 @@ class StudyActivity : ComponentActivity() {
             model.importFailed(R.string.study_camera_error)
             return@registerForActivityResult
         }
-        revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        if (success) {
-            val app = applicationContext
-            model.load {
-                try { StudyReader.read(app, uri, "image/jpeg", camera = true) }
-                finally { file.delete() }
-            }
-        } else file.delete()
+        try {
+            revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            if (success && PolicyConsent.accepted(this)) model.importFile(uri, "image/jpeg", file)
+            else file.delete()
+        } catch (_: SecurityException) {
+            file.delete()
+            model.importFailed(R.string.study_camera_error)
+        }
     }
 
     private fun captureUri(file: File) = FileProvider.getUriForFile(this, packageName + ".study", file)
@@ -197,17 +241,35 @@ class StudyActivity : ComponentActivity() {
         }
     }
 
-    private fun open(uri: Uri, mime: String?) {
-        val app = applicationContext
-        model.load { StudyReader.read(app, uri, mime) }
+    private fun confirmScan(scan: StudyScan) {
+        if (scanDialog != null || isFinishing || isDestroyed) return
+        scanDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.study_scan_title)
+            .setMessage(getString(R.string.ml_disclosure) + "\n\n" + getString(R.string.study_scan_choice))
+            .setPositiveButton(R.string.study_scan_allow) { _, _ -> model.resolveScan(scan, true) }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> model.resolveScan(scan, false) }
+            .setOnCancelListener { model.resolveScan(scan, false) }
+            .setOnDismissListener { scanDialog = null }
+            .show()
+    }
+
+    override fun onDestroy() {
+        scanDialog?.dismiss()
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (PolicyConsent.showIfNeeded(this)) return
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         savedInstanceState?.getString("capture")?.takeIf {
-            it.matches(Regex("""photo-[0-9]+\.jpg"""))
+            it.matches(StudyReader.capturedPhoto)
         }?.let { model.capture = File(File(cacheDir, "study_camera"), it) }
+        val pending = model.capture ?: model.state.value.pending?.capture
+        val app = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            StudyReader.cleanOldCopies(app.cacheDir, System.currentTimeMillis(), pending)
+        }
         buildPage()
         lifecycleScope.launch { model.state.collect { render(it) } }
         if (!model.opened && intent.action == Intent.ACTION_SEND) {
@@ -225,20 +287,41 @@ class StudyActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    // Rebuild the document from its encoded form. Never forward the sender's
+    // parcel, component name, ClipData, grant flags or nested intents.
+    private fun checkedSharedDocument(encoded: String): Uri {
+        require(encoded.length in 1..8192 && encoded.none { it.isISOControl() })
+        val document = encoded.toUri()
+        val authority = document.encodedAuthority
+        require(document.scheme == "content" && !authority.isNullOrBlank() &&
+            authority == document.authority && document.userInfo == null &&
+            authority != packageName + ".study" && !document.encodedPath.isNullOrBlank())
+        require(checkUriPermission(document, android.os.Process.myPid(), android.os.Process.myUid(),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        return document
+    }
+
     private fun receive() {
         try {
             val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                 ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            val mime = intent.type?.substringBefore(';')
+            val mime = intent.type?.substringBefore(';')?.trim()?.lowercase()
             when {
-                uri != null -> open(uri, mime)
+                uri != null -> {
+                    // A sender must grant access to this exact document. Never rely on a
+                    // broader permission such as Jovi's access to the user's contacts.
+                    val document = checkedSharedDocument(uri.toString())
+                    model.importFile(document, mime)
+                }
                 StudyReader.isText(mime) -> {
                     val text = requireNotNull(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)).toString()
-                    model.load { StudyReader.fromText(text) }
+                    val vi = resources.configuration.locales[0].language == "vi"
+                    model.load { StudyReader.sharedText(text, mime, vi) }
                 }
                 else -> model.importFailed(R.string.study_failed)
             }
         } catch (_: Exception) { model.importFailed(R.string.study_failed) }
+        finally { setIntent(Intent()) }
     }
 
     private fun dp(value: Int) = (resources.displayMetrics.density * value).toInt()
@@ -293,6 +376,7 @@ class StudyActivity : ComponentActivity() {
         with(column) {
             label(25f).apply { setText(R.string.study_title); setTypeface(null, Typeface.BOLD) }
             label(15f).setText(R.string.study_guide)
+            label(15f).setText(R.string.ml_disclosure)
             controls = row().apply {
                 action(R.string.study_open, true) {
                     try {
@@ -311,7 +395,8 @@ class StudyActivity : ComponentActivity() {
                     action(R.string.study_quiz) { model.analyze(R.string.study_quiz) }
                 }
                 action(R.string.study_translate) {
-                    AlertDialog.Builder(this@StudyActivity).setMessage(R.string.study_consent)
+                    AlertDialog.Builder(this@StudyActivity).setTitle(R.string.study_translate)
+                        .setMessage(getString(R.string.ml_disclosure) + "\n\n" + getString(R.string.study_consent))
                         .setPositiveButton("EN → VI") { _, _ -> model.analyze(R.string.study_translate, true) }
                         .setNegativeButton("VI → EN") { _, _ -> model.analyze(R.string.study_translate, false) }
                         .setNeutralButton(android.R.string.cancel, null).show()
@@ -333,7 +418,11 @@ class StudyActivity : ComponentActivity() {
             result = label(17f).apply { setTextIsSelectable(true) }
             answers = action(R.string.study_answers) {
                 AlertDialog.Builder(this@StudyActivity).setTitle(R.string.study_answers)
-                    .setMessage(model.state.value.answers).setPositiveButton(android.R.string.ok, null).show()
+                    .setMessage(model.state.value.answers).setPositiveButton(android.R.string.ok, null)
+                    .create().apply {
+                        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        show()
+                    }
             }
             row().apply {
                 action(R.string.study_clear) { model.reset(); setIntent(Intent()) }
@@ -348,6 +437,7 @@ class StudyActivity : ComponentActivity() {
 
     private fun render(state: StudyState) {
         val doc = state.source
+        state.pending?.let { confirmScan(it) }
         controls.isVisible = !state.busy
         stop.isVisible = state.busy
         if (displayed !== doc) {

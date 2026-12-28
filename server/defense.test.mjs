@@ -39,7 +39,7 @@ test('invalid limits, token, private data and malformed input never reach provid
   }
   let calls = 0;
   const ask = await local(t, { fetchGemini: async () => { calls++; return Response.json({}); } });
-  for (const question of ['so ho chieu', 'my passport', 'refresh token', 'token=abc', 'Bearer abcdefghi', 'test\u0000', 'abc\ud800', 'github_pat_abcdefghijkl']) {
+  for (const question of ['Tên của tôi?', 'Ngày sinh của mình?', 'My diagnosis?', 'My medications?', 'so ho chieu', 'my passport', 'refresh token', 'token=abc', 'Bearer abcdefghi', 'test\u0000', 'abc\ud800', 'github_pat_abcdefghijkl']) {
     assert.equal((await ask(question)).status, 400);
   }
   assert.equal((await ask('Hello', { 'content-encoding': 'br' })).status, 415);

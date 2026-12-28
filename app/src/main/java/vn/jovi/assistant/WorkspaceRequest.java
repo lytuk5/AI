@@ -5,7 +5,6 @@ import java.util.regex.Pattern;
 /** Open an editor or picker. A note is a draft, never a command. */
 record WorkspaceRequest(Target target, String draft) {
     enum Target { PLANNER, STUDY, SUMMARY, LISTEN, MESSAGES }
-    boolean study() { return target == Target.STUDY; }
 
     private static final Pattern RECAP = Pattern.compile(
             "(?:(?:hay|vui long|toi muon|minh muon) )?(?:(?:nghe|doc)(?: va| roi)? )?"

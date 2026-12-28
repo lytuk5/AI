@@ -1,5 +1,25 @@
 # Bản vá Jovi
 
+## Jovi 3.0.0 Beta 9 · 28/12/2026
+
+Bản thử nghiệm Android 10 trở lên, mã phiên bản 36.
+
+- Giới hạn đích HTTPS theo nhà cung cấp đã chọn. Kiểm tra lại quyền trong lúc nhận dữ liệu và trước khi hiển thị. Yêu cầu cũ không được dùng sự đồng ý mới.
+- Từ chối trường JSON bị lặp, trường thừa, yêu cầu mang dấu hiệu trình duyệt và các mẫu dữ liệu riêng tư bổ sung trước khi gọi Gemini. Giới hạn kích thước phần đầu HTTP và số yêu cầu trên mỗi kết nối.
+- Dùng chung tác vụ có thể hủy. Loại bỏ các hàm trung gian chỉ còn trong kiểm thử và chuyển kiểm thử sang hàm đang dùng. Giữ nguyên thông báo quyền riêng tư phiên bản 4.
+
+## Jovi 3.0.0 Beta 8 · 28/12/2026
+
+**Bản thử nghiệm** – Android 10 trở lên, gói vn.jovi.assistant, mã phiên bản 35. APK debug khoảng 810 MB. Trên thiết bị 64 bit, Chat AI cần thêm dung lượng trống để chuẩn bị mô hình khi dùng lần đầu.
+
+- **Trò chuyện** – Kiểm tra mô hình Qwen trước khi nạp. Cho sửa câu hỏi, tắt ngữ cảnh và nhận diện thêm câu trả lời lặp, yêu cầu gọi điện hoặc thời tiết trực tiếp. Chat AI chỉ trả lời bằng văn bản và không tự thao tác trên điện thoại.
+- **Tra cứu** – Hỏi trước khi bật mạng, yêu cầu chọn lại khi dịch vụ thay đổi, phân biệt lỗi máy chủ, giới hạn lượt và hết thời gian. Wikipedia và Open-Meteo phục vụ bản tiêu chuẩn. Gemini chỉ dùng khi cấu hình máy chủ riêng.
+- **Liên lạc và giọng nói** – Giảm ghép nhầm hai số điện thoại, kiểm tra lại tin trước khi tóm tắt, tăng lọc mã xác minh. Khung nổi ưu tiên Vosk ngoại tuyến. Tính năng nghe nền và đọc thông báo kiểm tra phiên bản chính sách.
+- **Công việc và học tập** – Tìm ghi chú không dấu, lọc việc chưa xong, nhắc ngày làm việc, giữ đúng đích đã xác nhận khi mở bản đồ. Khi nhận tài liệu chia sẻ, Jovi kiểm tra quyền đọc và hỏi riêng trước khi dùng ML Kit để nhận chữ.
+- **Sức khỏe và riêng tư** – Chỉ đề nghị quyền cho chỉ số vừa chọn. Đọc to theo yêu cầu. Cập nhật điều khoản và thông báo v4 bằng tiếng Việt và tiếng Anh.
+
+Xem [kết quả và giới hạn kiểm thử](KIEM-THU.md), [tài liệu máy chủ](server/README.md) và [hồ sơ cần chuẩn bị](THU-TUC-PHAT-HANH.md).
+
 <!-- beta7-start -->
 ## Jovi 3.0.0 Beta 7 · Chat AI ngoại tuyến
 

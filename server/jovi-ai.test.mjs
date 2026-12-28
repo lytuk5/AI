@@ -95,7 +95,7 @@ test('intent timeout, missing credentials and provider failure never return a co
   const ask = await start(t, { apiKey: 'test-only', timeoutMs: 30,
     fetchGemini: async (_, { signal }) => { await once(signal, 'abort'); throw signal.reason; } });
   const response = await intent(ask, 'Time?');
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 504);
   assert.deepEqual(await response.json(), { error: 'provider_failed' });
 });
 
@@ -118,7 +118,8 @@ test('enables Search, sends only the question upstream, and returns supported te
       return Response.json(result);
     },
   });
-  const response = await ask('', { body: JSON.stringify({ question: 'Bầu trời màu gì?', contacts: 'private' }) });
+  assert.equal((await ask('', { body: JSON.stringify({ question: 'Bầu trời màu gì?', contacts: 'private' }) })).status, 400);
+  const response = await ask('Bầu trời màu gì?');
   assert.deepEqual(await response.json(), { ...expected(text), searchSuggestions });
 });
 
@@ -315,7 +316,7 @@ test('limits in-flight calls and cancels provider work when mobile disconnects',
   for (const result of await Promise.all(others)) assert.equal(result.status, 200);
 });
 
-test('provider timeout is bounded and returned as a generic failure', { timeout: 3000 }, async t => {
+test('provider timeout is bounded and returned as a generic gateway timeout', { timeout: 3000 }, async t => {
   const ask = await start(t, {
     apiKey: 'test-only', timeoutMs: 25,
     fetchGemini: async (url, { signal }) => {
@@ -324,7 +325,7 @@ test('provider timeout is bounded and returned as a generic failure', { timeout:
     },
   });
   const response = await ask('test');
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 504);
   assert.deepEqual(await response.json(), { error: 'provider_failed' });
 });
 

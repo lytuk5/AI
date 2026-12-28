@@ -63,7 +63,7 @@ enum QuestionRoute {
         if (DATE_QUERY.matcher(direct).matches()) return DATE;
         if (INTRO_QUERY.matcher(direct).matches()) return INTRO;
         if (HELP_QUERY.matcher(direct).matches()) return HELP;
-        if (SensitiveData.privateQuery(spoken)) return PRIVATE;
+        if (SensitiveData.privateQuery(phrase) || SensitiveData.privateQuery(spoken)) return PRIVATE;
         if (CommandParser.isCancel(command) || ACTION.matcher(command).find()) return NONE;
         if (ShortDialogue.incomplete(command) || CommandSession.negated(CommandParser.command(phrase))
                 || command.matches("(?:ghi chu|tao ghi chu|them ghi chu|so tay|viec hom nay|phan tich anh|tu dong hoa|kich ban|note|take a note|analy[sz]e image)\\b.*"))

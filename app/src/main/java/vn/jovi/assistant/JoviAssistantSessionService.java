@@ -11,7 +11,7 @@ public final class JoviAssistantSessionService extends VoiceInteractionSessionSe
             @Override public void onShow(Bundle request, int flags) {
                 setUiEnabled(false);
                 super.onShow(request, flags);
-                if (!TikTokService.showWakePanel()) {
+                if (!PolicyConsent.accepted(getContext()) || !TikTokService.showWakePanel()) {
                     getContext().startActivity(new Intent(getContext(), MainActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 }

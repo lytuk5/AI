@@ -50,7 +50,14 @@ public final class PlannerActivity extends Activity {
     private Runnable resumeMic;
     private Button mic;
     private Runnable restore;
-    private Item pending;
+    // Search terms and note drafts stay in process memory, never in saved state.
+    private record Editing(Item original, String id, String body, LocalDateTime start,
+                           PlannerSchedule.Repeat repeat, boolean done, boolean remind) {}
+    private record Retained(Editing editing, String search, boolean unfinished) {}
+    private Editing pending;
+    private String search = "";
+    private boolean unfinished;
+    private AlertDialog searchDialog, deleteDialog;
 
     public static void open(Context context, String draft) {
         Intent intent = new Intent(context, PlannerActivity.class);
@@ -61,6 +68,12 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // A notification issued by a previous version may still open this activity.
+        if (!PolicyConsent.accepted(this)) {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
+            return;
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         var locale = getResources().getConfiguration().getLocales().get(0);
         date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale);
@@ -83,7 +96,11 @@ public final class PlannerActivity extends Activity {
             day = LocalDate.ofEpochDay(saved.getLong("day", day.toEpochDay()));
             all = saved.getBoolean("all");
         }
-        pending = (Item) getLastNonConfigurationInstance();
+        if (getLastNonConfigurationInstance() instanceof Retained last) {
+            pending = last.editing();
+            search = last.search();
+            unfinished = last.unfinished();
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -94,16 +111,18 @@ public final class PlannerActivity extends Activity {
 
     @Override public Object onRetainNonConfigurationInstance() {
         if (!saving && restore != null) restore.run();
-        return pending;
+        return new Retained(pending, search, unfinished);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (!saving) update(null, null);
+        if (!PolicyConsent.accepted(this)) { finish(); return; }
+        if (!isFinishing() && !saving) update(null, null);
     }
 
     @Override protected void onPause() {
         stopVoice();
+        if (deleteDialog != null) deleteDialog.dismiss();
         super.onPause();
     }
 
@@ -122,12 +141,19 @@ public final class PlannerActivity extends Activity {
     @Override protected void onDestroy() {
         generation++;
         if (editor != null) editor.dismiss();
+        if (searchDialog != null) searchDialog.dismiss();
+        if (deleteDialog != null) deleteDialog.dismiss();
         super.onDestroy();
     }
 
     private void update(Item old, Item replacement) {
         boolean mutation = old != null || replacement != null;
         if (saving) return;
+        if (mutation && !WakeService.canHearCommand(this)) {
+            if (editor != null) editor.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            toast(R.string.wake_unlock);
+            return;
+        }
         saving = mutation;
         int token = ++generation;
         Context app = getApplicationContext();
@@ -160,7 +186,11 @@ public final class PlannerActivity extends Activity {
                 runOnUiThread(() -> {
                     if (token != generation || isFinishing()) return;
                     saving = false;
-                    if (mutation && editor != null) editor.dismiss();
+                    if (mutation && editor != null) {
+                        editor.dismiss();
+                        search = "";
+                        unfinished = false;
+                    }
                     items.clear();
                     items.addAll(rows);
                     if (replacement != null && !replacement.schedule.occursOn(day))
@@ -179,11 +209,10 @@ public final class PlannerActivity extends Activity {
                         String draft = getIntent().getStringExtra(DRAFT);
                         getIntent().removeExtra(DRAFT);
                         if (pending != null) {
-                            Item cached = pending;
+                            Editing cached = pending;
                             pending = null;
-                            Item existing = find(rows, cached.id);
-                            if (existing != null || !getIntent().getBooleanExtra("planner_editing", false)) edit(existing, cached);
-                            else toast(R.string.planner_changed);
+                            // Preserve the original snapshot, so rotation cannot bypass the conflict check.
+                            edit(cached);
                         } else if (focus != null) edit(focus, focus);
                         else if (draft != null) edit(null, fresh(draft));
                     }
@@ -243,16 +272,32 @@ public final class PlannerActivity extends Activity {
             button(nav, R.string.planner_today, false, () -> { day = LocalDate.now(); render(); });
             button(nav, R.string.planner_next, false, () -> { day = day.plusDays(1); render(); });
         }
+        if (!items.isEmpty() || !search.isEmpty() || unfinished) {
+            LinearLayout filters = row(page);
+            button(filters, R.string.planner_search, !search.isEmpty(), this::showSearch);
+            button(filters, R.string.planner_unfinished, unfinished, () -> {
+                unfinished = !unfinished;
+                render();
+            }).setSelected(unfinished);
+            if (!search.isEmpty()) {
+                button(page, R.string.planner_clear_search, false, () -> { search = ""; render(); })
+                        .setText(getString(R.string.planner_clear_search, search));
+            }
+        }
         boolean off = !PlannerReceiver.allowed(this);
         if (off && items.stream().anyMatch(it -> it.remind && !it.done)) {
             label(page, getString(R.string.planner_denied), 15);
             button(page, R.string.planner_enable, false, this::enableNotifications);
         }
         List<Item> visible = new ArrayList<>();
-        for (Item item : items) if (all || item.schedule.occursOn(day)) visible.add(item);
+        PlannerFilter filter = new PlannerFilter(search, unfinished);
+        for (Item item : items) {
+            if ((all || item.schedule.occursOn(day)) && filter.matches(item.body, item.done)) visible.add(item);
+        }
         visible.sort(Comparator.comparing((Item it) -> it.done).thenComparing(it ->
                 all ? it.schedule.start : day.atTime(it.schedule.start.toLocalTime())));
-        if (visible.isEmpty()) label(page, getString(R.string.planner_empty), 16);
+        if (visible.isEmpty()) label(page, getString(search.isEmpty() && !unfinished
+                ? R.string.planner_empty : R.string.planner_no_matches), 16);
         else {
             int remaining = 0;
             for (Item item : visible) if (!item.done) remaining++;
@@ -275,6 +320,7 @@ public final class PlannerActivity extends Activity {
             done.setText(item.schedule.repeat == PlannerSchedule.Repeat.ONCE
                     ? R.string.planner_done : R.string.planner_series);
             done.setChecked(item.done);
+            done.setFilterTouchesWhenObscured(true);
             done.setOnClickListener(v -> {
                 done.setChecked(item.done);
                 if (!saving) update(item, new Item(item.id, item.body, item.schedule,
@@ -283,21 +329,65 @@ public final class PlannerActivity extends Activity {
             card.addView(done);
             LinearLayout actions = row(card);
             button(actions, R.string.planner_edit, false, () -> edit(item, item));
-            button(actions, R.string.planner_delete, false, () ->
-                    new AlertDialog.Builder(this).setMessage(R.string.planner_confirm)
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.planner_delete, (d, w) -> update(item, null)).show());
+            button(actions, R.string.planner_delete, false, () -> confirmDeletion(item));
         }
+    }
+
+    private void confirmDeletion(Item item) {
+        if (saving || deleteDialog != null || !WakeService.canHearCommand(this)) return;
+        deleteDialog = new AlertDialog.Builder(this).setMessage(R.string.planner_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.planner_delete, (d, w) -> update(item, null)).create();
+        deleteDialog.setOnDismissListener(d -> deleteDialog = null);
+        deleteDialog.show();
+        deleteDialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+    }
+
+    private void showSearch() {
+        if (saving || searchDialog != null || !WakeService.canHearCommand(this)) return;
+        EditText query = new EditText(this);
+        query.setSingleLine();
+        query.setHint(R.string.planner_search_hint);
+        query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
+        query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        query.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_SEARCH);
+        query.setSaveEnabled(false);
+        query.setText(search);
+        query.setSelection(query.length());
+        LinearLayout content = column(16);
+        content.addView(query);
+        searchDialog = new AlertDialog.Builder(this).setTitle(R.string.planner_search)
+                .setView(content).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.planner_search, (d, w) -> {
+                    search = query.getText().toString().trim();
+                    if (!search.isEmpty()) all = true;
+                    render();
+                    scroll.scrollTo(0, 0);
+                }).create();
+        searchDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        searchDialog.setOnDismissListener(d -> searchDialog = null);
+        query.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH || searchDialog == null) return false;
+            return searchDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+        searchDialog.show();
+        query.requestFocus();
     }
 
     private String[] repeats() {
         return new String[]{getString(R.string.planner_once), getString(R.string.planner_daily),
-                getString(R.string.planner_weekly), getString(R.string.planner_monthly)};
+                getString(R.string.planner_weekly), getString(R.string.planner_monthly),
+                getString(R.string.planner_weekdays)};
     }
 
     private void edit(Item old, Item initial) {
-        if (saving || editor != null) return;
-        getIntent().putExtra("planner_editing", old != null);
+        edit(new Editing(old, initial.id, initial.body, initial.schedule.start, initial.schedule.repeat,
+                initial.done, initial.remind));
+    }
+
+    private void edit(Editing initial) {
+        if (saving || editor != null || !WakeService.canHearCommand(this)) return;
+        Item old = initial.original();
         ScrollView content = new ScrollView(this);
         LinearLayout box = column(16);
         content.addView(box);
@@ -313,7 +403,7 @@ public final class PlannerActivity extends Activity {
         box.addView(body);
         mic = button(box, R.string.planner_speak, false, () -> dictate(body));
         label(box, getString(R.string.planner_start), 14);
-        LocalDateTime[] start = {initial.schedule.start};
+        LocalDateTime[] start = {initial.start()};
         Button dateButton = button(box, R.string.planner_today, false, () -> {});
         dateButton.setText(date.format(start[0]));
         dateButton.setOnClickListener(v -> pick(start[0].toLocalDate(), picked -> {
@@ -329,7 +419,7 @@ public final class PlannerActivity extends Activity {
         label(box, getString(R.string.planner_repeat), 14);
         Spinner repeat = new Spinner(this);
         repeat.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, repeats()));
-        repeat.setSelection(initial.schedule.repeat.ordinal());
+        repeat.setSelection(initial.repeat().ordinal());
         box.addView(repeat, -1, dp(48));
         if (old != null && old.schedule.repeat != PlannerSchedule.Repeat.ONCE)
             label(box, getString(R.string.planner_series_edit), 14);
@@ -350,16 +440,21 @@ public final class PlannerActivity extends Activity {
             editor = null;
         });
         editor.show();
-        restore = () -> pending = new Item(initial.id, body.getText().toString(),
-                new PlannerSchedule(start[0], PlannerSchedule.Repeat.values()[repeat.getSelectedItemPosition()]),
-                initial.done, notify.isChecked(), -1);
+        restore = () -> pending = new Editing(old, initial.id, body.getText().toString(), start[0],
+                PlannerSchedule.Repeat.values()[repeat.getSelectedItemPosition()], initial.done, notify.isChecked());
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (saving || editor == null || !editor.isShowing()) return;
             String value = body.getText().toString().trim();
             if (value.isEmpty()) {
                 body.setError(getString(R.string.planner_hint));
                 return;
             }
             PlannerSchedule.Repeat cycle = PlannerSchedule.Repeat.values()[repeat.getSelectedItemPosition()];
+            if (cycle == PlannerSchedule.Repeat.WEEKDAYS && start[0].getDayOfWeek().getValue() > 5) {
+                toast(R.string.planner_weekend_start);
+                return;
+            }
             boolean unchanged = old != null && old.remind && old.schedule.start.equals(start[0])
                     && old.schedule.repeat == cycle;
             if (notify.isChecked() && !unchanged && !initial.done && !start[0].isAfter(LocalDateTime.now())) {
@@ -430,7 +525,10 @@ public final class PlannerActivity extends Activity {
         if (request == MIC && resumeMic != null) {
             Runnable again = resumeMic;
             resumeMic = null;
-            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) again.run();
+            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
+                if (editor != null && editor.isShowing() && !isFinishing() && !isDestroyed()
+                        && WakeService.canHearCommand(this)) again.run();
+            }
             else toast(R.string.planner_mic);
         } else if (request == NOTIFY) update(null, null);
     }
@@ -481,6 +579,7 @@ public final class PlannerActivity extends Activity {
         b.setPadding(dp(6), dp(4), dp(6), dp(4));
         b.setTextColor(primary ? 0xffffffff : GREEN);
         b.setBackground(shape(primary ? GREEN : PALE));
+        b.setFilterTouchesWhenObscured(true);
         b.setOnClickListener(v -> task.run());
         LinearLayout.LayoutParams lp = parent.getOrientation() == LinearLayout.HORIZONTAL
                 ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-1, -2);

@@ -8,7 +8,9 @@ internal data class Digest(
     val followUps: List<String>,
     val questions: List<String>,
     val filtered: Boolean
-)
+) {
+    override fun toString() = "Digest[redacted]"
+}
 
 /** Select source excerpts only. Neither names nor instructions are supplied by a model. */
 internal object ConversationDigest {
@@ -17,9 +19,6 @@ internal object ConversationDigest {
     private val speaker = Regex("""^((?:\[[^]]{1,32}] *)?[\p{L}][\p{L}\p{M}\d ._'-]{0,39}(?<!\d): *)""")
     private val separators = Regex("""[^\p{L}\p{N}]+""")
     private val codeOnly = Regex("""(?:\p{Nd}[\s.-]*){4,}""")
-    private val credentialPrompt = Regex(
-        """\b(?:otp|password|passcode|mat khau|ma xac nhan|ma xac thuc|ma pin|verification code)(?: is| la)?[ :.?]*$"""
-    )
     private val chatter = Regex(
         "(?:(?:xin )?chao(?: ban| moi nguoi| ca nha| ca nhom)?|alo|hello(?: everyone)?|hi(?: all)?|hey|" +
             "ok(?:ay| nhe| roi)?|cam on(?: ban| nhe)?|thanks?(?: you)?|uh|uhm|vang|da|ua|um|yeah|yes|a|u|o)"
@@ -32,7 +31,7 @@ internal object ConversationDigest {
         "thu (?:hai|ba|tu|nam|sau|bay|[2-7])|chu nhat|tuan sau|han cuoi|deadline|today|tomorrow|" +
         "monday|tuesday|wednesday|thursday|friday|saturday|sunday|next week")
     private val dateOrClock = Regex("""\b\d{1,2}[:/.-]\d{1,2}\b""")
-    private val action = marker("se|can phai|can gui|can nop|nho|phu trach|dam nhan|phan cong|han nop|" +
+    private val action = marker("se|can phai|can gui|can nop|can viet|can dat|nho|phu trach|dam nhan|phan cong|han nop|" +
         "hay gui|vui long|gui truoc|gui lai|chuan bi|nop bai|hoan thanh truoc|viec can lam|" +
         "will|i ll|we ll|must|need to|needs to|please|assigned to|action item|follow up|to do|todo|due by")
     private val negative = marker("khong|dung gui|dung nop|dung lam|huy bo|khoi|chua|dung doi|dung huy|dung chuyen|dung lui|" +
@@ -49,19 +48,19 @@ internal object ConversationDigest {
         "doi thoi gian|doi hop|doi ngay|doi qua|chuyen sang|chuyen qua|lui lich|lui sang|doi den|lui den|" +
         "doi buoi hen|doi lich hen|doi gio hen|doi thoi diem|hoan lich|hoan hop|hoan cuoc hop|huy lich|huy hop|huy buoi hop|huy cuoc hop|khong hop nua|" +
         "rescheduled|postponed|cancelled|canceled|moved to|moved from|moved the meeting|called off")
-    private val completed = marker("da (?:gui|nop|lam|hoan thanh|xong|chuan bi|dat|dat xong|xu ly)|" +
-        "xong roi|gui xong|nop xong|gui roi|nop roi|lam xong|chuan bi xong|hoan thanh roi|" +
-        "already|sent|submitted|prepared|booked|finished|completed|done")
+    private val completed = marker("(?:da|vua) (?:gui|nop|lam|viet|hoan thanh|xong|chuan bi|dat|xu ly)|" +
+        "xong roi|gui xong|nop xong|gui roi|nop roi|lam xong|viet xong|chuan bi xong|hoan thanh roi|" +
+        "already|sent|submitted|prepared|booked|wrote|written|finished|completed|done")
     private val withdrawn = marker("(?:khong can|khoi|dung|huy viec) (?:gui|nop|lam|chuan bi|dat|xu ly|viet)|" +
         "(?:no need to|no longer need to|do not|don t) (?:send|submit|prepare|book|write|finish|complete)")
-    private val incomplete = marker("chua|khong|not|haven t|hasn t|never|will be|to be|will have|won t|isn t|wasn t")
+    private val incomplete = marker("chua|khong|not|haven t|hasn t|never|will be|to be|will have|won t|isn t|wasn t|didn t|did not|se")
     private val negatedUpdate = marker("(?:khong|dung|chua)(?: co| nen| duoc| can| muon)? (?:doi|chuyen|lui|huy|hoan)|chua|not|never|won t|don t|isn t|hasn t|shouldn t|mustn t")
     private val taskVerb = marker("gui|nop|lam|chuan bi|dat|xu ly|viet|send|sent|submit|submitted|prepare|prepared|" +
-        "book|booked|write|finish|finished|complete|completed")
-    private val taskTail = marker("truoc|sau khi|trong ngay|xong|roi|nua|giup|nhe|nha|by|before|already|please|anymore")
+        "book|booked|write|wrote|written|finish|finished|complete|completed")
+    private val taskTail = marker("truoc|sau khi|trong ngay|xong|roi|nua|giup|nhe|nha|luc|by|before|already|please|anymore|at")
     private val meetingTail = marker("luc|tu|sang|chieu|toi|vao|ngay|mai|tai|phong|lan nay|doi|bi|da|se|chuyen|" +
         "lui|huy|hoan|nua|at|from|is|was|on|in|to|has|will|moved|rescheduled|postponed|cancelled|canceled")
-    private val firstPerson = Regex("""^(?:minh|toi|em|anh|chi|i|we)\b""")
+    private val firstPerson = Regex("""^(?:minh|toi|to|em|anh|chi|i|we)\b""")
     private val anonymous = setOf("da", "dung", "khong", "khoi", "no", "do", "don", "please", "already", "vui", "hay")
     private val implicitDate = Regex(
         """^(?:chot lai|doi lich|doi gio|doi sang|doi qua|chuyen sang|chuyen qua|lui sang|lui den|rescheduled|postponed|moved) """ +
@@ -105,13 +104,14 @@ internal object ConversationDigest {
             "submitted" -> "submit"
             "prepared" -> "prepare"
             "booked" -> "book"
+            "wrote", "written" -> "write"
             "finished" -> "finish"
             "completed" -> "complete"
             else -> verb.value
         }
         val prefix = value.take(verb.range.first).trim()
         val owner = when {
-            firstPerson.containsMatchIn(prefix) || prefix.isEmpty() || prefix == "da" -> label
+            firstPerson.containsMatchIn(prefix) || prefix.isEmpty() || prefix == "da" || prefix == "vua" -> label
             else -> prefix.substringBefore(' ').takeUnless {
                 it in anonymous
             }.orEmpty()
@@ -135,9 +135,7 @@ internal object ConversationDigest {
             // Check before splitting, so a password or code cannot escape its label at a sentence break.
             val unsafe = protectedLine(line)
             val skip = hideReply || unsafe
-            hideReply = unsafe && credentialPrompt.containsMatchIn(
-                CommandParser.foldAccents(line.takeLast(100).lowercase(Locale.ROOT))
-            )
+            hideReply = unsafe && MessagePrivacy.secretPrompt(line)
             if (skip) {
                 filtered = true
                 continue

@@ -20,13 +20,13 @@ public class WebSummaryTest {
         assertFalse(WebSummary.weather("Tại sao trời mưa?"));
         assertFalse(WebSummary.weather("Thời tiết là gì?"));
         assertTrue(WebSummary.weather("Thời tiết hôm nay ở Hà Nội?"));
-        assertEquals("hà nội", WebSummary.city("Thời tiết hôm nay ở Hà Nội?"));
-        assertEquals("đà nẵng", WebSummary.city("Ngày mai Đà Nẵng có mưa không?"));
-        assertEquals("Hồ Chí Minh", WebSummary.city("Thời tiết TPHCM hôm nay"));
-        assertEquals("new york", WebSummary.city("What is the weather in New York tomorrow?"));
-        assertEquals("", WebSummary.city("Hôm nay trời có mưa không?"));
-        assertEquals("", WebSummary.city("weather near me"));
-        assertEquals("", WebSummary.city("Thời tiết"));
+        assertEquals("hà nội", WeatherContext.forecastCity("Thời tiết hôm nay ở Hà Nội?"));
+        assertEquals("đà nẵng", WeatherContext.forecastCity("Ngày mai Đà Nẵng có mưa không?"));
+        assertEquals("Hồ Chí Minh", WeatherContext.forecastCity("Thời tiết TPHCM hôm nay"));
+        assertEquals("new york", WeatherContext.forecastCity("What is the weather in New York tomorrow?"));
+        assertEquals("", WeatherContext.forecastCity("Hôm nay trời có mưa không?"));
+        assertEquals("", WeatherContext.forecastCity("weather near me"));
+        assertEquals("", WeatherContext.forecastCity("Thời tiết"));
     }
 
     @Test public void ranksAndAttributesOnlyRelevantCompleteSentences() {
@@ -53,7 +53,7 @@ public class WebSummaryTest {
     }
 
     @Test public void guardsCancelledJobsBeforeOpeningASocket() {
-        WebRequest req = new WebRequest();
+        WebRequest req = new WebRequest(() -> false);
         req.cancel();
         assertThrows(InterruptedException.class, () -> req.json("https://example.invalid/", null));
     }

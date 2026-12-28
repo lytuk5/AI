@@ -95,6 +95,7 @@ public final class AutomationActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!PolicyConsent.accepted(this)) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         prefs = getSharedPreferences("automations", MODE_PRIVATE);
         templates = getResources().getStringArray(R.array.automation_templates);
@@ -143,8 +144,13 @@ public final class AutomationActivity extends Activity {
                     load(selected, null);
                 }).show());
         button(R.string.routine_close, v -> finish());
-        for (CheckBox box : new CheckBox[]{battery, volume, light, route})
-            box.setOnClickListener(v -> refresh());
+        for (CheckBox box : new CheckBox[]{battery, volume, light, route}) {
+            box.setFilterTouchesWhenObscured(true);
+            box.setOnClickListener(v -> {
+                if (box == route && !route.isChecked()) place.setText("");
+                refresh();
+            });
+        }
         int preset = state == null ? getIntent().getIntExtra("preset", -1) : state.getInt("preset");
         load(preset < 0 || preset >= templates.length ? AutomationPlan.CUSTOM : preset,
                 state == null ? null : state.getString("draft"));
@@ -155,35 +161,23 @@ public final class AutomationActivity extends Activity {
                 light.isChecked() ? brightness.getProgress() : -1, transport, route.isChecked());
     }
 
-    private String encode() {
-        var p = plan();
-        return p.battery() + "," + p.volume() + "," + p.brightness() + "," + p.media() + "," + p.directions();
-    }
-
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("preset", selected);
-        state.putString("draft", encode());
+        state.putString("draft", plan().encode());
         super.onSaveInstanceState(state);
     }
 
     private void save() {
         if (!WakeService.canHearCommand(this)) { status.setText(R.string.wake_unlock); return; }
         if (plan().empty()) { status.setText(R.string.routine_empty); return; }
-        prefs.edit().putString("plan" + selected, encode()).apply();
+        prefs.edit().putString("plan" + selected, plan().encode()).apply();
         status.setText(R.string.routine_saved);
     }
 
     private void load(int index, String draft) {
         selected = index;
-        AutomationPlan p = AutomationPlan.defaults(index);
-        String raw = draft != null ? draft : prefs.getString("plan" + index, "");
-        String[] values = raw.split(",");
-        if (values.length == 5) {
-            try {
-                p = new AutomationPlan(Boolean.parseBoolean(values[0]), Integer.parseInt(values[1]),
-                        Integer.parseInt(values[2]), Integer.parseInt(values[3]), Boolean.parseBoolean(values[4]));
-            } catch (IllegalArgumentException ignored) { /* Invalid local values revert to defaults. */ }
-        }
+        Object raw = draft != null ? draft : prefs.getAll().get("plan" + index);
+        AutomationPlan p = AutomationPlan.restore(index, raw instanceof String text ? text : null);
         template.setText(getString(R.string.automation_template, templates[index]));
         battery.setChecked(p.battery());
         volume.setChecked(p.volume() >= 0);
@@ -203,10 +197,13 @@ public final class AutomationActivity extends Activity {
         brightness.setVisibility(light.isChecked() ? View.VISIBLE : View.GONE);
         media.setText(getString(R.string.automation_player, operations[transport]));
         place.setVisibility(route.isChecked() ? View.VISIBLE : View.GONE);
+        review.setEnabled(!plan().empty());
         status.setText(plan().empty() ? R.string.routine_empty : R.string.automation_help);
     }
 
-    private record Step(String label, String command) {}
+    private record Step(String label, String command, String destination) {
+        Step(String label, String command) { this(label, command, null); }
+    }
 
     private void preview() {
         if (prompt != null || !WakeService.canHearCommand(this)) return;
@@ -224,7 +221,7 @@ public final class AutomationActivity extends Activity {
         if (p.brightness() >= 0) steps.add(new Step(light.getText().toString(), "brightness " + p.brightness()));
         if (p.media() > 0) steps.add(new Step(operations[p.media()],
                 new String[]{"", "resume music", "pause music", "next track", "previous track"}[p.media()]));
-        if (p.directions()) steps.add(new Step(getString(R.string.automation_direction, target), "navigate to " + target));
+        if (p.directions()) steps.add(new Step(getString(R.string.automation_direction, target), null, target));
         StringBuilder message = new StringBuilder();
         int number = 0;
         for (var step : steps) message.append(++number).append(". ").append(step.label()).append("\n");
@@ -244,7 +241,15 @@ public final class AutomationActivity extends Activity {
                         report.append(++n).append(". ").append(step.label()).append("\n");
                         if (SystemClock.elapsedRealtime() >= deadline || !WakeService.canHearCommand(this))
                             report.append(getString(R.string.routine_expired));
-                        else if (!DeviceCommands.run(this, step.command(), report::append))
+                        else if (step.destination() != null) {
+                            // Hand off the exact reviewed text. Voice grammar can strip parts of place names.
+                            try {
+                                report.append(AutomationActions.directions(this, step.destination()));
+                            } catch (android.content.ActivityNotFoundException | SecurityException
+                                     | IllegalStateException | IllegalArgumentException unavailable) {
+                                report.append(getString(R.string.automation_no_maps));
+                            }
+                        } else if (!DeviceCommands.run(this, step.command(), report::append))
                             report.append(getString(R.string.device_unavailable));
                         report.append("\n\n");
                     }
@@ -254,6 +259,7 @@ public final class AutomationActivity extends Activity {
             if (prompt == d) prompt = null;
             review.removeCallbacks(expire);
         });
+        prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         prompt.show();
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         review.postDelayed(expire, 45000);

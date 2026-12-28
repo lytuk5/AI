@@ -27,7 +27,7 @@
     <string name="study_question">Ask about this document</string>
     <string name="study_none">No relevant passage found. Try other keywords.</string>
     <string name="study_translate">Translate</string>
-    <string name="study_consent">Translation runs locally. The first use may need an internet connection to download a language model (about 30 MB). Choose the language direction.</string>
+    <string name="study_consent">Choose a direction to allow this translation. The language model is about 30 MB. Stopping translation may leave a download in progress.</string>
     <string name="study_translating">Preparing the model and translating…</string>
     <string name="study_translation_error">Translation unavailable. Check your connection and free storage for the language model.</string>
     <string name="study_original">Source text</string>
@@ -35,9 +35,12 @@
     <string name="study_back">Back</string>
     <string name="study_short">Too little text for this activity.</string>
     <string name="study_confirm">Open shared content on this device?</string>
-    <string name="study_confirm_body">Only open documents from a trusted source.</string>
+    <string name="study_confirm_body">Only open documents from a trusted source. Jovi asks separately before using Google ML Kit for images or PDFs.</string>
     <string name="study_section">%1$s\n\n%2$s</string>
     <string name="drag_name">⠿  %1$s</string>
     <string name="pack_manage">%1$s  ·  %2$s</string>
     <string name="study_previous">Still showing your previous document.</string>
+    <string name="study_scan_title">Allow Google ML Kit to scan this file?</string>
+    <string name="study_scan_choice">This choice applies once. Cancel to skip recognition and remove any temporary camera capture. The original file you selected stays intact.</string>
+    <string name="study_scan_allow">Allow scan</string>
 </resources>

@@ -25,7 +25,7 @@
     <string name="study_question">Đặt câu hỏi về tài liệu</string>
     <string name="study_none">Chưa tìm thấy đoạn phù hợp. Hãy thử từ khóa khác.</string>
     <string name="study_translate">Dịch</string>
-    <string name="study_consent">Bản dịch được tạo trên thiết bị. Lần đầu có thể cần mạng để tải mô hình ngôn ngữ (khoảng 30 MB). Chọn chiều dịch.</string>
+    <string name="study_consent">Chọn chiều để đồng ý dịch lần này. Mô hình ngôn ngữ khoảng 30 MB. Dừng dịch có thể không dừng lượt tải đã bắt đầu.</string>
     <string name="study_translating">Đang chuẩn bị mô hình và dịch…</string>
     <string name="study_translation_error">Chưa dịch được. Hãy kiểm tra kết nối và dung lượng trống để tải mô hình.</string>
     <string name="study_original">Văn bản gốc</string>
@@ -33,9 +33,12 @@
     <string name="study_back">Quay lại</string>
     <string name="study_short">Không đủ văn bản để thực hiện thao tác này.</string>
     <string name="study_confirm">Mở nội dung được chia sẻ trên thiết bị này?</string>
-    <string name="study_confirm_body">Chỉ mở tài liệu từ nguồn đáng tin cậy.</string>
+    <string name="study_confirm_body">Chỉ mở tài liệu từ nguồn đáng tin cậy. Jovi sẽ hỏi riêng trước khi dùng Google ML Kit với ảnh hoặc PDF.</string>
     <string name="study_section">%1$s\n\n%2$s</string>
     <string name="drag_name">⠿  %1$s</string>
     <string name="pack_manage">%1$s  ·  %2$s</string>
     <string name="study_previous">Bạn vẫn đang xem tài liệu trước đó.</string>
+    <string name="study_scan_title">Cho phép Google ML Kit nhận dạng tệp này?</string>
+    <string name="study_scan_choice">Chỉ áp dụng cho lần mở này. Hủy để bỏ qua nhận dạng và xóa ảnh tạm nếu vừa chụp. Tệp gốc bạn chọn vẫn còn.</string>
+    <string name="study_scan_allow">Đồng ý nhận dạng</string>
 </resources>

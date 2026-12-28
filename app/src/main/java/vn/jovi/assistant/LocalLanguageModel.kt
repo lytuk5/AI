@@ -15,6 +15,7 @@ import kotlin.coroutines.coroutineContext
 
 internal class StorageLimit : Exception()
 internal class CpuLimit : Exception()
+internal class EmptyReply : Exception()
 
 /** Serialize JNI calls across activity recreation, cancellation and memory release. */
 internal object LocalLanguageModel {
@@ -37,9 +38,16 @@ internal object LocalLanguageModel {
                 "tokenizer.json" -> 11422648L
                 else -> 0L
             }
-            if (expected > 0 && target.length() == expected) continue
+            coroutineContext.ensureActive()
             val tmp = File(dir,"$name.part")
             if (tmp.exists()) check(tmp.delete())
+            if (expected > 0 && target.isFile) {
+                val job = coroutineContext
+                if (ModelIntegrity.matches(target, expected, sha, buffer) { job.ensureActive() }) continue
+                // A damaged cached file is replaceable from the packaged asset. Avoid
+                // requiring a second model's worth of free space while repairing it.
+                check(target.delete())
+            }
             if (dir.usableSpace < expected + 16777216L) throw StorageLimit()
             val hash = MessageDigest.getInstance("SHA-256")
             try {
@@ -54,7 +62,8 @@ internal object LocalLanguageModel {
                         }
                     }
                 }
-                if (sha.isNotEmpty()) check(hash.digest().joinToString("") { "%02x".format(it) } == sha)
+                coroutineContext.ensureActive()
+                if (sha.isNotEmpty()) check(tmp.length() == expected && ModelIntegrity.hashMatches(hash, sha))
                 check(tmp.renameTo(target))
             } finally { if (tmp.exists()) tmp.delete() }
         }
@@ -62,8 +71,9 @@ internal object LocalLanguageModel {
     }
 
     suspend fun release() = gate.withLock {
-        model?.close()
+        val active = model
         model = null
+        active?.close()
     }
 
     suspend fun answer(
@@ -87,21 +97,31 @@ internal object LocalLanguageModel {
                     tokenizer.createStream().use { stream ->
                         val text = StringBuilder()
                         var count = 0
-                        var repeat = false
+                        var shortened = false
                         while (!generator.isDone && count < AiPrompt.MAX_OUTPUT) {
                             coroutineContext.ensureActive()
                             generator.generateNextToken()
                             val token = generator.getLastTokenInSequence(0L)
-                            if (token==151645 || token==151643) break
+                            coroutineContext.ensureActive()
+                            if (AiPrompt.isControlToken(token)) {
+                                shortened = !AiPrompt.isEndToken(token)
+                                break
+                            }
                             count++
                             text.append(stream.decode(token))
-                            if (AiPrompt.repeated(text.toString())) { repeat=true; break }
+                            val repeated = AiPrompt.repeatedSuffix(text.toString())
+                            if (repeated > 0) {
+                                text.setLength(text.length - 2 * repeated)
+                                shortened = true
+                                break
+                            }
                             if (text.isNotBlank() && (count <= 3 || count % 3 == 0))
-                                update(text.toString().trimStart())
+                                update(AiPrompt.visible(text.toString()))
                         }
                         coroutineContext.ensureActive()
-                        check(text.isNotBlank())
-                        AiExchange(question,text.toString().trim(),repeat || count==AiPrompt.MAX_OUTPUT)
+                        val reply = AiPrompt.complete(text.toString())
+                        if (reply.isBlank()) throw EmptyReply()
+                        AiExchange(question, reply, shortened || count == AiPrompt.MAX_OUTPUT)
                     }
                 }
             }

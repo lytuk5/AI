@@ -24,6 +24,7 @@ public final class PlannerReceiver extends BroadcastReceiver {
     static final int ALERT = 2420;
 
     @Override public void onReceive(Context context, Intent intent) {
+        if (!PolicyConsent.accepted(context)) return;
         String action = intent == null ? null : intent.getAction();
         if (!"vn.jovi.assistant.PLANNER_ALERT".equals(action)
                 && !Intent.ACTION_BOOT_COMPLETED.equals(action)

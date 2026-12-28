@@ -64,14 +64,13 @@
     <string name="health_unsupported">Thiết bị này không hỗ trợ Health Connect.</string>
     <string name="health_checking">Đang kiểm tra Health Connect…</string>
     <string name="health_grant">Cấp quyền đọc</string>
-    <string name="health_granted">Đã cấp quyền đọc số bước, giấc ngủ và nhịp tim.</string>
     <string name="health_manage">Quản lý quyền</string>
     <string name="health_check_access">Hãy kiểm tra quyền đọc dữ liệu của Jovi trong Health Connect.</string>
     <string name="health_read_failed">Chưa thể đọc dữ liệu Health Connect. Hãy thử lại.</string>
     <string name="health_settings_missing">Không tìm thấy màn hình Health Connect trên thiết bị này.</string>
     <string name="health_settings_failed">Không thể mở màn hình cấp quyền của Health Connect.</string>
-    <string name="health_privacy">Jovi chỉ đọc số bước, giấc ngủ và nhịp tim khi bạn yêu cầu. Kết quả được hiển thị trên thiết bị và không được Jovi lưu hoặc gửi đi. Bạn có thể thay đổi quyền đọc trong Health Connect.</string>
-    <string name="call_setup">Cấp quyền danh bạ và gọi điện</string>
+    <string name="health_privacy">Số bước, giấc ngủ và nhịp tim là dữ liệu cá nhân nhạy cảm. Chọn một chỉ số và đồng ý xem một lần để hiển thị trên máy. Jovi không lưu kết quả. Chỉ khi bạn chọn Đọc to kết quả, Jovi mới dùng giọng ngoại tuyến của thiết bị. Người gần bạn có thể nghe thấy. Thu hồi quyền trong Health Connect.</string>
+    <string name="call_setup">Cho phép gọi điện sau khi xác nhận</string>
     <string name="wake_screen_off_toggle">Nghe “Jovi Jovi” khi tắt màn hình (tốn pin hơn)</string>
     <string name="wake_screen_off_notification">Đang nghe “Jovi Jovi”, kể cả khi màn hình tắt.</string>
     <string name="wake_unlock_prompt">Jovi đã nghe bạn gọi. Hãy mở khóa điện thoại để ra lệnh.</string>
@@ -93,4 +92,9 @@
     <string name="ai_waiting">Đang tra cứu và chọn lọc thông tin…</string>
     <string name="ai_unavailable">Tính năng hỏi đáp trực tuyến hiện chưa khả dụng.</string>
     <string name="ai_question_too_long">Hãy hỏi một câu ngắn hơn.</string>
+    <string name="health_read_aloud">Đọc to kết quả</string>
+    <string name="health_retry">Thử lại</string>
+    <string name="health_voice_unavailable">Máy chưa có giọng đọc ngoại tuyến phù hợp.</string>
+    <string name="health_confirm_once">Đồng ý xem một lần</string>
+    <string name="health_permission_one">Chỉ cấp quyền đọc cho “%1$s” trong Health Connect. Bạn có thể quay lại nếu không muốn cấp quyền.</string>
 </resources>

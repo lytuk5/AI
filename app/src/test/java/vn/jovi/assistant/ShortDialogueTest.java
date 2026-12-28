@@ -38,7 +38,7 @@ public class ShortDialogueTest {
     @Test public void keepDraftCaseAndPunctuationAndRejectNegatedRoutes() {
         assertEquals("Gọi Mẹ lúc 8h!", WorkspaceRequest.parse("Ghi chú: Gọi Mẹ lúc 8h!").draft());
         assertEquals("", WorkspaceRequest.parse("việc hôm nay").draft());
-        assertTrue(WorkspaceRequest.parse("Phân tích ảnh").study());
+        assertEquals(WorkspaceRequest.Target.STUDY, WorkspaceRequest.parse("Phân tích ảnh").target());
         assertNull(WorkspaceRequest.parse("đừng mở sổ tay"));
         assertNull(WorkspaceRequest.parse("nhắn Hà là đọc tài liệu"));
         for (String input : new String[]{"Ghi chú mua quà?", "Việc hôm nay?", "Nói lại?", "Ý mình là gọi Hà?"}) {

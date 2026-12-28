@@ -52,4 +52,22 @@ public class AutomationTest {
         assertNull(DeviceInput.parse("pause music and call"));
         assertNull(DeviceInput.parse("đừng chỉnh độ sáng 80%"));
     }
+
+    @Test public void savedPlansRoundTripAndCannotPersistDestinations() {
+        for (int index = 0; index <= AutomationPlan.CUSTOM; index++) {
+            var plan = AutomationPlan.defaults(index);
+            assertEquals(plan, AutomationPlan.restore(index, plan.encode()));
+            assertEquals(5, plan.encode().split(",").length);
+        }
+        var custom = new AutomationPlan(true, 100, 5, 4, true);
+        assertEquals(custom, AutomationPlan.restore(0, custom.encode()));
+    }
+
+    @Test public void corruptPreferencesNeverEnableUnreviewedSteps() {
+        for (String malformed : new String[]{null, "", "true,101,60,2,false", "no,50,50,1,true",
+                "true,5,4,2,false", "true,5,40,8,false", "true,5,40,2,false,",
+                "true,0,50,4,!true", "true,5,40,2,true,Chợ Bến Thành"}) {
+            assertEquals(AutomationPlan.defaults(5), AutomationPlan.restore(5, malformed));
+        }
+    }
 }

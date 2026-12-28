@@ -5,9 +5,18 @@ plugins { id 'com.android.application' version '9.2.1'
 def aiEndpoint = providers.gradleProperty('joviAiEndpoint')
         .orElse(providers.environmentVariable('JOVI_AI_ENDPOINT')).getOrElse('').trim()
 if (aiEndpoint) {
-    def address = URI.create(aiEndpoint)
-    if (address.scheme != 'https' || !address.host || address.userInfo || address.query || address.fragment) {
-        throw new GradleException('joviAiEndpoint must be an HTTPS URL without credentials, query, or fragment')
+    def address
+    try {
+        address = URI.create(aiEndpoint)
+    } catch (IllegalArgumentException ignored) {
+        throw new GradleException('Malformed Jovi endpoint. Provide an HTTPS proxy URL ending in /v1/question.')
+    }
+    if (address.scheme != 'https' || !address.host || address.rawUserInfo != null || address.rawQuery != null ||
+            address.rawFragment != null || address.port == 0 || address.port > 65535 ||
+            !address.rawPath.matches('/(?:[a-zA-Z0-9_-]+/)*v1/question') ||
+            address.host.endsWith('.') || address.host.toLowerCase(java.util.Locale.ROOT).endsWith('googleapis.com') ||
+            aiEndpoint.contains('AIza')) {
+        throw new GradleException('joviAiEndpoint must be a Jovi HTTPS proxy URL ending in /v1/question without credentials, query, or fragment')
     }
     aiEndpoint = address.toASCIIString()
 }
@@ -22,8 +31,8 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 34
-        versionName '3.0.0-beta.7'
+        versionCode 36
+        versionName '3.0.0-beta.9'
         buildConfigField 'String', 'AI_ENDPOINT', groovy.json.JsonOutput.toJson(aiEndpoint)
     }
     androidResources { noCompress += ["onnx"] }

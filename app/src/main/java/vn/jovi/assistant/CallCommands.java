@@ -46,7 +46,7 @@ final class CallCommands {
 
     private static boolean unlocked(Context context) {
         var lock = context.getSystemService(KeyguardManager.class);
-        return lock != null && !lock.isKeyguardLocked() && !lock.isDeviceLocked();
+        return PolicyConsent.accepted(context) && lock != null && !lock.isKeyguardLocked() && !lock.isDeviceLocked();
     }
 
     // Invalidate if ringing stops on the original SIM or if a second SIM becomes active.
@@ -135,6 +135,10 @@ final class CallCommands {
         }
     }
 
+    static void invalidateRinging() {
+        if (ringing != null) ringing.invalidate();
+    }
+
     static void cancelRinging() {
         Ringing old = ringing;
         ringing = null;
@@ -143,7 +147,7 @@ final class CallCommands {
 
     /** Called before the common prompt, never in response to a confirmation itself. */
     static boolean prepare(Context context, String phrase, Consumer<String> feedback, Runnable invalidated) {
-        if (ringing != null) ringing.invalidate();
+        invalidateRinging();
         var input = CallInput.parse(phrase);
         if (input == null) return false;
         int message;

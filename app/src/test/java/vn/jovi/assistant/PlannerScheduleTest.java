@@ -46,4 +46,36 @@ public class PlannerScheduleTest {
         assertEquals(1, daily.latest(Instant.parse("2024-03-10T07:30:00Z"), ny));
         assertEquals(2, daily.latest(Instant.parse("2024-03-11T06:30:00Z"), ny));
     }
+
+    @Test public void weekdaysMatchCalendarAcrossAllAnchorsAndLongGaps() {
+        for (int startOffset = 0; startOffset < 5; startOffset++) {
+            var anchor = LocalDateTime.parse("2024-01-29T09:00").plusDays(startOffset);
+            var schedule = new PlannerSchedule(anchor, WEEKDAYS);
+            long expected = -1;
+            for (int days = 0; days < 750; days++) {
+                var date = anchor.plusDays(days);
+                var now = date.atZone(utc).toInstant();
+                boolean workday = date.getDayOfWeek().getValue() <= 5;
+                assertEquals(workday, schedule.occursOn(date.toLocalDate()));
+                assertEquals(expected, schedule.latest(now.minusSeconds(1), utc));
+                if (workday) assertEquals(date, schedule.at(++expected));
+                assertEquals(expected, schedule.latest(now, utc));
+            }
+        }
+    }
+
+    @Test public void weekdaysRejectWeekendAnchorRatherThanSilentlyMovingIt() {
+        for (int days = 3; days < 5; days++) {
+            var weekend = start.plusDays(days);
+            assertThrows(IllegalArgumentException.class, () -> new PlannerSchedule(weekend, WEEKDAYS));
+        }
+    }
+
+    @Test public void weekdaysKeepLocalTimeAcrossDstWeekend() {
+        var schedule = new PlannerSchedule(LocalDateTime.parse("2024-03-08T09:00"), WEEKDAYS);
+        var ny = ZoneId.of("America/New_York");
+        assertEquals(0, schedule.latest(Instant.parse("2024-03-11T12:59:59Z"), ny));
+        assertEquals(1, schedule.latest(Instant.parse("2024-03-11T13:00:00Z"), ny));
+        assertEquals(LocalDateTime.parse("2024-03-11T09:00"), schedule.at(1));
+    }
 }

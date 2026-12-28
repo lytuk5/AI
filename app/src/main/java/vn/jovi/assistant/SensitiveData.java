@@ -48,13 +48,15 @@ final class SensitiveData {
                     + "|eight|nine)(?: (?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four"
                     + "|five|six|seven|eight|nine)){5}\\b");
     private static final Pattern IDENTIFIER = Pattern.compile(
-            "[\\p{L}\\p{N}_.+-]@[\\p{L}\\p{N}]|\\b(?:sk-|gh[pousr]_|github_pat_|aiza|xox[baprs]-|akia|eyj)[a-z0-9_-]{12,}");
+            "[\\p{L}\\p{N}_.+-]@[\\p{L}\\p{N}]|\\b(?:sk-|gh[pousr]_|github_pat_|aiza|aq[.]ab|xox[baprs]-|akia|eyj)[a-z0-9_-]{12,}");
     private static final Pattern PRIVATE_QUERY = Pattern.compile(
             "[\\p{Cs}\\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]|\\b(?:bearer\\s+\\S{8,}"
                     + "|(?:token|secret|sessionid|authorization)\\s*[:=]\\s*\\S+|(?:ftp|file|content)://)");
     private static final Pattern LOCAL_DATA = Pattern.compile(
             "\\b(?:my passport|my social security|so ho chieu|ma so thue ca nhan|ma sinh vien cua toi|phone number|so dien thoai|tin nhan|danh ba|thong bao cua|lich su cuoc goi"
-                    + "|dia chi nha rieng|home address|gan toi|near me|nguoi nhan cua toi)\\b");
+                    + "|dia chi nha rieng|home address|gan toi|near me|nguoi nhan cua toi|noi toi o|noi minh o|ten cua toi|ten cua minh|toi ten la|minh ten la"
+                    + "|my name|my date of birth|my birthday|my id|my diagnosis|my medical records|my prescriptions|my medications"
+                    + "|ngay sinh cua toi|ngay sinh cua minh|ho so benh an|benh an cua toi|don thuoc cua toi|so bao hiem xa hoi|vi tri cua toi)\\b");
 
     private static String normalize(CharSequence text) {
         String value = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);

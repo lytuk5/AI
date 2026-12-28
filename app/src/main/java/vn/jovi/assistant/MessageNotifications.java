@@ -43,7 +43,7 @@ public final class MessageNotifications extends NotificationListenerService {
         @Override public void onReceive(Context context, Intent intent) {
             if (connected.get() != MessageNotifications.this) return;
             Read read = session.selected();
-            if (read != null && (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+            if (read != null && (!PolicyConsent.accepted(context) || Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
                     || (intent.getData() != null
                     && read.packageName().equals(intent.getData().getSchemeSpecificPart())))) {
                 clearReplyTarget();
@@ -99,8 +99,13 @@ public final class MessageNotifications extends NotificationListenerService {
     @Override public void onNotificationRemoved(StatusBarNotification item) { invalidateIfSelected(item); }
 
     private void invalidateIfSelected(StatusBarNotification item) {
+        if (connected.get() != this) return;
+        if (!PolicyConsent.accepted(this)) {
+            clearReplyTarget();
+            return;
+        }
         var read = session.selected();
-        if (connected.get() == this && read != null && item != null && read.key().equals(item.getKey())) {
+        if (read != null && item != null && read.key().equals(item.getKey())) {
             clearReplyTarget();
         }
     }
@@ -111,7 +116,14 @@ public final class MessageNotifications extends NotificationListenerService {
         session.clear();
     }
 
-    static boolean available() { return connected.get() != null; }
+    static boolean available() {
+        var service = connected.get();
+        try {
+            return service != null && service.accessible();
+        } catch (RuntimeException disconnected) {
+            return false;
+        }
+    }
 
     private boolean accessible() {
         return WakeService.canHearCommand(this) && getSystemService(NotificationManager.class)
@@ -120,15 +132,23 @@ public final class MessageNotifications extends NotificationListenerService {
 
     record Endpoint(PendingIntent intent, String resultKey) {}
     record Read(String key, String packageName, long posted, String app, String conversation,
-                String text, Endpoint endpoint) {}
-    record ReplyTarget(String key, String packageName, long posted, String app, String conversation, long readAt) {}
+                String text, Endpoint endpoint) {
+        @Override public String toString() { return "Read[redacted]"; }
+    }
+    record ReplyTarget(String key, String packageName, long posted, String app, String conversation, long readAt) {
+        @Override public String toString() { return "ReplyTarget[redacted]"; }
+    }
 
     record SummaryThread(String key, String label, String text) {
         @Override public String toString() { return "SummaryThread[redacted]"; }
     }
 
-    // Only the foreground picker calls this. No reply capability or mutable session is created.
-    static List<SummaryThread> summaryThreads(Context context) {
+    // Keep only metadata for unselected conversations. Never cache the entire inbox in Compose.
+    record SummaryChoice(String key, String packageName, long posted, String label) {
+        @Override public String toString() { return "SummaryChoice[redacted]"; }
+    }
+
+    static List<SummaryChoice> summaryChoices(Context context) {
         var service = connected.get();
         try {
             if (service == null || !WakeService.canHearCommand(context) || !service.accessible())
@@ -136,12 +156,14 @@ public final class MessageNotifications extends NotificationListenerService {
             var items = service.getActiveNotifications();
             if (items == null) return Collections.emptyList();
             Arrays.sort(items, Comparator.nullsLast(Comparator.comparingLong(StatusBarNotification::getPostTime).reversed()));
-            var threads = new ArrayList<SummaryThread>();
+            var threads = new ArrayList<SummaryChoice>();
             for (var item : items) {
                 if (item == null || threads.size() >= 25) break;
                 try {
                     var thread = service.summaryThread(item);
-                    if (thread != null) threads.add(thread);
+                    if (thread != null) {
+                        threads.add(new SummaryChoice(thread.key(), item.getPackageName(), item.getPostTime(), thread.label()));
+                    }
                 } catch (RuntimeException malformed) {
                     // Isolate malformed notification extras from other conversations.
                 }
@@ -151,6 +173,50 @@ public final class MessageNotifications extends NotificationListenerService {
             // A disconnected listener or a revoked grant means no messages.
         }
         return Collections.emptyList();
+    }
+
+    static boolean choicesCurrent(List<SummaryChoice> choices) {
+        var service = connected.get();
+        try {
+            if (service == null || !service.accessible()) return false;
+            var pending = new java.util.HashMap<String, SummaryChoice>();
+            var approved = new java.util.HashSet<String>();
+            for (var choice : choices) {
+                if (approved.add(choice.packageName()) && !AppPolicy.canReadMessages(service, choice.packageName()))
+                    return false;
+                pending.put(choice.key(), choice);
+            }
+            var notifications = service.getActiveNotifications(pending.keySet().toArray(new String[0]));
+            if (notifications == null) return false;
+            for (var item : notifications) {
+                if (item == null) return false;
+                var choice = pending.remove(item.getKey());
+                if (choice == null || !choice.packageName().equals(item.getPackageName())
+                        || choice.posted() != item.getPostTime()) return false;
+            }
+            return pending.isEmpty() && connected.get() == service && service.accessible();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    // Recheck just the selected notification, including its current app access and post time.
+    static SummaryThread summaryFor(Context context, SummaryChoice choice) {
+        var service = connected.get();
+        try {
+            if (service == null || choice == null || !WakeService.canHearCommand(context)
+                    || !service.accessible()) return null;
+            var items = service.getActiveNotifications(new String[]{choice.key()});
+            if (items == null || items.length != 1 || items[0] == null
+                    || !choice.packageName().equals(items[0].getPackageName())
+                    || items[0].getPostTime() != choice.posted()) return null;
+            var thread = service.summaryThread(items[0]);
+            if (thread != null && thread.key().equals(choice.key()) && thread.label().equals(choice.label())
+                    && connected.get() == service && service.accessible()) return thread;
+        } catch (RuntimeException removed) {
+            // Disconnected listener or a notification that changed while being read.
+        }
+        return null;
     }
 
     private SummaryThread summaryThread(StatusBarNotification item) {
@@ -175,7 +241,9 @@ public final class MessageNotifications extends NotificationListenerService {
         return formatThread(item.getKey(), app, title, turns);
     }
 
-    record Turn(long time, CharSequence sender, CharSequence body) {}
+    record Turn(long time, CharSequence sender, CharSequence body) {
+        @Override public String toString() { return "Turn[redacted]"; }
+    }
     private static final Pattern BREAKS = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+");
 
     private static String inline(CharSequence value) {
@@ -183,7 +251,9 @@ public final class MessageNotifications extends NotificationListenerService {
     }
 
     static SummaryThread formatThread(String key, String app, CharSequence title, List<Turn> turns) {
-        if (key == null || turns.isEmpty() || turns.size() > 25) return null;
+        if (key == null || app == null || turns == null || turns.isEmpty() || turns.size() > 25
+                || (title != null && title.length() > 3000)) return null;
+        for (var turn : turns) if (turn == null) return null;
         String name = inline(title);
         String label = name.isEmpty() ? app : app + " · " + name;
         if (MessagePrivacy.protectedText(label) || (title != null && MessagePrivacy.protectedText(title.toString())))
@@ -226,6 +296,7 @@ public final class MessageNotifications extends NotificationListenerService {
                     // One invalid preview must not block other messages.
                 }
             }
+            if (connected.get() != service || !service.accessible()) return null;
             if (newest != null) {
                 session.begin(newest, onInvalidated);
                 service.expireAfter(300_000L); // Also limit stalled TTS and an unattended preview.
@@ -365,6 +436,11 @@ public final class MessageNotifications extends NotificationListenerService {
         if (style != null && !style.getMessages().isEmpty()) {
             var messages = style.getMessages();
             var message = messages.get(messages.size() - 1);
+            // A separate message may contain the answer to a credential request.
+            if (messages.size() > 1) {
+                var prior = messages.get(messages.size() - 2).getText();
+                if (prior != null && MessagePrivacy.secretPrompt(prior.toString())) return null;
+            }
             var sender = message.getPerson();
             if (sender == null) return null;
             body = message.getText();
@@ -372,7 +448,9 @@ public final class MessageNotifications extends NotificationListenerService {
         } else if (!Notification.CATEGORY_MESSAGE.equals(notification.category)) {
             return null;
         }
-        if (body == null || body.toString().trim().isEmpty()) return null;
+        if (body == null || body.length() > 3000 || body.toString().trim().isEmpty()
+                || MessagePrivacy.protectedText(body.toString())
+                || (title != null && MessagePrivacy.protectedText(title.toString()))) return null;
         String candidate = title == null ? body.toString() : title + ". " + body;
         return candidate.length() > 3000 || MessagePrivacy.protectedText(candidate) ? null : candidate;
     }

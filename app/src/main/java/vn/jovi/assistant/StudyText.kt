@@ -90,15 +90,23 @@ internal object StudyText {
         .joinToString("\n\n") { "• " + it.text }
 
     fun answer(text: String, question: String): String {
-        val keys = terms(question.take(300))
+        val query = question.take(300)
+        val keys = terms(query)
         if (keys.isEmpty()) return ""
+        // Preserve coverage as the main score. Prefer an intact phrase over scattered
+        // matches on ties, including unaccented searches in Vietnamese documents.
+        fun phrase(s: String) = words.findAll(normalize(s))
+            .map { it.value }.joinToString(" ", prefix = " ", postfix = " ")
+        val exact = if (keys.size > 1) phrase(query) else null
         val best = ArrayList<Pair<Line, Int>>(4)
         for (line in lines(text)) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val hits = line.terms.count { it in keys }
             if (hits * 2 < keys.size) continue
-            val place = best.indexOfFirst { it.second < hits }.let { if (it < 0) best.size else it }
+            val score = hits * 2 + if (exact != null && hits == keys.size && exact in phrase(line.text)) 1 else 0
+            val place = best.indexOfFirst { it.second < score }.let { if (it < 0) best.size else it }
             if (place >= 3) continue
-            best.add(place, line to hits)
+            best.add(place, line to score)
             if (best.size > 3) best.removeAt(3)
         }
         return best.joinToString("\n\n") { "“" + it.first.text + "”" }

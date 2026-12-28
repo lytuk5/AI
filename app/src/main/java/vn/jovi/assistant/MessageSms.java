@@ -54,7 +54,8 @@ final class MessageSms {
     }
 
     private static boolean enabled(Context context) {
-        return granted(context) && context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean(PREF, false);
+        return PolicyConsent.accepted(context) && granted(context)
+                && context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean(PREF, false);
     }
 
     record Plan(int subscriptionId, int parts) {
@@ -97,7 +98,7 @@ final class MessageSms {
             var parts = sms.divideMessage(body);
             if (!body.equals(String.join("", parts)) || !enabled(context)
                     || !app.equals(Telephony.Sms.getDefaultSmsPackage(context))
-                    || !WakeService.canHearCommand(context)
+                    || !WakeService.canHearCommand(context) || !AppPolicy.canInteract(context, app)
                     || !reviewed.matches(SubscriptionManager.getDefaultSmsSubscriptionId(), parts.size())) return false;
             if (parts.size() == 1) sms.sendTextMessage(number, null, body, null, null);
             else sms.sendMultipartTextMessage(number, null, parts, null, null);

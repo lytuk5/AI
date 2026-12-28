@@ -12,7 +12,7 @@
     <string name="wake_stopped">Đã tắt nghe nền. Bạn vẫn có thể nói hoặc nhập lệnh.</string>
     <string name="online_title">Hỏi đáp</string>
     <string name="online_toggle">Tự tra cứu câu hỏi trên mạng</string>
-    <string name="online_notice">Jovi gửi nội dung tra cứu đến %1$s. Tránh hỏi về thông tin riêng tư. Câu hỏi về ngày, giờ và cách dùng được xử lý trên máy.</string>
+    <string name="online_notice">Nếu bật, Jovi gửi truy vấn tới %1$s để tìm câu trả lời. Dịch vụ có thể thấy IP và xử lý dữ liệu ở nước ngoài. Tránh gửi dữ liệu riêng tư. Bỏ tích để ngừng tra cứu mới. Ngày, giờ và hướng dẫn dùng được xử lý trên máy.</string>
     <string name="online_disabled">Bạn có thể bật tra cứu trên mạng trong cài đặt Jovi.</string>
     <string name="action_confirm">Bạn muốn thực hiện “%1$s”? Hãy nói “Xác nhận” hoặc “Hủy”.</string>
     <string name="action_yes">Xác nhận</string>

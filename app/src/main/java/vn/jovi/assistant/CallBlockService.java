@@ -56,12 +56,12 @@ public final class CallBlockService extends CallScreeningService {
 
     @Override public void onScreenCall(Call.Details details) {
         if (details.getCallDirection() != Call.Details.DIRECTION_INCOMING) return;
-        // If a new call is signalled, any earlier confirmation must be discarded.
-        CallCommands.cancelRinging();
         boolean reject = false;
         try {
+            // Cancel even if the user has since withdrawn consent for call handling.
+            CallCommands.invalidateRinging();
             Uri uri = details.getHandle();
-            if (uri != null && "tel".equals(uri.getScheme())
+            if (PolicyConsent.accepted(this) && uri != null && "tel".equals(uri.getScheme())
                     && details.getHandlePresentation() == TelecomManager.PRESENTATION_ALLOWED
                     && !details.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE)
                     && enabled(this)) {

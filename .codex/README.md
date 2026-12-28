@@ -10,8 +10,21 @@ Mở thư mục gốc chứa `settings.gradle` và `.codex` trong Codex. Khi d�
 | [`jovi_research`](agents/jovi_research.toml) | Phụ trách phân loại câu hỏi, tìm nguồn trên mạng, lọc kết quả và tổng hợp câu trả lời có dẫn nguồn. |
 | [`jovi_backend`](agents/jovi_backend.toml) | Phụ trách dịch vụ Node.js, tích hợp mô hình AI, API tìm kiếm và kiểm thử máy chủ. |
 | [`jovi_qa`](agents/jovi_qa.toml) | Rà soát độc lập về quyền riêng tư, bảo mật, lỗi hồi quy và độ tin cậy trên Android lẫn máy chủ. |
+| [`jovi_local_ai`](agents/jovi_local_ai.toml) | Kiểm tra Chat AI Qwen, chất lượng tiếng Việt và tài nguyên trên thiết bị. |
+
+## Đội pháp lý và chính sách ứng dụng
+
+| Thành viên | Phạm vi |
+| --- | --- |
+| [`jovi_legal_vn`](agents/jovi_legal_vn.toml) | Rà soát pháp luật Việt Nam về ứng dụng, trí tuệ nhân tạo và thủ tục phát hành. |
+| [`jovi_privacy`](agents/jovi_privacy.toml) | Rà soát luồng dữ liệu, quyền Android, điều khoản sử dụng và cách xin hoặc rút đồng ý. |
+| [`jovi_store_policy`](agents/jovi_store_policy.toml) | Rà soát điều kiện của Google Play, dịch vụ AI và quyền phân phối tài sản. |
+
+Các tác nhân hỗ trợ rà soát và lập danh sách việc cần xác minh. Người phát hành chịu trách nhiệm xác nhận thông tin thực tế, hồ sơ và quyết định phân phối.
 
 ## Ví dụ giao việc
+
+> Giao jovi_local_ai thử hội thoại tiếng Việt khi không có mạng, jovi_backend thử phản hồi Gemini bằng dữ liệu mẫu. Giao jovi_privacy đối chiếu các luồng dữ liệu, jovi_legal_vn rà thủ tục Việt Nam và jovi_store_policy kiểm tra điều khoản nhà cung cấp. Tổng hợp kết quả theo mức độ ưu tiên, nêu rõ phần chưa xác minh.
 
 > Hãy dùng đội Jovi để kiểm tra lệnh “Đọc tin nhắn mới nhất”. Giao jovi_voice kiểm tra nhận dạng và xác nhận, jovi_device kiểm tra quyền đọc và ứng dụng bị chặn, jovi_android kiểm tra việc hủy trên giao diện. Sau khi tích hợp, giao jovi_qa rà soát độc lập. Dùng tin nhắn giả và báo rõ kết quả trên máy ảo và phần cần thử trên máy thật.
 
@@ -23,7 +36,7 @@ Codex ở phiên chính thống nhất tiêu chí nghiệm thu, phân công mỗ
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-node --test server/jovi-ai.test.mjs
+node --test server/*.test.mjs
 ```
 
 Khi báo cáo, tách kết quả từ kiểm thử tự động, thao tác trên máy ảo và phép thử trên điện thoại thật. Ghi rõ dịch vụ mạng nào dùng dữ liệu giả và dịch vụ nào đã truy vấn trực tiếp.

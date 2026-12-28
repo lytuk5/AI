@@ -1,0 +1,5 @@
+<resources>
+    <string name="ai_search_display_unavailable">Bản này chưa hiển thị được gợi ý bắt buộc của Google Tìm kiếm nên Jovi đã ẩn câu trả lời.</string>
+    <string name="ai_invalid_question">Dịch vụ từ chối câu hỏi này. Hãy hỏi ngắn gọn và bỏ thông tin riêng tư.</string>
+    <string name="ai_access_denied">Dịch vụ từ chối truy cập. Hãy kiểm tra cấu hình kết nối tới máy chủ AI.</string>
+</resources>

@@ -32,7 +32,9 @@ final class Communication {
     private static final Pattern REDIRECT = Pattern.compile(
             "^(?:gui cho|nhan cho|gui den|doi nguoi nhan|sua nguoi nhan|cho .{1,80} la|send to|reply to)(?:[ :,]|$)");
     private static final Pattern ANSWER_CALL = Pattern.compile("^tra loi (?:cuoc goi|dien thoai)(?: |$)");
-    private record Contact(String name, String number) {}
+    private record Contact(String name, String number) {
+        @Override public String toString() { return "Contact[redacted]"; }
+    }
 
     // A reply belongs to just one prompt. Consume the previous step before installing a new one.
     static final class Turn {
@@ -378,6 +380,10 @@ final class Communication {
     private void lookupContact(Context context, String name, Consumer<String> ask, Consumer<String> feedback,
                                Consumer<Contact> selected) {
         lookup.start(context, signal -> contacts(context, name, signal), choices -> {
+            if (!WakeService.canHearCommand(context)) {
+                feedback.accept(context.getString(R.string.wake_unlock));
+                return;
+            }
             if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                 feedback.accept(context.getString(R.string.draft_permission));
                 return;
@@ -466,12 +472,12 @@ final class Communication {
     }
 
     static int choiceIndex(String command) {
-        return switch (command.replaceFirst("^(?:(?:chọn|choose) )?(?:(?:số|number) )?", "")) {
-            case "1", "một", "one" -> 0;
+        return switch (CommandParser.foldAccents(command).replaceFirst("^(?:(?:chon|choose) )?(?:(?:so|number) )?", "")) {
+            case "1", "mot", "one" -> 0;
             case "2", "hai", "two" -> 1;
             case "3", "ba", "three" -> 2;
-            case "4", "bốn", "tư", "four" -> 3;
-            case "5", "năm", "five" -> 4;
+            case "4", "bon", "tu", "four" -> 3;
+            case "5", "nam", "five" -> 4;
             default -> -1;
         };
     }
@@ -485,8 +491,8 @@ final class Communication {
                 String display = cursor.getString(0);
                 String number = cursor.getString(1);
                 if (!MessageDraft.validBody(display) || number == null) continue;
-                number = number.replaceAll("[ ().-]", "");
-                if (number.matches("\\+?[0-9]{7,15}")) {
+                number = CallInput.numeric(number);
+                if (!number.isEmpty()) {
                     entries.putIfAbsent(number, new Contact(display, number));
                 }
                 if (entries.size() > 5) break;

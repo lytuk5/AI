@@ -12,7 +12,7 @@
     <string name="wake_stopped">Background listening is off. You can still speak or type.</string>
     <string name="online_title">Questions</string>
     <string name="online_toggle">Automatically look up questions online</string>
-    <string name="online_notice">Jovi sends search terms to %1$s. Avoid private information. Date, time and help stay on this device.</string>
+    <string name="online_notice">If enabled, Jovi sends queries to %1$s for answers. Providers may see your IP and process data abroad. Avoid private details. Uncheck to stop new lookups. Date, time and help queries stay on device.</string>
     <string name="online_disabled">Enable online search in Jovi settings to look up this question.</string>
     <string name="action_confirm">Proceed with “%1$s”? Say “Confirm” or “Cancel”.</string>
     <string name="action_yes">Confirm</string>

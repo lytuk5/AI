@@ -27,8 +27,20 @@ import org.xmlpull.v1.XmlPullParser
 internal data class StudySource(val text: String, val labels: String = "", val pages: Int = 0, val total: Int = 0,
                                val truncated: Boolean = false, val slides: Boolean = false)
 internal class StudyLimit : Exception()
+internal class StudyScanRequired(val mime: String) : Exception()
 
 internal object StudyReader {
+    private var initialized = false
+
+    @Synchronized private fun prepareMlKit(context: Context) {
+        checkpoint()
+        check(PolicyConsent.accepted(context))
+        if (!initialized) {
+            com.google.mlkit.common.MlKit.initialize(context.applicationContext)
+            initialized = true
+        }
+    }
+
     const val DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     const val PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     private const val TSV = "text/tab-separated-values"
@@ -42,12 +54,42 @@ internal object StudyReader {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
     }
 
-    fun read(context: Context, uri: Uri, type: String?, camera: Boolean = false): StudySource {
+    // Resolve the exact processing mode before opening a stream. A MIME type reported
+    // by the picker is pinned across confirmation, so it cannot silently change modes.
+    internal fun checkedType(raw: String?, approvedScan: Boolean = false): String {
+        val mime = raw.orEmpty().substringBefore(';').trim().lowercase()
+        val scan = mime == "application/pdf" || (mime.startsWith("image/") && mime.length > 6)
+        require(scan || isText(mime) || mime == DOCX || mime == PPTX)
+        if (scan && !approvedScan) throw StudyScanRequired(mime)
+        return mime
+    }
+
+    private val cachedDocument = Regex("""study-[0-9]+\.tmp""")
+    internal val capturedPhoto = Regex("""photo-[0-9]+\.jpg""")
+
+    // Interrupted processes may never reach finally. Leave recent and unrelated files
+    // alone, including captures owned by another open study window.
+    internal fun cleanOldCopies(cache: File, now: Long, pending: File?) {
+        val cutoff = now - TimeUnit.DAYS.toMillis(1)
+        fun clean(dir: File, pattern: Regex) {
+            dir.listFiles()?.forEach { file ->
+                if (file != pending && pattern.matches(file.name) && file.isFile &&
+                    file.lastModified() in 1L..cutoff) file.delete()
+            }
+        }
+        clean(cache, cachedDocument)
+        clean(File(cache, "study_camera"), capturedPhoto)
+    }
+
+    fun read(context: Context, uri: Uri, type: String?, camera: Boolean = false,
+             approvedScan: Boolean = false): StudySource {
+        checkpoint()
+        check(PolicyConsent.accepted(context))
         require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
         val own = uri.authority?.substringAfterLast('@') == context.packageName + ".study"
         require(own == camera)
-        val mime = (type ?: context.contentResolver.getType(uri).orEmpty())
-            .substringBefore(';').trim().lowercase()
+        val mime = checkedType(type ?: context.contentResolver.getType(uri), approvedScan)
+        checkpoint()
         if (isText(mime)) {
             val vi = context.resources.configuration.locales[0].language == "vi"
             return requireNotNull(context.contentResolver.openInputStream(uri)).use { readText(it, mime, vi) }
@@ -69,6 +111,7 @@ internal object StudyReader {
                 }
             }
             checkpoint()
+            if (mime == "application/pdf" || mime.startsWith("image/")) prepareMlKit(context)
             return when {
                 mime == "application/pdf" -> pdf(temp)
                 mime == DOCX -> docx(temp)
@@ -115,6 +158,12 @@ internal object StudyReader {
         val text = output.toString().removePrefix("\uFEFF")
         require('\u0000' !in text)
         return fromText(text, mime, vi)
+    }
+
+    internal fun sharedText(raw: String, mime: String?, vi: Boolean): StudySource {
+        checkpoint()
+        require(isText(mime) && '\u0000' !in raw)
+        return fromText(raw, requireNotNull(mime), vi)
     }
 
     fun fromText(raw: CharSequence, mime: String, vi: Boolean): StudySource {
@@ -288,6 +337,7 @@ internal object StudyReader {
                 (info.size.width * 2048 / longSide).coerceAtLeast(1),
                 (info.size.height * 2048 / longSide).coerceAtLeast(1))
         }
+        checkpoint()
         val image = InputImage.fromBitmap(bitmap, 0)
         val text = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use {
             recognize(it, bitmap).first
@@ -308,6 +358,7 @@ internal object StudyReader {
         val text = StringBuilder()
         var pages = 0
         var retryBudget = 2
+        checkpoint()
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { renderer ->
                 TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).use { ocr ->
@@ -336,13 +387,16 @@ internal object StudyReader {
         }
     }
 
-    fun translate(text: String, toVietnamese: Boolean): String {
+    fun translate(context: Context, text: String, toVietnamese: Boolean): String {
+        prepareMlKit(context)
         val en = TranslateLanguage.ENGLISH
         val vi = TranslateLanguage.VIETNAMESE
         val options = TranslatorOptions.Builder().setSourceLanguage(if (toVietnamese) en else vi)
             .setTargetLanguage(if (toVietnamese) vi else en).build()
         return Translation.getClient(options).use { client ->
+            checkpoint()
             Tasks.await(client.downloadModelIfNeeded(), 3, TimeUnit.MINUTES)
+            checkpoint()
             StudyText.chunks(text).joinToString("\n") {
                 checkpoint()
                 Tasks.await(client.translate(it), 60, TimeUnit.SECONDS)

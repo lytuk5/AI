@@ -64,14 +64,13 @@
     <string name="health_unsupported">This device does not support Health Connect.</string>
     <string name="health_checking">Checking Health Connect…</string>
     <string name="health_grant">Grant read access</string>
-    <string name="health_granted">Read access to steps, sleep and heart rate is enabled.</string>
     <string name="health_manage">Manage access</string>
     <string name="health_check_access">Check Jovi’s read permissions in Health Connect.</string>
     <string name="health_read_failed">Could not read Health Connect data. Try again.</string>
     <string name="health_settings_missing">The Health Connect screen is unavailable on this device.</string>
     <string name="health_settings_failed">Could not open the Health Connect permission screen.</string>
-    <string name="health_privacy">Jovi reads steps, sleep and heart rate when requested. Results stay on your device and Jovi does not store or send them. You can change read permissions in Health Connect.</string>
-    <string name="call_setup">Grant contacts and calling access</string>
+    <string name="health_privacy">Steps, sleep and heart rate are sensitive personal data. Select a metric and agree to view it once on this device. Jovi does not store results. Only tapping Read result aloud uses an offline device voice. People nearby may hear. Revoke access in Health Connect.</string>
+    <string name="call_setup">Allow calls after confirmation</string>
     <string name="wake_screen_off_toggle">Listen for “Jovi Jovi” with the screen off (uses more battery)</string>
     <string name="wake_screen_off_notification">Listening for “Jovi Jovi”, including with the screen off.</string>
     <string name="wake_unlock_prompt">Jovi heard you. Unlock your phone to give a command.</string>
@@ -93,4 +92,9 @@
     <string name="ai_waiting">Searching and checking sources…</string>
     <string name="ai_unavailable">Online answers are currently unavailable.</string>
     <string name="ai_question_too_long">Ask a shorter question.</string>
+    <string name="health_read_aloud">Read result aloud</string>
+    <string name="health_retry">Try again</string>
+    <string name="health_voice_unavailable">No matching offline voice is available.</string>
+    <string name="health_confirm_once">Agree to view once</string>
+    <string name="health_permission_one">Grant read access for “%1$s” only in Health Connect. You can go back to decline.</string>
 </resources>

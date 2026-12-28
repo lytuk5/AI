@@ -1,0 +1,3 @@
+<resources>
+    <string name="wake_panel_system_speech">Allow Android speech recognition for the first command of each turn in the floating panel. Depending on your device, the service may send audio over the network. When off, Jovi uses Vosk on this device. Confirmation replies are always recognized locally.</string>
+</resources>

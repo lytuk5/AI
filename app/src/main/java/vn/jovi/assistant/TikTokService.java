@@ -7,7 +7,11 @@ import android.content.pm.PackageManager;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.os.PowerManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -48,6 +52,18 @@ public final class TikTokService extends AccessibilityService {
     };
     private WakePanel wakePanel;
     private int commandGeneration;
+    private boolean watchingScreen;
+    private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            // Cancel any pending action even if a rapid unlock precedes its next timer.
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) onInterrupt();
+            else scheduleWindowCheck();
+        }
+    };
+
+    private boolean permitted() {
+        return active.get() == this && WakeService.canHearCommand(this) && configured(this);
+    }
     private static WeakReference<TikTokService> active = new WeakReference<>(null);
 
     static boolean configured(android.content.Context context) {
@@ -62,7 +78,7 @@ public final class TikTokService extends AccessibilityService {
     }
 
     static boolean readyForSearch(android.content.Context context) {
-        return active.get() != null && configured(context) && AppPolicy.canControl(context, YouTubeSearch.PACKAGE);
+        return PolicyConsent.accepted(context) && active.get() != null && configured(context) && AppPolicy.canControl(context, YouTubeSearch.PACKAGE);
     }
 
     // A confirmed search from the activity has an explicit destination. It never clicks in the source app.
@@ -93,7 +109,7 @@ public final class TikTokService extends AccessibilityService {
 
     static boolean showWakePanel() {
         TikTokService service = active.get();
-        if (service == null || service.wakePanel == null) return false;
+        if (service == null || !service.permitted() || !service.preparePanel()) return false;
         return service.canShowPanelOn(service.getRootInActiveWindow()) && service.wakePanel.show();
     }
 
@@ -104,7 +120,8 @@ public final class TikTokService extends AccessibilityService {
 
     static boolean canShowAssistant() {
         TikTokService service = active.get();
-        return service != null && service.canShowPanelOn(service.getRootInActiveWindow());
+        return service != null && service.permitted()
+                && service.canShowPanelOn(service.getRootInActiveWindow());
     }
 
     static void dismissWakePanel() {
@@ -116,17 +133,33 @@ public final class TikTokService extends AccessibilityService {
 
     static boolean openLockscreenWake() {
         TikTokService service = active.get();
-        if (service == null) return false;
-        service.startActivity(new android.content.Intent(service, WakeUnlockActivity.class)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        if (service == null || !WakeUnlockActivity.stillAllowed(service)) return false;
+        service.startActivity(WakeUnlockActivity.request(service));
         return true;
     }
 
     @Override protected void onServiceConnected() {
         if (wakePanel != null) wakePanel.destroy();
-        wakePanel = new WakePanel(this, this::runVoiceCommand, this::activeWindowId, this::closeCommand);
+        wakePanel = null;
         active = new WeakReference<>(this);
+        if (!watchingScreen) {
+            var filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenEvents, filter, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(screenEvents, filter);
+            watchingScreen = true;
+        }
         scheduleWindowCheck();
+    }
+
+    // Android can reconnect an existing grant during an update, before any Activity opens.
+    private boolean preparePanel() {
+        if (!PolicyConsent.accepted(this)) return false;
+        if (wakePanel == null) {
+            wakePanel = new WakePanel(this, this::runVoiceCommand, this::activeWindowId, this::closeCommand);
+        }
+        return true;
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -145,8 +178,7 @@ public final class TikTokService extends AccessibilityService {
 
     private boolean canShowControl(AccessibilityNodeInfo root) {
         return (isTikTok(root) || isYouTube(root))
-                && getSystemService(PowerManager.class).isInteractive()
-                && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
+                && permitted()
                 && AppPolicy.canControl(this, root.getPackageName().toString());
     }
 
@@ -159,9 +191,17 @@ public final class TikTokService extends AccessibilityService {
     }
 
     private final Runnable windowCheck = () -> {
+        if (!permitted()) {
+            onInterrupt();
+            return;
+        }
         var root = getRootInActiveWindow();
         if (wakePanel != null && (!wakePanel.canShow() || !canShowPanelOn(root))) wakePanel.close();
-        if (commandWindow != null && !matchesCommandWindow(commandWindow.id(), root)) forgetPage();
+        if (commandWindow != null && !matchesCommandWindow(commandWindow.id(), root)) {
+            // A confirmation captured in one app must not survive switching apps.
+            if (wakePanel != null) wakePanel.close();
+            forgetPage();
+        }
         if (canShowControl(root)) {
             showControl();
         } else {
@@ -171,12 +211,17 @@ public final class TikTokService extends AccessibilityService {
 
     private void scheduleWindowCheck() {
         handler.removeCallbacks(windowCheck);
+        if (!permitted()) {
+            if (control != null || commandWindow != null || readingWindow != null) onInterrupt();
+            return;
+        }
         handler.postDelayed(windowCheck, 180);
     }
 
     private void showControl() {
         if (control != null) return;
         Button button = new Button(this);
+        button.setFilterTouchesWhenObscured(true);
         button.setText(R.string.app_name);
         button.setOnClickListener(view -> openPanelFromControl());
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
@@ -244,8 +289,7 @@ public final class TikTokService extends AccessibilityService {
         var expected = commandPage;
         var origin = commandWindow;
         closeCommand(); // Consume even an interrupted, locked or cancelled attempt.
-        if (!getSystemService(PowerManager.class).isInteractive()
-                || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) return;
+        if (!permitted()) return;
         String command = VoiceInput.command(phrase);
         if (ReaderActivity.isReading()) {
             if (ReaderActivity.isStopCommand(command) || CommandParser.isCancel(command)) {
@@ -314,14 +358,12 @@ public final class TikTokService extends AccessibilityService {
                                   int generation, int remaining, Consumer<String> feedback,
                                   ScreenSafety.Window origin, ScreenPage results) {
         handler.postDelayed(() -> {
-            if (generation != commandGeneration) return;
+            if (generation != commandGeneration || !permitted()) return;
             var root = ScreenPage.freshRoot(this);
             boolean inSource = root != null && root.getPackageName() != null
                     && origin.matches(origin.id(), root.getWindowId(), root.getPackageName().toString(),
                             SystemClock.elapsedRealtime());
-            if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
-                    || !getSystemService(PowerManager.class).isInteractive()
-                    || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)
+            if (!AppPolicy.canControl(this, YouTubeSearch.PACKAGE)
                     || SystemClock.elapsedRealtime() - origin.startedAt() >= 60_000L
                     || (root != null && !isYouTube(root) && !inSource)) {
                 feedback.accept(display.getString(R.string.screen_changed));
@@ -362,7 +404,7 @@ public final class TikTokService extends AccessibilityService {
     private void checkPlayback(android.content.Context display, int generation, String expected, int remaining,
                                Consumer<String> feedback) {
         handler.postDelayed(() -> {
-            if (generation != commandGeneration || !WakeService.canHearCommand(this)) return;
+            if (generation != commandGeneration || !permitted()) return;
             var current = ScreenPage.freshRoot(this);
             if (!isYouTube(current) || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)) {
                 feedback.accept(display.getString(R.string.video_requested));
@@ -411,6 +453,10 @@ public final class TikTokService extends AccessibilityService {
 
     private void playback(android.content.Context display, AccessibilityNodeInfo root, boolean pause,
                           int generation, Consumer<String> feedback, ScreenPage expected) {
+        if (!stillControllable(root, expected)) {
+            feedback.accept(display.getString(R.string.screen_changed));
+            return;
+        }
         if (YouTubeControls.playback(root, pause)) {
             feedback.accept(display.getString(R.string.command_done));
             return;
@@ -425,11 +471,10 @@ public final class TikTokService extends AccessibilityService {
     private void retryPlayback(android.content.Context display, int windowId, boolean pause, int generation, int remaining,
                                Consumer<String> feedback, ScreenPage expected) {
         handler.postDelayed(() -> {
-            if (generation != commandGeneration || !getSystemService(PowerManager.class).isInteractive()) return;
+            if (generation != commandGeneration || !permitted()) return;
             AccessibilityNodeInfo current = ScreenPage.freshRoot(this);
             if (!isYouTube(current) || current.getWindowId() != windowId
                     || !AppPolicy.canControl(this, YouTubeSearch.PACKAGE)
-                    || getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
                     || !expected.samePlayer(ScreenPage.capture(current))) {
                 feedback.accept(display.getString(R.string.screen_changed));
                 return;
@@ -484,12 +529,13 @@ public final class TikTokService extends AccessibilityService {
     @Override public void onInterrupt() {
         if (wakePanel != null) wakePanel.close();
         handler.removeCallbacksAndMessages(null);
-        forgetPage();
+        closeCommand();
         removeControl();
     }
 
     @Override public void onDestroy() {
         onInterrupt();
+        if (watchingScreen) unregisterReceiver(screenEvents);
         if (wakePanel != null) wakePanel.destroy();
         if (active.get() == this) {
             active.clear();

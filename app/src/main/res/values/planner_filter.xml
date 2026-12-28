@@ -1,0 +1,9 @@
+<resources>
+    <string name="planner_search">Search notes</string>
+    <string name="planner_search_hint">Search all dates, with or without accents</string>
+    <string name="planner_unfinished">Unfinished only</string>
+    <string name="planner_clear_search">Clear search · %1$s</string>
+    <string name="planner_no_matches">No matching notes. Change the date or clear a filter.</string>
+    <string name="planner_weekdays">Monday to Friday</string>
+    <string name="planner_weekend_start">Choose a start date from Monday to Friday.</string>
+</resources>

@@ -49,6 +49,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private boolean spoken;
     private AlertDialog prompt;
     private AlertDialog suggestionConsent;
+    private AlertDialog networkConsent;
+    private CheckBox online;
     private Future<?> question;
     private final Runnable expirePrompt = () -> {
         if (prompt != null) prompt.cancel();
@@ -60,9 +62,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (PolicyConsent.showIfNeeded(this)) return;
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(PAGE));
         model = new androidx.lifecycle.ViewModelProvider(this).get(HomeModel.class);
-        if (state == null) shortcut = getIntent().getAction();
+        if (state == null || state.getBoolean("policy_only")) shortcut = getIntent().getAction();
         conversation.onInvalidated(expirePrompt);
         AppAccess.initialize(this);
         speaker = new SpokenFeedback(this);
@@ -89,6 +92,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         settingsToggle.setText(settings.getVisibility() == View.VISIBLE
                 ? R.string.home_settings_hide : R.string.home_settings_show);
         gate = new PrivateGate(this, settings, settingsToggle);
+        Button policy = action(usesVietnamese() ? "Chính sách và quyền truy cập" : "Policies and permissions", MINT, INK);
+        policy.setOnClickListener(v -> startActivity(new Intent(this, PolicyActivity.class)));
+        settings.addView(policy, new LinearLayout.LayoutParams(-1, -2));
         Button profile = action(usesVietnamese() ? "Tên, ảnh đại diện và giao diện" : "Name, avatar and theme", MINT, INK);
         profile.setOnClickListener(v -> model.page(4));
         settings.addView(profile, new LinearLayout.LayoutParams(-1,-2));
@@ -129,16 +135,33 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             }
         });
         settings.addView(heading(R.string.online_title, 17));
-        CheckBox online = checkOption(R.string.online_toggle);
+        boolean cloud = !BuildConfig.AI_ENDPOINT.isEmpty();
+        settings.addView(label(getString(cloud ? R.string.services_proxy : R.string.services_default,
+                GeminiQuestion.networkLabel()), 15, INK, false));
+        online = checkOption(R.string.online_toggle);
         online.setChecked(QuestionSettings.onlineEnabled(this));
+        online.setFilterTouchesWhenObscured(true);
         online.setOnClickListener(view -> {
-            QuestionSettings.approve(this, online.isChecked());
-            updateNetworkNote();
             if (!online.isChecked()) {
-                conversation.clear();
-                cancelAnswer();
-                TikTokService.dismissWakePanel();
+                setLookup(false);
+                return;
             }
+            // Opt in only after reviewing this provider. Back, rotation and cancel leave it off.
+            online.setChecked(false);
+            if (!WakeService.canHearCommand(this) || networkConsent != null) return;
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle(R.string.lookup_confirm_title)
+                    .setMessage(getString(cloud ? R.string.lookup_proxy : R.string.lookup_public,
+                            GeminiQuestion.networkLabel()))
+                    .setNegativeButton(R.string.access_decline, null)
+                    .setPositiveButton(R.string.lookup_allow, (d, which) -> {
+                        if (networkConsent == d && accepting && WakeService.canHearCommand(this)) setLookup(true);
+                    }).create();
+            networkConsent = dialog;
+            dialog.setOnDismissListener(d -> { if (networkConsent == d) networkConsent = null; });
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            dialog.show();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         });
         settings.addView(online);
         settings.addView(label(getString(R.string.online_notice, GeminiQuestion.networkLabel()), 14, MUTED, false));
@@ -150,7 +173,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         LinearLayout.LayoutParams setupSize = new LinearLayout.LayoutParams(-1, -2);
         setupSize.topMargin = dp(12);
         settings.addView(setup, setupSize);
-        setup.setOnClickListener(view -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        setup.setOnClickListener(view -> explainAccess(false));
         Button health = action(getString(R.string.health_setup), MINT, INK);
         settings.addView(health, new LinearLayout.LayoutParams(setupSize));
         health.setOnClickListener(view -> startActivity(new Intent(this, HealthActivity.class)));
@@ -173,10 +196,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         Button messages = action(getString(R.string.reader_messages), MINT, INK);
         settings.addView(messages, new LinearLayout.LayoutParams(setupSize));
         messages.setOnClickListener(view -> runShortcut(getString(R.string.reader_messages)));
+        Button contacts = action(getString(R.string.contacts_setup), MINT, INK);
+        settings.addView(contacts, new LinearLayout.LayoutParams(setupSize));
+        contacts.setOnClickListener(view -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 8));
         Button calls = action(getString(R.string.call_setup), MINT, INK);
         settings.addView(calls, new LinearLayout.LayoutParams(setupSize));
         calls.setOnClickListener(view -> requestPermissions(new String[]{
-                Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, 8));
+                Manifest.permission.CALL_PHONE}, 8));
         CallCommands.addSettings(this, settings);
         MessageSms.addSettings(this, settings);
         if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -210,6 +236,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (model == null) return;
         shortcut = intent.getAction();
         handleShortcut();
     }
@@ -285,6 +312,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        if (model == null) {
+            state.putBoolean("policy_only", true);
+            return;
+        }
         state.putBoolean("settings_expanded", settings.getVisibility() == View.VISIBLE);
         state.putBoolean("system_voice_launched", systemVoiceLaunched);
         state.putBoolean("enable_screen_off_pending", enableScreenOffPending);
@@ -296,8 +327,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (model == null) return;
         accepting = true;
         gate.resume();
+        online.setChecked(QuestionSettings.onlineEnabled(this));
         model.refresh();
         handleShortcut();
         if (!systemVoicePending && !conversation.waiting()) AppAccess.review(this);
@@ -310,7 +343,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (active && handsFree != null) updateWakeOptions();
     }
 
-    private void updateNetworkNote() { model.refresh(); }
 
     private CheckBox checkOption(int text) {
         CheckBox box = new CheckBox(this);
@@ -373,8 +405,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             if (WakeService.enabled()) notice(R.string.wake_waiting);
         } else {
             notice(R.string.wake_accessibility);
-            startActivityForResult(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), 8);
+            explainAccess(true);
         }
+    }
+
+    private void explainAccess(boolean forWake) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.accessibility_service)
+                .setMessage(R.string.access_disclosure)
+                .setNegativeButton(R.string.access_decline, (d, w) -> enableScreenOffPending = false)
+                .setOnCancelListener(d -> enableScreenOffPending = false)
+                .setPositiveButton(R.string.access_continue, (d, w) -> {
+                    Intent settingsIntent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                    if (forWake) startActivityForResult(settingsIntent, 8);
+                    else startActivity(settingsIntent);
+                }).show();
     }
 
     private void finishScreenOffSetup() {
@@ -588,6 +633,18 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (spoken) speaker.say(message, model::finishVoice);
     }
 
+    private void setLookup(boolean enabled) {
+        QuestionSettings.approve(this, enabled);
+        online.setChecked(QuestionSettings.onlineEnabled(this));
+        model.refresh();
+        if (!online.isChecked()) {
+            conversation.clear();
+            cancelAnswer();
+            speaker.stop();
+            TikTokService.dismissWakePanel();
+        }
+    }
+
     private void askQuestion(String text) {
         boolean online = GeminiQuestion.usesNetwork(text);
         if (online && !QuestionSettings.onlineEnabled(this)) {
@@ -634,10 +691,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     suggest.setEnabled(false);
                     owner.setTitle(R.string.ai_waiting);
                     question = IntentSuggestion.fetch(this, text, usesVietnamese(), proposed -> {
-                        if (prompt != owner || !owner.isShowing() || !draft.contentEquals(editor.getText())) return;
+                        if (prompt != owner || !owner.isShowing()) return;
                         question = null;
                         owner.setTitle(R.string.type_command);
-                        suggest.setEnabled(true);
+                        suggest.setEnabled(!editor.getText().toString().trim().isEmpty());
+                        if (!draft.contentEquals(editor.getText())) return;
                         if (WakeService.canHearCommand(this) && QuestionSettings.onlineEnabled(this)) {
                             applySuggestion(editor, proposed);
                         }
@@ -772,6 +830,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     @Override protected void onStop() {
+        if (model == null) { super.onStop(); return; }
         speaker.stop();
         cancelAnswer();
         accepting = false;
@@ -781,6 +840,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         else model.interrupt();
         if (systemVoiceLaunched && WakeService.canHearCommand(this)) conversation.startTurn();
         else conversation.clear();
+        if (networkConsent != null) networkConsent.dismiss();
         if (suggestionConsent != null) suggestionConsent.dismiss();
         if (prompt != null) prompt.dismiss();
         if (voice != null) {
@@ -792,6 +852,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        if (model == null) { super.onDestroy(); return; }
         if (!isChangingConfigurations() || !systemVoiceLaunched) finishSystemVoice();
         main.removeCallbacksAndMessages(null);
         gate.destroy();

@@ -1,0 +1,5 @@
+<resources>
+    <string name="ai_search_display_unavailable">This version cannot display the required Google Search suggestions. The answer has been withheld.</string>
+    <string name="ai_invalid_question">The service rejected this question. Try a shorter public question without personal details.</string>
+    <string name="ai_access_denied">The service denied access. Check the connection to the AI gateway.</string>
+</resources>

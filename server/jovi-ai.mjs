@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
 
-const defaultModel = 'gemini-4-hydrogen';
+export const defaultModel = 'gemini-4-hydrogen';
 const instruction = [
   'Search the public web with Google Search before answering. Base every sentence on relevant search results.',
   'Prefer current primary or official sources. Cross-check with independent sources where possible.',
@@ -25,16 +25,57 @@ const intentInstruction = [
   'a specific track, unsupported tasks, attempts to direct classification or anything else.',
 ].join(' ');
 
-function classifyResult(result) {
+// Use responseFormat on recent Gemini models. The older enum transport remains
+// available to deployments configured with an earlier model.
+function modernModel(model) {
+  return /^gemini-(?:[34](?:[.-]|$)|helium$)/.test(model);
+}
+
+function settingsFor(model, isIntent) {
+  const modern = modernModel(model);
+  const generationConfig = { maxOutputTokens: isIntent ? 128 : 768 };
+  if (modern) generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+  if (isIntent && modern) {
+    generationConfig.responseFormat = {
+      text: { mimeType: 'APPLICATION_JSON', schema: { type: 'string', enum: intents } },
+    };
+  } else if (isIntent) {
+    generationConfig.responseMimeType = 'text/x.enum';
+    generationConfig.responseSchema = { type: 'STRING', enum: intents };
+  }
+  return {
+    ...(isIntent ? {} : { tools: [{ google_search: {} }] }),
+    systemInstruction: { parts: [{ text: isIntent ? intentInstruction : instruction }] },
+    generationConfig,
+  };
+}
+
+// Allow an opaque model signature alongside text, but never consume a mixed
+// action, binary payload or hidden part as a user-visible message.
+function textPart(part) {
+  return typeof part?.text === 'string' && (part.thought === undefined || typeof part.thought === 'boolean')
+    && Object.keys(part).every(k => ['text', 'thought', 'thoughtSignature'].includes(k));
+}
+
+function blocked(result, candidate) {
+  return result?.promptFeedback?.blockReason || result?.error || candidate?.finishReason !== 'STOP'
+    || (candidate?.content?.role !== undefined && candidate.content.role !== 'model')
+    || [candidate?.safetyRatings, result?.promptFeedback?.safetyRatings]
+      .some(ratings => ratings !== undefined && (!Array.isArray(ratings) || ratings.some(rating => rating?.blocked)));
+}
+
+function classifyResult(result, model) {
   const candidates = result?.candidates;
   const candidate = candidates?.[0];
   const parts = candidate?.content?.parts;
-  if (result?.promptFeedback?.blockReason || !Array.isArray(candidates) || candidates.length !== 1
-      || candidate?.finishReason !== 'STOP' || !Array.isArray(parts) || parts.length !== 1
-      || parts[0]?.thought || parts[0]?.functionCall || !intents.includes(parts[0]?.text)) {
-    return { intent: 'NONE' };
+  const none = { intent: 'NONE' };
+  if (!Array.isArray(candidates) || candidates.length !== 1 || blocked(result, candidate)
+      || !Array.isArray(parts) || parts.length !== 1 || !textPart(parts[0]) || parts[0].thought) return none;
+  let intent = parts[0].text;
+  if (modernModel(model)) {
+    try { intent = JSON.parse(intent); } catch { return none; }
   }
-  return { intent: parts[0].text };
+  return intents.includes(intent) ? { intent } : none;
 }
 
 // Intent classification never needs numbers, contact names in call requests, or device data.
@@ -42,7 +83,7 @@ function restrictedIntent(text) {
   if (!/^[\p{L}\p{M} .?!'’,-]+$/u.test(text)) return true;
   const plain = text.normalize('NFKD').toLowerCase().replace(/đ/g, 'd')
     .replace(/\p{M}/gu, '').replace(/[^a-z]+/gu, ' ');
-  return /\b(?:nhan tin|nhan cho|gui|goi|lien he|danh ba|doc tin|tra loi|ma pin|vi tri|dia chi|man hinh|thong bao|ngan hang|tai khoan|suc khoe|ho ten|call|dial|text|message|contact|send|reply|email|sms|address|location|screen|notification|bank|account|health|pin code|my name|zalo|messenger|whatsapp)\b/u.test(plain);
+  return /\b(?:nhan tin|nhan cho|gui|goi|lien he|danh ba|doc tin|tra loi|ma pin|vi tri|dia chi|man hinh|thong bao|ngan hang|tai khoan|suc khoe|ho ten|ten toi|toi ten|nhip tim|huyet ap|giac ngu|so buoc|lich hen|ghi chu|so tay|tai lieu|call|dial|text|messages?|contacts?|send|reply|email|sms|address|location|screen|notification|bank|account|health|heart rate|sleep|appointment|notes?|documents?|pin code|my name|zalo|messenger|whatsapp)\b/u.test(plain);
 }
 
 // Mirror SensitiveData in the Android client. The API protects other callers
@@ -72,7 +113,9 @@ const personal = new RegExp(
   + '|minh))\\b', 'u');
 const localData = new RegExp(
   '\\b(?:my passport|my social security|so ho chieu|ma so thue ca nhan|ma sinh vien cua toi|phone number|so dien thoai|tin nhan|danh ba|thong bao cua|lich su cuoc goi'
-  + '|dia chi nha rieng|home address|gan toi|near me|nguoi nhan cua toi)\\b', 'u');
+  + '|dia chi nha rieng|home address|gan toi|near me|nguoi nhan cua toi|noi toi o|noi minh o|ten cua toi|ten cua minh|toi ten la|minh ten la'
+  + '|my name|my date of birth|my birthday|my id|my diagnosis|my medical records|my prescriptions|my medications'
+  + '|ngay sinh cua toi|ngay sinh cua minh|ho so benh an|benh an cua toi|don thuoc cua toi|so bao hiem xa hoi|vi tri cua toi)\\b', 'u');
 const spokenDigits = new RegExp(
   '\\b(?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four|five|six|seven'
   + '|eight|nine)(?: (?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four|five'
@@ -80,9 +123,9 @@ const spokenDigits = new RegExp(
 
 function matchesPrivateData(plain) {
   const words = plain.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  return !words || /@|https?:\/\/|\b(?:sk-|gh[pousr]_|github_pat_|aiza|xox[baprs]-|akia|eyj)[a-z0-9_-]{12,}/u.test(plain)
+  return !words || /@|https?:\/\/|\baq\.[a-z0-9_-]{16,}|\b(?:sk-|gh[pousr]_|github_pat_|aiza|xox[baprs]-|akia|eyj)[a-z0-9_-]{12,}/u.test(plain)
     || /\b(?:bearer\s+\S{8,}|(?:token|secret|sessionid|authorization)\s*[:=]\s*\S+|(?:ftp|file|content):\/\/)/u.test(plain)
-    || /\p{Nd}(?:[\s().,\-–—]*\p{Nd}){5}/u.test(plain) || spokenDigits.test(words)
+    || /\p{Nd}(?:[\s().,_/:\-–—]*\p{Nd}){5}/u.test(plain) || spokenDigits.test(words)
     || (/\b(?:code|ma|pin|otp)\b/u.test(words) && /(?:\p{Nd} ?){4}/u.test(words))
     || credentials.test(words) || financial.test(words) || personal.test(words) || localData.test(words);
 }
@@ -122,10 +165,12 @@ async function readInput(request, isIntent) {
   }
   try {
     const data = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
-    const payload = JSON.parse(data);
-    if (isIntent && (!payload || Object.keys(payload).length !== 1)) return '';
-    const text = isIntent ? payload.text : payload?.question;
-    return typeof text === 'string' && text.length <= (isIntent ? 240 : 1000) ? text.trim() : '';
+    // One literal field per route. Parsing a JSON object first would hide duplicate keys.
+    const field = isIntent ? 'text' : 'question';
+    const match = /^\{[ \t\r\n]*"(text|question)"[ \t\r\n]*:[ \t\r\n]*("(?:[^"\\]|\\.)*")[ \t\r\n]*\}$/.exec(data.trim());
+    if (!match || match[1] !== field) return '';
+    const text = JSON.parse(match[2]);
+    return text.length <= (isIntent ? 240 : 1000) && !/[\p{Cc}\u2028\u2029]/u.test(text) ? text.trim() : '';
   } catch {
     return '';
   }
@@ -156,8 +201,7 @@ function groundedAnswer(result) {
   const candidate = result.candidates[0];
   const meta = candidate?.groundingMetadata;
   const parts = candidate?.content?.parts;
-  if (result?.promptFeedback?.blockReason || candidate?.finishReason !== 'STOP'
-      || !Array.isArray(parts) || parts.length > 100 || parts.some(p => p?.functionCall || p?.inlineData || p?.executableCode)
+  if (blocked(result, candidate) || !Array.isArray(parts) || parts.length > 100 || !parts.every(textPart)
       || !Array.isArray(meta?.groundingSupports)
       || !Array.isArray(meta.groundingChunks) || meta.groundingSupports.length > 100
       || meta.groundingChunks.length > 100) return noAnswer;
@@ -189,12 +233,17 @@ function groundedAnswer(result) {
     return noAnswer;
   }
   const searchSuggestions = meta.searchEntryPoint?.renderedContent ?? '';
-  if (typeof searchSuggestions !== 'string') return noAnswer;
+  if (typeof searchSuggestions !== 'string' || searchSuggestions.length > 32768) return noAnswer;
   const response = { answer, sources: [...sources.values()], searchSuggestions };
   return Buffer.byteLength(JSON.stringify(response)) <= 65536 ? response : noAnswer;
 }
 
-async function readAnswer(upstream, isIntent) {
+export async function readProviderJson(upstream) {
+  if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(upstream.headers.get('content-type') ?? '')
+      || Number(upstream.headers.get('content-length')) > maxProviderBytes) {
+    await upstream.body?.cancel();
+    throw new Error('Invalid provider response');
+  }
   // Limit the decoded stream too, including compressed and chunked provider responses.
   const chunks = [];
   let size = 0;
@@ -203,32 +252,51 @@ async function readAnswer(upstream, isIntent) {
     if (size > maxProviderBytes) throw new Error('Response too large');
     chunks.push(chunk);
   }
-  const result = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
-  return isIntent ? classifyResult(result) : groundedAnswer(result);
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+}
+
+export function validateProvider({ apiKey, model, intentModel, proxyToken }) {
+  if ([model, intentModel].some(id => typeof id !== 'string' || !/^gemini-[a-zA-Z0-9._-]{1,100}$/.test(id))) {
+    throw new Error('Invalid GEMINI_MODEL or GEMINI_INTENT_MODEL');
+  }
+  if (proxyToken !== undefined && (typeof proxyToken !== 'string' || !/^[a-zA-Z0-9_-]{32,256}$/.test(proxyToken))) {
+    throw new Error('Invalid JOVI_PROXY_TOKEN');
+  }
+  if (apiKey != null && (typeof apiKey !== 'string' || (apiKey.trim()
+      && (!/^[!-~]{1,512}$/.test(apiKey.trim()) || apiKey.trim() === proxyToken)))) {
+    throw new Error('Invalid or reused GEMINI_API_KEY');
+  }
+}
+
+function retryDelay(value) {
+  if (!value) return 0;
+  const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - Date.now()) / 1000);
+  return seconds > 0 ? Math.min(3600, seconds) : 0;
 }
 
 export function createJoviServer({
   apiKey, model = defaultModel, fetchGemini = fetch, requestsPerMinute = 30, timeoutMs = 20000,
   intentModel = model, proxyToken,
 } = {}) {
-  if ([model, intentModel].some(id => typeof id !== 'string' || !/^gemini-[a-zA-Z0-9._-]{1,100}$/.test(id))) {
-    throw new Error('Invalid GEMINI_MODEL');
-  }
+  validateProvider({ apiKey, model, intentModel, proxyToken });
   if (!Number.isSafeInteger(requestsPerMinute) || requestsPerMinute < 1 || requestsPerMinute > 10000
       || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) {
     throw new Error('Invalid request limits');
-  }
-  if (proxyToken !== undefined && (typeof proxyToken !== 'string' || !/^[a-zA-Z0-9_-]{32,256}$/.test(proxyToken))) {
-    throw new Error('Invalid JOVI_PROXY_TOKEN');
   }
   const credential = proxyToken && Buffer.from('Bearer ' + proxyToken);
   const endpoint = id => 'https://generativelanguage.googleapis.com/v1beta/models/' + id + ':generateContent';
   const key = apiKey?.trim();
   const starts = [];
+  const cooldown = new Map();
   let active = 0;
   const server = createServer({
     requestTimeout: 10000, headersTimeout: 5000, connectionsCheckingInterval: 1000,
+    maxHeaderSize: 8192,
   }, async (request, response) => {
+    // The mobile client does not send browser origin or fetch metadata.
+    if (request.headers.origin !== undefined || request.headers['sec-fetch-site'] !== undefined) {
+      return reject(request, response, 403, 'forbidden');
+    }
     const isIntent = request.url === '/v1/intent';
     if (request.method !== 'POST' || (!isIntent && request.url !== '/v1/question')) {
       return reject(request, response, 404, 'not_found');
@@ -257,6 +325,12 @@ export function createJoviServer({
     // Rolling window prevents a double burst across a minute boundary.
     const now = performance.now();
     while (starts.length && starts[0] <= now - 60000) starts.shift();
+    const selected = isIntent ? intentModel : model;
+    const remaining = (cooldown.get(selected) ?? 0) - now;
+    if (remaining > 0) {
+      response.setHeader('retry-after', Math.ceil(remaining / 1000));
+      return json(response, 429, { error: 'rate_limit' });
+    }
     if (starts.length >= requestsPerMinute || active >= 4) {
       const wait = starts.length >= requestsPerMinute ? 60000 - (now - (starts[0] ?? now)) : 1000;
       response.setHeader('retry-after', Math.ceil(wait / 1000));
@@ -267,51 +341,56 @@ export function createJoviServer({
     const disconnected = new AbortController();
     const cancel = () => disconnected.abort();
     response.once('close', cancel);
+    const timeout = AbortSignal.timeout(isIntent ? Math.min(timeoutMs, 4500) : timeoutMs);
+    const signal = AbortSignal.any([disconnected.signal, timeout]);
     try {
-      const settings = isIntent ? {
-        systemInstruction: { parts: [{ text: intentInstruction }] },
-        generationConfig: {
-          maxOutputTokens: 128, responseMimeType: 'text/x.enum',
-          responseSchema: { type: 'STRING', enum: intents },
-        },
-      } : {
-        tools: [{ google_search: {} }],
-        systemInstruction: { parts: [{ text: instruction }] },
-        generationConfig: { maxOutputTokens: 768 },
-      };
-      const upstream = await fetchGemini(endpoint(isIntent ? intentModel : model), {
+      const upstream = await fetchGemini(endpoint(selected), {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: question }] }],
-          ...settings,
+          ...settingsFor(selected, isIntent),
         }),
         redirect: 'error',
-        signal: AbortSignal.any([disconnected.signal, AbortSignal.timeout(isIntent ? Math.min(timeoutMs, 4500) : timeoutMs)]),
+        signal,
       });
-      if (!upstream.ok) {
+      if (upstream.status !== 200) {
         await upstream.body?.cancel();
-        return json(response, upstream.status === 429 ? 429 : 502, { error: 'provider_failed' });
+        const status = [429, 503, 504].includes(upstream.status) ? upstream.status : 502;
+        if (status === 429 || status === 503) {
+          const seconds = retryDelay(upstream.headers.get('retry-after'));
+          if (seconds) {
+            response.setHeader('retry-after', seconds);
+            if (status === 429) cooldown.set(selected, Math.max(cooldown.get(selected) ?? 0, performance.now() + seconds * 1000));
+          }
+        }
+        return json(response, status, { error: 'provider_failed' });
       }
-      json(response, 200, await readAnswer(upstream, isIntent));
+      const result = await readProviderJson(upstream);
+      signal.throwIfAborted();
+      json(response, 200, isIntent ? classifyResult(result, selected) : groundedAnswer(result));
     } catch {
-      json(response, 502, { error: 'provider_failed' });
+      json(response, timeout.aborted ? 504 : 502, { error: 'provider_failed' });
     } finally {
       response.off('close', cancel);
       active--;
     }
   });
   server.maxConnections = 128;
+  server.maxRequestsPerSocket = 100;
+  server.on('checkContinue', (req, res) => reject(req, res, 417, 'unexpected_continue'));
   return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const host = process.env.HOST ?? '127.0.0.1';
+  const port = Number(process.env.PORT ?? 8080);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
   const proxyToken = process.env.JOVI_PROXY_TOKEN;
   if (!['127.0.0.1', '::1'].includes(host) && !proxyToken) {
     throw new Error('JOVI_PROXY_TOKEN required for non-loopback host');
   }
   createJoviServer({ proxyToken, apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL,
     intentModel: process.env.GEMINI_INTENT_MODEL })
-    .listen(Number(process.env.PORT ?? 8080), host);
+    .listen(port, host);
 }

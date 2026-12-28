@@ -32,6 +32,8 @@ public final class WakeService extends Service {
     private volatile String aliasName = "";
     private static volatile WakeService current;
     private static volatile int commandSessions;
+    // Distinguish audio recorded before a short intervening command from a new wake-up.
+    private static volatile long commandGeneration;
     private static volatile boolean offlineWorker;
     private static final java.util.concurrent.atomic.AtomicBoolean capturing = new java.util.concurrent.atomic.AtomicBoolean();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -93,7 +95,7 @@ public final class WakeService extends Service {
     }
 
     private boolean authorized() {
-        return requested(this) && hasAccess(this);
+        return PolicyConsent.accepted(this) && requested(this) && hasAccess(this);
     }
 
     static void createChannel(Context context) {
@@ -118,12 +120,14 @@ public final class WakeService extends Service {
 
     // Screen-off consent covers the local wake phrase only, never a spoken command.
     static boolean canHearCommand(Context context) {
+        if (!PolicyConsent.accepted(context)) return false;
         PowerManager power = context.getSystemService(PowerManager.class);
         KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
         return mayListen(power.isInteractive(), keyguard.isKeyguardLocked() || keyguard.isDeviceLocked(), false);
     }
 
     static void pauseForCommand() {
+        commandGeneration++;
         commandSessions++;
     }
 
@@ -181,7 +185,6 @@ public final class WakeService extends Service {
         super.onCreate();
         preferences = settings(this);
         preferences.registerOnSharedPreferenceChangeListener(settingsChanged);
-        AppAccess.watch(this);
     }
 
     private void stopListening() {
@@ -207,6 +210,7 @@ public final class WakeService extends Service {
             return START_NOT_STICKY;
         }
         if (running) return START_STICKY;
+        AppAccess.watch(this);
         createChannel(this);
         PendingIntent open = openApp(this);
         cpuLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jovi:Hotword");
@@ -331,7 +335,8 @@ public final class WakeService extends Service {
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 throw new SecurityException("Microphone permission revoked");
             }
-            boolean detected = false;
+            long generation = commandGeneration;
+            long detectedAt = -1;
             boolean retryCapture = false;
             AudioRecord mic = null;
             if (!capturing.compareAndSet(false, true)) {
@@ -340,14 +345,18 @@ public final class WakeService extends Service {
             }
             try {
                 // Publish capture before checking whether a command has claimed the mic.
-                if (!running || commandSessions > 0 || (!listenWithScreenOff && !canHearCommand(this))) continue;
+                if (!running || commandSessions > 0 || commandGeneration != generation
+                        || (!listenWithScreenOff && !canHearCommand(this))) continue;
                 mic = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
                         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(size, 6400));
                 recognizer.reset();
+                if (!running || commandSessions != 0 || generation != commandGeneration
+                        || (!listenWithScreenOff && !canHearCommand(this))) continue;
                 retryCapture = !startCapture(mic);
                 int zeroSamples = 0;
                 long lastRead = SystemClock.elapsedRealtime();
-                while (!retryCapture && running && activeName.equals(aliasName) && commandSessions == 0 && pausedUntil <= SystemClock.elapsedRealtime()
+                while (!retryCapture && running && activeName.equals(aliasName) && commandSessions == 0
+                        && generation == commandGeneration && pausedUntil <= SystemClock.elapsedRealtime()
                         && (listenWithScreenOff || canHearCommand(this))) {
                     int count = mic.read(audio, 0, audio.length, AudioRecord.READ_NON_BLOCKING);
                     if (count == AudioRecord.ERROR_DEAD_OBJECT || count == AudioRecord.ERROR_INVALID_OPERATION
@@ -381,8 +390,8 @@ public final class WakeService extends Service {
                     }
                     if (recognizer.acceptWaveForm(audio, count)
                             && alias.detected(new JSONObject(recognizer.getResult()))) {
-                        detected = true;
-                        pausedUntil = SystemClock.elapsedRealtime() + 16000;
+                        detectedAt = SystemClock.elapsedRealtime();
+                        pausedUntil = detectedAt + 16000;
                         break;
                     }
                 }
@@ -399,14 +408,16 @@ public final class WakeService extends Service {
                 Thread.sleep(retryDelay);
                 retryDelay = nextRetryDelay(retryDelay);
             }
-            if (running && detected) {
+            if (running && detectedAt >= 0) {
+                long detected = detectedAt;
                 handler.post(() -> {
                     if (!running) return;
                     if (!authorized()) {
                         stopListening();
                         return;
                     }
-                    if (commandSessions != 0 || !activeName.equals(WakeAlias.selected(this))) {
+                    if (!currentDetection(detected, SystemClock.elapsedRealtime(), generation,
+                            commandGeneration, commandSessions) || !activeName.equals(WakeAlias.selected(this))) {
                         pausedUntil = 0;
                         signalListener();
                         return;
@@ -429,8 +440,13 @@ public final class WakeService extends Service {
         }
     }
 
+    static boolean currentDetection(long detectedAt, long now, long started, long current, int sessions) {
+        return sessions == 0 && started == current && detectedAt >= 0
+                && now >= detectedAt && now - detectedAt < 3000;
+    }
+
     static int nextRetryDelay(int delay) {
-        return Math.min(delay * 2, 15000);
+        return Math.min(Math.max(250, delay), 7500) * 2;
     }
 
     private static boolean startCapture(AudioRecord mic) {
@@ -444,6 +460,7 @@ public final class WakeService extends Service {
     }
 
     static boolean isWakePhrase(String value) {
+        if (value == null) return false;
         return switch (value) {
             case "jovi jovi", "jovie jovie", "joe vee joe vee", "joe v joe v",
                  "joey joey", "joby joby" -> true;

@@ -1,0 +1,9 @@
+<resources>
+    <string name="planner_search">Tìm ghi chú</string>
+    <string name="planner_search_hint">Tìm mọi ngày, có dấu hoặc không dấu</string>
+    <string name="planner_unfinished">Chỉ việc chưa xong</string>
+    <string name="planner_clear_search">Bỏ tìm kiếm · %1$s</string>
+    <string name="planner_no_matches">Không có mục phù hợp. Hãy đổi ngày hoặc bỏ bộ lọc.</string>
+    <string name="planner_weekdays">Thứ Hai đến Thứ Sáu</string>
+    <string name="planner_weekend_start">Chọn ngày bắt đầu từ Thứ Hai đến Thứ Sáu.</string>
+</resources>

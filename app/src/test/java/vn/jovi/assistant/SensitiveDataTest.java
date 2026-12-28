@@ -83,7 +83,7 @@ public final class SensitiveDataTest {
         for (String secret : new String[]{"Mã kích hoạt 123456", "123 456", "Địa chỉ nhà tôi",
                 "test@example.org", "Tài khoản của tôi", "https://example.org/private"}) {
             assertNull(WebAnswers.wikipedia(null, secret, "vi"));
-            assertNull(WebAnswers.forecast(null, secret, "vi", false, Locale.ROOT));
+            assertNull(WebAnswers.forecast(null, secret, "vi", 0, Locale.ROOT));
         }
     }
 

@@ -41,6 +41,26 @@ record AutomationPlan(boolean battery, int volume, int brightness, int media, bo
         };
     }
 
+    String encode() {
+        return battery + "," + volume + "," + brightness + "," + media + "," + directions;
+    }
+
+    static AutomationPlan restore(int index, String raw) {
+        if (raw == null || raw.length() > 32) return defaults(index);
+        String[] values = raw.split(",", -1);
+        if (values.length != 5) return defaults(index);
+        try {
+            AutomationPlan candidate = new AutomationPlan(Boolean.parseBoolean(values[0]),
+                    Integer.parseInt(values[1]), Integer.parseInt(values[2]),
+                    Integer.parseInt(values[3]), Boolean.parseBoolean(values[4]));
+            // parseBoolean silently converts corrupt text to false. Only accept our own format.
+            if (candidate.encode().equals(raw)) return candidate;
+        } catch (IllegalArgumentException ignored) {
+            // Malformed or out-of-range local values.
+        }
+        return defaults(index);
+    }
+
     AutomationPlan {
         if (volume < -1 || volume > 100 || brightness != -1 && (brightness < 5 || brightness > 100)
                 || media < 0 || media > 4) throw new IllegalArgumentException();

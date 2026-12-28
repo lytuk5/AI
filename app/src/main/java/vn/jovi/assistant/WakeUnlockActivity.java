@@ -20,7 +20,7 @@ public final class WakeUnlockActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         long now = SystemClock.elapsedRealtime();
-        deadline = state == null ? now + WINDOW_MS : state.getLong(EXPIRES, 0);
+        deadline = state == null ? getIntent().getLongExtra(EXPIRES, 0) : state.getLong(EXPIRES, 0);
         if (!isFresh(now, deadline) || !stillAllowed(this)) {
             finish();
             return;
@@ -44,11 +44,17 @@ public final class WakeUnlockActivity extends Activity {
 
     // Handler delays pause during deep sleep. Never use a late unlock as a fresh request.
     static boolean isFresh(long now, long deadline) {
-        return deadline > now && deadline - now <= WINDOW_MS;
+        return now >= 0 && deadline > now && deadline - now <= WINDOW_MS;
     }
 
-    private static boolean stillAllowed(android.content.Context context) {
-        return WakeService.enabled() && WakeService.requested(context)
+    static android.content.Intent request(android.content.Context context) {
+        return new android.content.Intent(context, WakeUnlockActivity.class)
+                .putExtra(EXPIRES, SystemClock.elapsedRealtime() + WINDOW_MS)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    static boolean stillAllowed(android.content.Context context) {
+        return PolicyConsent.accepted(context) && WakeService.enabled() && WakeService.requested(context)
                 && WakeService.screenOffEnabled(context) && WakeService.hasAccess(context);
     }
 

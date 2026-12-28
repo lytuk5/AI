@@ -29,7 +29,7 @@ final class GeminiQuestion {
 
     static String networkLabel() {
         return BuildConfig.AI_ENDPOINT.isEmpty() ? "Wikipedia, Open-Meteo"
-                : URI.create(BuildConfig.AI_ENDPOINT).getHost() + " (Gemini)";
+                : URI.create(BuildConfig.AI_ENDPOINT).getHost() + " (Google Gemini, Google Search)";
     }
 
     static String spokenAnswer(String answer) {
@@ -51,11 +51,16 @@ final class GeminiQuestion {
                 if (SensitiveData.privateQuery(text)) yield QuestionResult.message(context.getString(R.string.local_not_sent));
                 if (!QuestionSettings.onlineEnabled(context)) yield QuestionResult.message(context.getString(R.string.online_disabled));
                 if (!BuildConfig.AI_ENDPOINT.isEmpty()) {
+                    if (IntentSuggestion.endpoint(BuildConfig.AI_ENDPOINT).isEmpty())
+                        yield QuestionResult.message(context.getString(R.string.ai_unavailable));
                     byte[] body = new JSONObject().put("question", text).toString().getBytes(StandardCharsets.UTF_8);
-                    String reply = WebAnswers.grounded(request.json(BuildConfig.AI_ENDPOINT, body),
-                            locale.getLanguage().equals("vi"));
-                    yield reply == null ? QuestionResult.message(context.getString(R.string.ai_no_answer))
-                            : QuestionResult.sourced(reply);
+                    JSONObject json = request.json(BuildConfig.AI_ENDPOINT, body);
+                    if (WebAnswers.requiresSuggestions(json)) {
+                        yield QuestionResult.message(context.getString(R.string.ai_search_display_unavailable));
+                    }
+                    String reply = WebAnswers.grounded(json, locale.getLanguage().equals("vi"));
+                    // Keep Gemini results transient. Search metadata must stay with its original result.
+                    yield QuestionResult.message(reply == null ? context.getString(R.string.ai_no_answer) : reply);
                 }
                 yield WebAnswers.lookup(context, request, text, locale);
             }
@@ -63,11 +68,14 @@ final class GeminiQuestion {
     }
 
     static FutureTask<Void> ask(Context context, Handler handler, String prompt, Consumer<QuestionResult> result) {
-        var request = new WebRequest();
-        FutureTask<Void> task = new FutureTask<>(() -> {
+        var request = WebRequest.forLookup(context);
+        boolean online = usesNetwork(prompt);
+        return request.start("Jovi answer", () -> {
             QuestionResult answer;
             try {
                 answer = answer(context, prompt, request);
+            } catch (WebRequest.AccessChanged revoked) {
+                answer = QuestionResult.message(context.getString(R.string.online_disabled));
             } catch (WebRequest.HttpError error) {
                 answer = QuestionResult.message(context.getString(errorForStatus(error.status)));
             } catch (SocketTimeoutException error) {
@@ -80,28 +88,25 @@ final class GeminiQuestion {
             if (!request.cancelled) {
                 QuestionResult response = answer;
                 handler.post(() -> {
-                    if (!request.cancelled) result.accept(response);
+                    if (request.cancelled) return;
+                    if (online && !request.permitted()) {
+                        result.accept(QuestionResult.message(context.getString(R.string.online_disabled)));
+                    } else result.accept(response);
                 });
             }
             return null;
-        }) {
-            @Override public boolean cancel(boolean mayInterruptIfRunning) {
-                // The worker may already be done while its callback is still waiting on the UI thread.
-                request.cancel();
-                return super.cancel(mayInterruptIfRunning);
-            }
-        };
-        new Thread(task, "Jovi answer").start();
-        return task;
+        });
     }
 
     static int errorForStatus(int status) {
         return switch (status) {
             case 200 -> 0;
+            case 400, 422 -> R.string.ai_invalid_question;
+            case 401, 403 -> R.string.ai_access_denied;
             case 408, 504 -> R.string.ai_timeout;
             case 413 -> R.string.ai_question_too_long;
             case 429 -> R.string.ai_limited;
-            case 503 -> R.string.ai_unavailable;
+            case 404, 502, 503 -> R.string.ai_unavailable;
             default -> R.string.ai_failed;
         };
     }

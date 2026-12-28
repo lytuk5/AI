@@ -17,6 +17,6 @@ public class LookupDefenseTest {
                 "Bearer abcdefghi", "test\u0000", "github_pat_abcdefghijkl"}) assertTrue(q, SensitiveData.privateQuery(q));
         assertNull(WebAnswers.wikipedia(null, "Paris", "fake.invalid/"));
         assertNull(WebAnswers.forecast(null, "Paris", "en&extra=x", 0, java.util.Locale.US));
-        assertThrows(WebRequest.HttpError.class, () -> new WebRequest().json("http://invalid.example/", null));
+        assertThrows(WebRequest.HttpError.class, () -> new WebRequest(() -> false).json("http://invalid.example/", null));
     }
 }

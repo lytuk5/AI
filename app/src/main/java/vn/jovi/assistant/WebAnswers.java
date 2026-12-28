@@ -39,7 +39,7 @@ final class WebAnswers {
         String site = "https://" + language + ".wikipedia.org";
         String url = site + "/w/api.php?action=query&format=json&formatversion=2&generator=search"
                 + "&gsrsearch=" + encode(terms) + "&gsrlimit=5&prop=extracts%7Cpageprops&ppprop=disambiguation"
-                + "&exintro=1&explaintext=1&exchars=1400&exlimit=5&redirects=1";
+                + "&exintro=1&explaintext=1&exchars=1200&exlimit=5&redirects=1";
         JSONObject reply = request.json(url, null);
         if (reply.has("error")) throw new WebRequest.HttpError(503);
         JSONObject query = reply.optJSONObject("query");
@@ -49,17 +49,17 @@ final class WebAnswers {
         for (int i = 0; i < pages.length() && i < 5; i++) {
             var page = pages.getJSONObject(i);
             var props = page.optJSONObject("pageprops");
-            if (page.optInt("ns", -1) != 0 || page.optInt("pageid") < 1
+            if (!(page.opt("ns") instanceof Integer ns) || ns != 0
+                    || !(page.opt("pageid") instanceof Integer id) || id < 1
+                    || !(page.opt("title") instanceof String title) || title.isBlank()
+                    || title.length() > 120 || INVALID_PROSE.matcher(title).find()
+                    || !(page.opt("extract") instanceof String extract) || extract.length() > 4096
+                    || INVALID_PROSE.matcher(extract).find()
                     || (props != null && props.has("disambiguation"))) continue;
-            articles.add(new WebSummary.Article(page.getInt("pageid"), page.optInt("index", 5),
-                    page.getString("title"), page.optString("extract", "")));
+            int rank = page.optInt("index", 5);
+            if (rank > 0 && rank <= 5) articles.add(new WebSummary.Article(id, rank, title, extract));
         }
         return WebSummary.summarize(terms, language, articles);
-    }
-
-    static String forecast(WebRequest request, String city, String language, boolean tomorrow,
-                           Locale locale) throws Exception {
-        return forecast(request, city, language, tomorrow ? 1 : 0, locale);
     }
 
     static String forecast(WebRequest request, String city, String language, int day,
@@ -70,10 +70,13 @@ final class WebAnswers {
                 + encode(city) + "&count=1&language=" + language, null).optJSONArray("results");
         if (places == null || places.length() == 0) return null;
         var place = places.getJSONObject(0);
-        double latitude = place.getDouble("latitude"), longitude = place.getDouble("longitude");
+        if (!(place.opt("latitude") instanceof Number lat) || !(place.opt("longitude") instanceof Number lon)
+                || !(place.opt("name") instanceof String label) || INVALID_PROSE.matcher(label).find()) return null;
+        double latitude = lat.doubleValue(), longitude = lon.doubleValue();
         if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return null;
-        String cityName = WebSummary.clean(place.getString("name"));
-        String country = WebSummary.clean(place.optString("country", ""));
+        String cityName = WebSummary.clean(label);
+        String country = place.opt("country") instanceof String value ? WebSummary.clean(value) : "";
+        if (INVALID_PROSE.matcher(country).find()) return null;
         if (cityName.isEmpty() || cityName.length() > 120 || country.length() > 120) return null;
         String name = country.isEmpty() ? cityName : cityName + ", " + country;
         var model = request.json("https://api.open-meteo.com/v1/forecast?latitude=" + latitude
@@ -82,12 +85,15 @@ final class WebAnswers {
                 + "&forecast_days=" + (day + 1) + "&timezone=auto", null);
         var daily = model.getJSONObject("daily");
 
-        double low = daily.getJSONArray("temperature_2m_min").getDouble(day);
-        double high = daily.getJSONArray("temperature_2m_max").getDouble(day);
+        if (!(daily.getJSONArray("temperature_2m_min").opt(day) instanceof Number min)
+                || !(daily.getJSONArray("temperature_2m_max").opt(day) instanceof Number max)) return null;
+        double low = min.doubleValue(), high = max.doubleValue();
         if (!(low >= -100 && high <= 70 && low <= high)) return null;
-        String date = daily.getJSONArray("time").getString(day);
-        if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) return null;
-        int rain = daily.getJSONArray("precipitation_probability_max").optInt(day, -1);
+        JSONArray days = daily.getJSONArray("time");
+        if (!(days.opt(0) instanceof String first) || !(days.opt(day) instanceof String date)
+                || !validForecastDate(first, date, day)) return null;
+        JSONArray chances = daily.optJSONArray("precipitation_probability_max");
+        int rain = chances == null ? -1 : percent(chances.opt(day));
         boolean vi = language.equals("vi");
         StringBuilder result = new StringBuilder(name).append(" (")
                 .append(date).append("). ");
@@ -96,21 +102,36 @@ final class WebAnswers {
             String stamp = current.getString("time");
             if (!stamp.startsWith(date + "T") || !stamp.substring(11).matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) return null;
             String time = stamp.substring(11);
-            int humidity = current.getInt("relative_humidity_2m");
-            double temperature = current.getDouble("temperature_2m");
-            if (humidity < 0 || humidity > 100 || !(temperature >= -100 && temperature <= 70)) return null;
+            int humidity = percent(current.opt("relative_humidity_2m"));
+            if (!(current.opt("temperature_2m") instanceof Number degrees)) return null;
+            double temperature = degrees.doubleValue();
+            if (humidity < 0 || !(temperature >= -100 && temperature <= 70)) return null;
             result.append(String.format(locale, vi ? "Lúc %s, %.1f°C, độ ẩm %d%%. "
                     : "At %s, %.1f°C, humidity %d%%. ", time, temperature, humidity));
         }
         result.append(String.format(locale, vi ? "Dự báo từ %.1f đến %.1f°C." : "Forecast from %.1f to %.1f°C.",
                 low, high));
-        if (rain >= 0 && rain <= 100) result.append(vi ? " Xác suất mưa cao nhất trong ngày là "
+        if (rain >= 0) result.append(vi ? " Xác suất mưa cao nhất trong ngày là "
                 : " Peak chance of precipitation is ").append(rain).append("%.");
         return result.append(vi ? "\n\nNguồn: " : "\n\nSource: ").append("Open-Meteo https://open-meteo.com/").toString();
     }
 
-    private static final Pattern ANCHOR = Pattern.compile(
-            "(?is)<a\\b[^>]*\\bhref\\s*=\\s*([\"'])([^\"']+)\\1[^>]*>(.*?)</a>");
+    static int percent(Object value) {
+        if (!(value instanceof Number number)) return -1;
+        double n = number.doubleValue();
+        return n >= 0 && n <= 100 && n == Math.rint(n) ? (int) n : -1;
+    }
+
+    static boolean validForecastDate(String first, String date, int day) {
+        if (day < 0 || day > 2 || first == null || date == null || first.length() != 10 || date.length() != 10)
+            return false;
+        try {
+            return java.time.LocalDate.parse(first).plusDays(day).toString().equals(date);
+        } catch (java.time.DateTimeException badDate) {
+            return false;
+        }
+    }
+
     private static final Pattern DOMAIN = Pattern.compile(
             "(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,62}");
     private static final Pattern INVALID_LINK = Pattern.compile("(?i)[\\p{Cc}\\p{Cf}\\p{Cs}]|%(?:00|0a|0d)");
@@ -128,42 +149,38 @@ final class WebAnswers {
         return null;
     }
 
-    /** TextView receives inert text. Never render HTML, load images, or invoke a browser here. */
+    // Google requires associated Search Suggestions to be displayed unmodified. This
+    // text-only client cannot reproduce the supplied HTML/CSS and must not strip it.
+    static boolean requiresSuggestions(JSONObject json) {
+        return json.opt("searchSuggestions") instanceof String suggestions && !suggestions.isBlank();
+    }
+
+    private static final Pattern INVALID_PROSE = Pattern.compile(
+            "(?im)https?://|^\\s*(?:nguồn|sources?)\\s*[:：]|[\\p{Cs}\\p{Cf}\\p{Cc}&&[^\\n\\t]]");
+
+    static boolean validAnswer(String answer) {
+        return answer != null && answer.length() <= 3200 && answer.codePointCount(0, answer.length()) <= 1800
+                && !INVALID_PROSE.matcher(answer).find()
+                && answer.codePoints().anyMatch(Character::isLetterOrDigit);
+    }
+
     static String grounded(JSONObject json, boolean vi) throws Exception {
-        if (!(json.opt("answer") instanceof String raw)) return null;
-        String answer = raw.trim();
+        if (json.length() != 3 || !(json.opt("answer") instanceof String answer)
+                || !validAnswer(answer) || !"".equals(json.opt("searchSuggestions"))) return null;
         JSONArray sources = json.optJSONArray("sources");
-        if (answer.isEmpty() || answer.length() > 3200 || sources == null || sources.length() > 5
-                || Pattern.compile("(?im)https?://|^\\s*(?:nguồn|sources?)\\s*[:：]|[\\p{Cs}\u202a-\u202e\u2066-\u2069]").matcher(answer).find()) return null;
+        if (sources == null || sources.length() < 1 || sources.length() > 5) return null;
         var links = new ArrayList<String>();
-        for (int i = 0; i < sources.length() && i < 5; i++) {
-            var item = sources.getJSONObject(i);
-            String url = safeLink(item.optString("url"));
+        for (int i = 0; i < sources.length(); i++) {
+            var item = sources.optJSONObject(i);
+            if (item == null || item.length() != 2 || !(item.opt("url") instanceof String raw)
+                    || !(item.opt("title") instanceof String title) || title.isBlank()
+                    || title.length() > 120 || INVALID_PROSE.matcher(title).find()
+                    || title.contains("\n") || title.contains("\t")
+                    || title.contains("<") || title.contains(">")) return null;
+            String url = safeLink(raw);
             if (url == null) return null;
-            String title = WebSummary.clean(item.optString("title"));
-            if (title.isEmpty() || title.length() > 120) title = URI.create(url).getHost();
             links.add(title + " " + url);
         }
-        if (links.isEmpty()) return null;
-        var result = new StringBuilder(answer).append(vi ? "\n\nNguồn: " : "\n\nSources: ")
-                .append(String.join("\n", links));
-        String suggestions = json.optString("searchSuggestions", "").trim();
-        if (!suggestions.isEmpty()) {
-            if (suggestions.length() > 32768) return null;
-            var matcher = ANCHOR.matcher(suggestions);
-            var queries = new ArrayList<String>();
-            while (matcher.find()) {
-                String link = safeLink(matcher.group(2).replace("&amp;", "&"));
-                String label = WebSummary.clean(matcher.group(3).replaceAll("<[^>]+>", "")
-                        .replace("&amp;", "&").replace("&#39;", "’").replace("&quot;", "\""));
-                if (link == null || label.isEmpty() || label.length() > 300 || queries.size() == 10) return null;
-                String host = URI.create(link).getHost();
-                if (!host.equals("google.com") && !host.endsWith(".google.com")) return null;
-                queries.add(label + " " + link);
-            }
-            if (queries.isEmpty()) return null;
-            result.append(vi ? "\nGoogle Tìm kiếm\n" : "\nGoogle Search\n").append(String.join("\n", queries));
-        }
-        return result.toString();
+        return answer + (vi ? "\n\nNguồn: " : "\n\nSources: ") + String.join("\n", links);
     }
 }

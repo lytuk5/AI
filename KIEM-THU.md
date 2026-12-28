@@ -1,5 +1,44 @@
 # Kiểm thử Jovi
 
+## Beta 9 · Kết quả ngày 28/12/2026
+
+Bản Android debug 3.0.0-beta.9, mã 36, thông báo quyền riêng tư v4.
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| Android | 621/621 kiểm thử JVM đạt. APK tiêu chuẩn qua xác minh chữ ký. Lint không có lỗi, còn 4 cảnh báo về Gradle, dung lượng lưu trữ và hai vị trí ghi lịch sử. |
+| API Node.js | 30/30 kiểm thử đạt với dữ liệu giả lập. Có kiểm tra yêu cầu bị lặp hoặc thừa trường, dữ liệu cá nhân, xác thực và hạn mức. |
+| Máy ảo Android API 36 | Đã kiểm tra thông báo v4, từ chối, bật rồi tắt tra cứu, xác nhận trước khi mở nội dung chia sẻ, từ chối khi thiếu quyền đọc tệp, hỏi quyền sức khỏe, trả lời và sửa câu hỏi bằng Qwen. |
+| Tra cứu trực tiếp | Bản tiêu chuẩn đã nhận kết quả HTTPS thực từ Wikipedia và Open-Meteo bằng dữ liệu mẫu. |
+| Cổng Gemini | 9/9 ca tích hợp trên bản cấu hình HTTPS cục bộ đạt. Máy chủ Node.js chạy thật và mô phỏng phản hồi của Google. APK tiêu chuẩn không chứa địa chỉ máy chủ thử nghiệm. |
+
+Chưa có khóa để kiểm tra Gemini thật. Chưa kiểm tra Beta 9 trên điện thoại vật lý. Kết quả này chỉ áp dụng cho bản thử nghiệm.
+
+SHA-256 của APK debug tiêu chuẩn là `c0829ac871254cc4914e2ed26adb424274633054fad433062df511a40d53d3bf`.
+
+## Beta 8 · Kết quả ngày 28/12/2026
+
+**Đã xác minh trên bản debug.** Mã gói vn.jovi.assistant, thông báo v4. Phiên bản này dành cho thử nghiệm nội bộ với dữ liệu mẫu.
+
+| Phần kiểm tra | Kết quả | Phạm vi |
+|---|---|---|
+| Android | 618/618 đạt trong 64 bộ | Kiểm thử cục bộ trên JVM. Biên dịch APK thành công. Lint còn 6 cảnh báo và 0 lỗi. |
+| Máy chủ Node.js | 29/29 đạt | Mô phỏng Gemini, kiểm tra quyền truy cập, bộ lọc, định dạng JSON, trích dẫn, giới hạn, hết thời gian, hủy yêu cầu và lỗi nhà cung cấp. |
+| Giao tiếp HTTPS | 9 tình huống với máy chủ thử | Phản hồi có nguồn, nhãn hợp lệ và không hợp lệ, gợi ý HTML, thiếu nguồn, dữ liệu riêng, HTTP 429, rút quyền và hủy trước khi gửi. |
+| API công khai | Open-Meteo đạt, Wikipedia chưa ổn định | Đã nhận kết quả tra địa điểm và dự báo thời tiết qua Open-Meteo. Wikipedia có một lượt lỗi HTTP giữa các lượt thành công. Lần cuối cả hai API đều trả kết quả có nguồn. |
+| Chat trên thiết bị | Đạt với một câu mẫu | Qwen3 0.6B trả lời Hà Nội, nút Sửa câu hỏi khôi phục câu hỏi vào ô nhập. Chưa đo độ chính xác trên tập câu hỏi rộng. |
+| Lựa chọn dữ liệu | Đã thử trên máy ảo Android 16 | Kiểm tra phiên bản 4, từ chối tra cứu, đồng ý bật và tắt lại. Số bước có thông báo trước khi xem một lần. |
+| Chia sẻ sang mục Học | Đã thử lại sau bước xác nhận | Văn bản thử được mở sau khi xác nhận. Tệp thử thiếu quyền đọc bị từ chối. |
+| Chữ ký APK | Xác minh APK Signature Scheme v2 | Khóa debug dành cho thử nghiệm. Mô hình Qwen và tokenizer trong APK khớp mã SHA-256 đã khai báo. |
+
+**Giới hạn cần biết.** APK không cấu hình máy chủ Gemini. Môi trường kiểm thử thiếu khóa Gemini. Chưa gọi Google để sinh câu trả lời, xác minh hạn mức, chi phí, tốc độ hay quyền truy cập mô hình của dự án. Khi có gợi ý HTML cần hiển thị đầy đủ, ứng dụng ẩn kết quả tìm kiếm Gemini. Chưa hoàn tất kiểm tra điện thoại ARM64, mic thật, đánh thức khi khóa máy, Health Connect với dữ liệu thật, các nhà mạng, toàn bộ định dạng tệp và bản phát hành AAB.
+
+**Chạy lại.** Tại thư mục gốc dự án, dùng Gradle Wrapper với các tác vụ :app:testDebugUnitTest, :app:assembleDebug và :app:lintDebug. Chạy node --test server/*.test.mjs và node server/check-gemini.mjs --models theo [hướng dẫn máy chủ](server/README.md). Lệnh kiểm tra mô hình chỉ đọc thông tin cấu hình và siêu dữ liệu nếu có khóa.
+
+**Dấu kiểm tra SHA-256 của APK**
+
+c5188f89bf5ac266cc2aea919137cce459f3405e568e75540d73aaa52482e4f9
+
 <!-- beta7-start -->
 ## Kết quả kiểm tra Beta 7
 

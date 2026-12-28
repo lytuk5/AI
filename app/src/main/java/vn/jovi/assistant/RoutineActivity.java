@@ -34,6 +34,7 @@ public final class RoutineActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!PolicyConsent.accepted(this)) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xfff4f8f6));
         setContentView(R.layout.routine);
@@ -53,12 +54,14 @@ public final class RoutineActivity extends Activity {
         status = findViewById(R.id.routine_status);
         forget = findViewById(R.id.routine_forget);
         review = findViewById(R.id.routine_review);
-        BedtimePlan defaults = BedtimePlan.DEFAULT;
-        volume.setChecked(saved.getBoolean("volume", defaults.setVolume()));
-        alarm.setChecked(saved.getBoolean("alarm", defaults.setAlarm()));
-        level.setProgress(saved.getInt("percent", defaults.percent()));
-        minutes = state != null ? state.getInt("minutes", defaults.minutes())
-                : saved.getInt("minutes", defaults.minutes());
+        BedtimePlan defaults = BedtimePlan.restore(saved.getAll());
+        volume.setChecked(defaults.setVolume());
+        alarm.setChecked(defaults.setAlarm());
+        level.setProgress(defaults.percent());
+        minutes = state != null ? state.getInt("minutes", defaults.minutes()) : defaults.minutes();
+        if (minutes < 0 || minutes >= 1440) minutes = defaults.minutes();
+        for (View control : new View[]{volume, alarm, level, time, review, forget, findViewById(R.id.routine_save)})
+            control.setFilterTouchesWhenObscured(true);
         volume.setOnCheckedChangeListener((b, value) -> update());
         alarm.setOnCheckedChangeListener((b, value) -> update());
         level.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -80,6 +83,7 @@ public final class RoutineActivity extends Activity {
             status.setText(R.string.routine_saved);
         });
         forget.setOnClickListener(v -> {
+            if (!WakeService.canHearCommand(this)) { status.setText(R.string.wake_unlock); return; }
             saved.edit().clear().apply();
             update();
             status.setText(R.string.routine_forgotten);
@@ -142,6 +146,7 @@ public final class RoutineActivity extends Activity {
             if (dialog == prompt) prompt = null;
             review.removeCallbacks(expire);
         });
+        prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         prompt.show();
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         review.postDelayed(expire, 45_000);

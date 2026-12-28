@@ -1,0 +1,3 @@
+<resources>
+    <string name="wake_panel_system_speech">Cho phép khung nổi dùng bộ nhận dạng giọng nói Android cho lệnh đầu tiên của mỗi lượt. Tùy thiết bị, dịch vụ này có thể gửi âm thanh qua mạng. Khi tắt, Jovi nhận lệnh bằng Vosk trên máy. Câu trả lời xác nhận luôn được nhận dạng trên máy.</string>
+</resources>

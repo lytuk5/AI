@@ -12,13 +12,13 @@ import java.util.regex.Pattern;
 final class IntentSuggestion {
     private static final Pattern LOCAL_ONLY = Pattern.compile(
             "\\b(?:goi|nhan|gui|tra loi|danh ba|tin nhan|doc|nhap|bam|cham|man hinh|tai khoan|ngan hang"
-            + "|mat khau|ma pin|dia chi|nhip tim|suc khoe|lich hen|ghi chu|call|sms|text|send|contacts?"
+            + "|mat khau|ma pin|vi tri|lien he|thong bao|ho ten|zalo|messenger|whatsapp|dia chi|nhip tim|suc khoe|lich hen|ghi chu|call|sms|text|send|contacts?"
             + "|so tay|viec hom nay|tai lieu|phan tich anh|kich ban|tu dong hoa|nhac toi|nhac minh"
-            + "|note|notes|notebook|planner|tasks?|document|image|automation|reminder|reply|screen|health|bank|type|click|messages?|address|password|account|token|login)\\b");
+            + "|note|notes|notebook|planner|tasks?|document|image|automation|reminder|reply|screen|dial|location|notification|email|my name|health|bank|type|click|messages?|address|password|account|token|login)\\b");
 
     static boolean allowed(String text) {
         if (text == null || text.trim().isEmpty() || text.length() > 240 || SensitiveData.privateQuery(text)
-                || !text.matches("[\\p{L}\\p{M} .,!?'’%-]+")) return false;
+                || !text.matches("[\\p{L}\\p{M} .,!?'’-]+")) return false;
         if (MusicMemory.parse(text) != null || Recall.query(text) != null) return false;
         String phrase = CommandParser.command(text);
         String folded = CommandParser.foldAccents(phrase);
@@ -33,7 +33,11 @@ final class IntentSuggestion {
         try {
             URI url = URI.create(configured);
             if (!"https".equals(url.getScheme()) || url.getHost() == null || url.getUserInfo() != null
-                    || url.getQuery() != null || url.getFragment() != null) return "";
+                    || url.getQuery() != null || url.getFragment() != null
+                    || url.getPort() == 0 || url.getPort() > 65535
+                    || !url.getRawPath().matches("/(?:[a-zA-Z0-9_-]+/)*v1/question")
+                    || url.getHost().endsWith(".") || url.getHost().toLowerCase(java.util.Locale.ROOT).endsWith("googleapis.com")
+                    || configured.contains("AIza")) return "";
             return url.resolve("intent").toASCIIString();
         } catch (IllegalArgumentException invalid) {
             return "";
@@ -55,32 +59,25 @@ final class IntentSuggestion {
     }
 
     static FutureTask<Void> fetch(Context c, String text, boolean vi, Consumer<String> callback) {
-        WebRequest request = new WebRequest();
-        FutureTask<Void> task = new FutureTask<>(() -> {
+        WebRequest request = WebRequest.forLookup(c);
+        return request.start("Jovi suggestion", () -> {
             String proposed = null;
             try {
                 String url = endpoint(BuildConfig.AI_ENDPOINT);
-                if (!url.isEmpty() && allowed(text) && QuestionSettings.onlineEnabled(c)
-                        && WakeService.canHearCommand(c) && !request.cancelled) {
+                if (!url.isEmpty() && allowed(text) && request.permitted()) {
                     byte[] payload = new JSONObject().put("text", text).toString().getBytes(StandardCharsets.UTF_8);
                     JSONObject json = request.json(url, payload);
-                    if (json.length() == 1) proposed = command(json.getString("intent"), vi);
+                    if (json.length() == 1 && json.opt("intent") instanceof String label)
+                        proposed = command(label, vi);
                 }
             } catch (Exception unavailable) {
                 // Keep the original phrase private on errors. Do not retry with a search service.
             }
             String result = proposed;
             c.getMainExecutor().execute(() -> {
-                if (!request.cancelled) callback.accept(result);
+                if (!request.cancelled) callback.accept(request.permitted() ? result : null);
             });
             return null;
-        }) {
-            @Override public boolean cancel(boolean interrupt) {
-                request.cancel();
-                return super.cancel(interrupt);
-            }
-        };
-        new Thread(task, "Jovi suggestion").start();
-        return task;
+        });
     }
 }

@@ -6,7 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 
-internal enum class AiIssue { SPACE, DEVICE, SHORTEN, ENGINE, STOPPED, TIMEOUT }
+internal enum class AiIssue { SPACE, DEVICE, SHORTEN, ENGINE, EMPTY, STOPPED, TIMEOUT }
 
 internal class AiChatState(app: Application) : AndroidViewModel(app) {
     var draft by mutableStateOf("")
@@ -19,8 +19,14 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         private set
     var error by mutableStateOf<AiIssue?>(null)
         private set
+    var useContext by mutableStateOf(true)
+        private set
     val busy get() = pending.isNotEmpty()
-    val canSend get() = !busy && draft.isNotBlank() && draft.length <= AiPrompt.MAX_CHARS
+    val canSend get() = !busy && AiPrompt.hasQuestion(draft)
+
+    fun changeContext(enabled: Boolean) {
+        if (!busy) useContext = enabled
+    }
     private var job: Job? = null
     private var idle: Job? = null
     private var sequence = 0L
@@ -35,7 +41,8 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         if (!canSend) return
         val id = ++sequence
         val question = draft.trim()
-        val context = history
+        val remember = useContext
+        val context = if (remember) history else emptyList()
         idle?.cancel()
         pending = question
         draft = ""
@@ -43,14 +50,15 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         partial = ""
         job = viewModelScope.launch {
             try {
-                val answer = withTimeout(180_000L) {
+                val notice = AiPrompt.capabilityReply(question, vi)
+                val answer = if (notice != null) AiExchange(question, notice) else withTimeout(180_000L) {
                     withContext(Dispatchers.Default) {
                         LocalLanguageModel.answer(getApplication(),context,question,vi) {
                             withContext(Dispatchers.Main) { if (id == sequence) partial = it }
                         }
                     }
                 }
-                if (id == sequence) history = history.takeLast(19) + answer
+                if (id == sequence) history = history.takeLast(19) + answer.copy(useAsContext = remember)
             } catch (_: TimeoutCancellationException) {
                 if (id == sequence) error = AiIssue.TIMEOUT
             } catch (e: CancellationException) {
@@ -61,6 +69,7 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
                     is StorageLimit -> AiIssue.SPACE
                     is CpuLimit, is LinkageError -> AiIssue.DEVICE
                     is PromptLimit -> AiIssue.SHORTEN
+                    is EmptyReply -> AiIssue.EMPTY
                     else -> AiIssue.ENGINE
                 }
                 if (BuildConfig.DEBUG) android.util.Log.w("JoviLocal",e.javaClass.simpleName)
@@ -82,6 +91,8 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         sequence++
         job?.cancel()
         idle?.cancel()
+        job = null
+        idle = null
         if (busy) {
             draft = pending
             error = AiIssue.STOPPED

@@ -24,6 +24,12 @@ import java.util.regex.Pattern;
 
 final class WakeAlias {
     static final String KEY = "confirmed_wake_alias";
+    private static final String SYSTEM_SPEECH = "allow_panel_system_speech_v1";
+
+    static boolean systemSpeechEnabled(Context context) {
+        return context.getSharedPreferences("wake_settings", Context.MODE_PRIVATE)
+                .getBoolean(SYSTEM_SPEECH, false);
+    }
     // Curated names verified against Gr.fst in the pinned English model. Never pass
     // free-form text to Vosk, which silently drops unknown words from phrases.
     private static final Set<String> NAMES = new HashSet<>(Arrays.asList(
@@ -59,7 +65,7 @@ final class WakeAlias {
     }
 
     boolean matches(String text) {
-        return WakeService.isWakePhrase(text) || (!name.isEmpty() &&
+        return WakeService.isWakePhrase(text) || (text != null && !name.isEmpty() &&
                 (text.equals("hey " + name) || text.equals(name + " " + name) || text.equals(name + " oy")));
     }
 
@@ -67,8 +73,14 @@ final class WakeAlias {
         return confidence >= 0.80 && confidence <= 1 && duration >= 0.07 && duration <= 1.5;
     }
 
+    static boolean validWord(double previousEnd, double start, double end, double confidence) {
+        return start >= 0 && reliable(confidence, end - start)
+                && (previousEnd == -1 || (start >= previousEnd && start <= previousEnd + 0.6));
+    }
+
     // Only accept a whole utterance. A partial "hey Luna" can become "hey Luna [unk]".
     boolean detected(JSONObject result) {
+        if (result == null) return false;
         String text = result.optString("text", "");
         if (!matches(text)) return false;
         JSONArray details = result.optJSONArray("result");
@@ -81,7 +93,7 @@ final class WakeAlias {
             if (word == null || !tokens[i].equals(word.optString("word"))) return false;
             double start = word.optDouble("start"), end = word.optDouble("end");
             double confidence = word.optDouble("conf");
-            if (start < 0 || !reliable(confidence, end - start) || (i > 0 && start - previous > 0.6)) return false;
+            if (!validWord(previous, start, end, confidence)) return false;
             total += confidence;
             previous = end;
         }
@@ -115,6 +127,7 @@ final class WakeAlias {
         else info.setText(a.getString(R.string.alias_unknown, saved));
         content.addView(info);
         var opt = new CheckBox(a);
+        opt.setFilterTouchesWhenObscured(true);
         opt.setText(R.string.alias_enable);
         opt.setChecked(!selected(a).isEmpty());
         if (available) content.addView(opt);
@@ -124,9 +137,20 @@ final class WakeAlias {
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setText(R.string.alias_instructions);
         var test = new Button(a);
+        test.setFilterTouchesWhenObscured(true);
         test.setText(R.string.alias_try);
         content.addView(test);
         content.addView(status);
+        var systemSpeech = new CheckBox(a);
+        systemSpeech.setFilterTouchesWhenObscured(true);
+        systemSpeech.setText(R.string.wake_panel_system_speech);
+        systemSpeech.setChecked(systemSpeechEnabled(a));
+        systemSpeech.setOnCheckedChangeListener((button, checked) -> {
+            a.getSharedPreferences("wake_settings", Context.MODE_PRIVATE).edit()
+                    .putBoolean(SYSTEM_SPEECH, checked).apply();
+            if (!checked) TikTokService.dismissWakePanel();
+        });
+        content.addView(systemSpeech);
         var scroll = new ScrollView(a);
         scroll.addView(content);
         var dialog = new AlertDialog.Builder(a).setTitle(R.string.alias_title).setView(scroll)

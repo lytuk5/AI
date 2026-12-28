@@ -62,9 +62,8 @@ public class WeatherContextTest {
         for (String place : new String[]{"Mai Châu", "Mai Sơn", "Hoàng Mai", "Chiang Mai", "Bạch Mai", "Mai Dịch"}) {
             String name = place.toLowerCase(Locale.ROOT);
             String question = "Thời tiết ở " + place + "?";
-            assertEquals(name, WebSummary.city(question));
+            assertEquals(name, WeatherContext.forecastCity(question));
             assertEquals(0, WeatherContext.dayIndex(question));
-            assertFalse(WebSummary.tomorrow(question));
             assertEquals(name, WeatherContext.forecastCity(question.replace("?", " ngày mai?")));
             assertEquals(1, WeatherContext.dayIndex("Ngày mai " + place + " có mưa không?"));
             assertEquals(name, WeatherContext.forecastCity("Ngày mai " + place + " có mưa không?"));

@@ -26,7 +26,7 @@ public final class WakeBootReceiver extends BroadcastReceiver {
     }
 
     static void remind(Context context) {
-        if (!shouldRemind(WakeService.requested(context), WakeService.enabled(),
+        if (!PolicyConsent.accepted(context) || !shouldRemind(WakeService.requested(context), WakeService.enabled(),
                 WakeService.notificationsAllowed(context))) {
             clear(context);
             return;

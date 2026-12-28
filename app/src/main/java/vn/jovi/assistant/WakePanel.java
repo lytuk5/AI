@@ -262,6 +262,7 @@ final class WakePanel {
         title.setText(display.getString(R.string.drag_name, name));
         handle.setContentDescription(display.getString(R.string.overlay_move, name));
         handle.setFocusable(true);
+        handle.setFilterTouchesWhenObscured(true);
         header.addView(handle, 0, new LinearLayout.LayoutParams(0, dp(48), 1));
         handle.setOnClickListener(view -> toggle.performClick());
         card.addOnLayoutChangeListener((view, left, top, right, bottom, l, t, r, b) -> {
@@ -297,47 +298,67 @@ final class WakePanel {
         if (session.waiting()) voice = new VoiceInput(display, false);
         boolean readingAtStart = ReaderActivity.isReading();
         VoiceInput source = voice;
-        voice.listenInPanel(() -> { if (voice == source && panel == card && !session.waiting()) status.setText(display.getString(R.string.listening)); }, text -> { if (voice == source && panel == card) showTranscript(transcript, text); },
-                text -> {
-                    if (panel != card || voice != source) return;
-                    followUp.setVisibility(View.GONE);
-                    if (!canShow()) {
-                        close();
-                        return;
-                    }
-                    showTranscript(transcript, text);
-                    String reply = CommandParser.command(text);
-                    if (restrictToReadingStop(readingAtStart, ReaderActivity.isReading())) {
-                        if (ReaderActivity.isStopCommand(reply) || CommandParser.isCancel(reply)) {
-                            ReaderActivity.run(display, "stop reading", response -> respond(display, card, status, response));
-                        } else {
-                            close();
-                        }
-                        return;
-                    }
-                    handler.removeCallbacks(dismiss);
-                    handler.postDelayed(dismiss, 15000);
-                    session.receive(display, text, prompt -> {
-                        if (panel != card || !canShow()) {
-                            close();
-                            return;
-                        }
-                        status.setText(prompt);
-                        followUp.setVisibility(View.VISIBLE);
-                        handler.removeCallbacks(dismiss);
-                        handler.postDelayed(dismiss, session.promptTimeout());
-                        speakThen(display, card, prompt, 30000,
-                                () -> listen(display, card, transcript, status, windowId));
-                    }, response -> respond(display, card, status, response),
-                            prompt -> askGemini(display, card, status, prompt),
-                            confirmed -> commands.run(display, windowId, confirmed,
-                                    response -> respond(display, card, status, response),
-                                    prompt -> askGemini(display, card, status, prompt)));
-                }, error -> {
-                    if (panel != card || voice != source) return;
-                    session.clear();
-                    respond(display, card, status, error);
-                });
+        if (windowId < 0 || !canShow()) {
+            close();
+            return;
+        }
+        Runnable ready = () -> {
+            if (voice == source && panel == card && !session.waiting()) status.setText(R.string.listening);
+        };
+        Consumer<String> result = text -> {
+            if (panel != card || voice != source) return;
+            followUp.setVisibility(View.GONE);
+            if (!canShow()) {
+                close();
+                return;
+            }
+            showTranscript(transcript, text);
+            String reply = CommandParser.command(text);
+            if (restrictToReadingStop(readingAtStart, ReaderActivity.isReading())) {
+                if (ReaderActivity.isStopCommand(reply) || CommandParser.isCancel(reply)) {
+                    ReaderActivity.run(display, "stop reading", response -> respond(display, card, status, response));
+                } else {
+                    close();
+                }
+                return;
+            }
+            handler.removeCallbacks(dismiss);
+            handler.postDelayed(dismiss, 15000);
+            session.receive(display, text, prompt -> {
+                if (panel != card || !canShow()) {
+                    close();
+                    return;
+                }
+                status.setText(prompt);
+                followUp.setVisibility(View.VISIBLE);
+                handler.removeCallbacks(dismiss);
+                handler.postDelayed(dismiss, session.promptTimeout());
+                speakThen(display, card, prompt, 30000,
+                        () -> listen(display, card, transcript, status, windowId));
+            }, response -> respond(display, card, status, response),
+                    prompt -> askGemini(display, card, status, prompt),
+                    confirmed -> commands.run(display, windowId, confirmed,
+                            response -> respond(display, card, status, response),
+                            prompt -> askGemini(display, card, status, prompt)));
+        };
+        Consumer<String> failure = error -> {
+            if (panel != card || voice != source) return;
+            session.clear();
+            respond(display, card, status, error);
+        };
+        // Android's PREFER_OFFLINE is advisory. Never give a follow-up or dictated reply
+        // to the system provider, even if it is enabled for initial commands.
+        if (useSystemSpeech(WakeAlias.systemSpeechEnabled(display), session.waiting(), readingAtStart)) {
+            source.listenInPanel(ready, text -> {
+                if (voice == source && panel == card) showTranscript(transcript, text);
+            }, result, failure);
+        } else {
+            source.listen(ready, result, failure);
+        }
+    }
+
+    static boolean useSystemSpeech(boolean enabled, boolean waiting, boolean reading) {
+        return enabled && !waiting && !reading;
     }
 
     static boolean restrictToReadingStop(boolean readingAtStart, boolean readingNow) {
@@ -376,18 +397,23 @@ final class WakePanel {
 
     private void askGemini(Context display, View card, TextView status, String prompt) {
         if (panel != card || !canShow()) return;
-        if (GeminiQuestion.usesNetwork(prompt) && !QuestionSettings.onlineEnabled(display)) {
+        boolean online = GeminiQuestion.usesNetwork(prompt);
+        if (online && !QuestionSettings.onlineEnabled(display)) {
             respond(display, card, status, display.getString(R.string.online_disabled));
             return;
         }
-        status.setText(GeminiQuestion.usesNetwork(prompt) ? R.string.ai_waiting : R.string.local_thinking);
+        if (question != null) question.cancel(true);
+        status.setText(online ? R.string.ai_waiting : R.string.local_thinking);
         handler.removeCallbacks(dismiss);
         handler.postDelayed(dismiss, 40000);
         question = GeminiQuestion.ask(display, handler, prompt, response -> {
-            String answer = response.text();
             if (panel != card) return;
             question = null;
-            respond(display, card, status, answer);
+            if (!canShow() || (online && !QuestionSettings.onlineEnabled(display))) {
+                close();
+                return;
+            }
+            respond(display, card, status, response.text());
         });
     }
 
@@ -456,15 +482,16 @@ final class WakePanel {
 
     private boolean speak(Context display, String response, String id) {
         if (!speechReady) return false;
-        var voices = speech.getVoices();
-        if (voices == null) return false;
-        String language = display.getResources().getConfiguration().getLocales().get(0).getLanguage();
-        for (var voice : voices) {
-            if (!voice.isNetworkConnectionRequired() && voice.getLocale().getLanguage().equals(language)
-                    && speech.setVoice(voice) == TextToSpeech.SUCCESS) {
+        try {
+            for (var voice : SpeechPace.voices(display, speech)) {
+                if (speech.setVoice(voice) != TextToSpeech.SUCCESS) continue;
                 SpeechPace.apply(display, speech);
-                return speech.speak(response, TextToSpeech.QUEUE_FLUSH, SpeechPace.parameters(display), id) == TextToSpeech.SUCCESS;
+                return speech.speak(response, TextToSpeech.QUEUE_FLUSH, SpeechPace.parameters(display), id)
+                        == TextToSpeech.SUCCESS;
             }
+        } catch (RuntimeException unavailable) {
+            // The selected speech engine can disappear while an answer is pending.
+            return false;
         }
         return false;
     }
@@ -531,6 +558,7 @@ final class WakePanel {
 
     private Button button(Context display, int text, int color, int background) {
         Button view = new Button(display);
+        view.setFilterTouchesWhenObscured(true);
         view.setAllCaps(false);
         view.setText(text);
         view.setTextColor(color);

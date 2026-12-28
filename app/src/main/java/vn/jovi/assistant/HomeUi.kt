@@ -403,7 +403,7 @@ object HomeUi {
                                 Text(item.question,fontWeight=titleWeight)
                                 Text(item.answer,maxLines=3,style=MaterialTheme.typography.bodySmall)
                             }
-                            IconButton(onClick={m.remove(item)}){Icon(Icons.Default.Delete,l("Xóa","Delete"))}
+                            IconButton(onClick={m.remove(item)}){Icon(Icons.Default.Delete,l("Xóa tra cứu","Delete lookup")+" "+(matches.indexOf(item)+1))}
                         }
                     }
                 }
@@ -508,9 +508,10 @@ object HomeUi {
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp)){
             repeat(4){i->
+                val description = listOf(l("Khuôn mặt","Face"),l("Ngôi sao","Star"),l("Trái tim","Heart"),l("Chân dung","Portrait"))[i]
                 Box(Modifier.border(2.dp,if(i==draft.avatar)palette.primary else Color.Transparent,CircleShape)
                     .clip(CircleShape).clickable {draft=draft.copy(avatar=i)}.padding(5.dp).semantics {
-                        contentDescription="Avatar "+(i+1);selected=draft.avatar==i
+                        contentDescription=description;selected=draft.avatar==i
                     }) { Avatar(i) }
             }
         }
