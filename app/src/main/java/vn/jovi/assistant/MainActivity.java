@@ -1,7 +1,6 @@
 package vn.jovi.assistant;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -12,7 +11,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.ImageView;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -20,11 +18,10 @@ import android.app.AlertDialog;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import java.util.concurrent.Future;
-import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends androidx.activity.ComponentActivity {
     private static final int INK = 0xff172d29;
     private static final int MUTED = 0xff405953;
     private static final int ACCENT = 0xff17604e;
@@ -33,17 +30,26 @@ public final class MainActivity extends Activity {
     private static final int MINT = 0xffe0f0e8;
 
     private LinearLayout settings;
+    private PrivateGate gate;
 
-    private TextView status;
+    private HomeModel model;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private String shortcut;
+    private LinearLayout settingsCard;
+    private Button settingsToggle;
+    private boolean accepting;
+    void notice(int id) {
+        model.notice(getString(id), id == R.string.listening || id == R.string.voice_preparing ? "listening" : "idle");
+    }
+    void notice(String text) { model.notice(text,"idle"); }
     private CheckBox screenOff;
     private CheckBox handsFree;
     private final CommandSession conversation = new CommandSession();
     private SpokenFeedback speaker;
     private boolean spoken;
-    private TextView networkNote;
     private AlertDialog prompt;
+    private AlertDialog suggestionConsent;
     private Future<?> question;
-    private Button cancelQuestion;
     private final Runnable expirePrompt = () -> {
         if (prompt != null) prompt.cancel();
     };
@@ -54,6 +60,9 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(PAGE));
+        model = new androidx.lifecycle.ViewModelProvider(this).get(HomeModel.class);
+        if (state == null) shortcut = getIntent().getAction();
         conversation.onInvalidated(expirePrompt);
         AppAccess.initialize(this);
         speaker = new SpokenFeedback(this);
@@ -62,109 +71,16 @@ public final class MainActivity extends Activity {
             deleteSharedPreferences("jovi_gemini");
         }
         enableScreenOffPending = state != null && state.getBoolean("enable_screen_off_pending");
-        Boolean retainedVoice = (Boolean) getLastNonConfigurationInstance();
+        Boolean retainedVoice = (Boolean) getLastCustomNonConfigurationInstance();
         systemVoiceLaunched = retainedVoice != null ? retainedVoice
                 : state != null && state.getBoolean("system_voice_launched");
         systemVoicePending = systemVoiceLaunched;
         if (systemVoiceLaunched && retainedVoice == null) WakeService.pauseForCommand();
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(PAGE);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(18), dp(16), dp(18), dp(28));
-        scroll.addView(layout);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(
-                        android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            }
-            return insets;
-        });
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView avatar = new ImageView(this);
-        avatar.setImageResource(R.drawable.jovi_avatar);
-        avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        avatar.setBackground(rounded(MINT));
-        avatar.setClipToOutline(true);
-        header.addView(avatar, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        LinearLayout identity = new LinearLayout(this);
-        identity.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams identitySize = new LinearLayout.LayoutParams(0, -2, 1);
-        identitySize.setMarginStart(dp(14));
-        header.addView(identity, identitySize);
-        identity.addView(heading(R.string.app_name, 32));
-        identity.addView(label(getString(R.string.subtitle), 15, MUTED, false));
-        layout.addView(header);
-
-        LinearLayout voiceCard = card(layout, 18, MINT);
-        status = label(getString(R.string.ready), 17, INK, true);
-        status.setGravity(Gravity.CENTER);
-        status.setTextIsSelectable(true);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        voiceCard.addView(status, new LinearLayout.LayoutParams(-1, -2));
-        cancelQuestion = action(getString(android.R.string.cancel), SURFACE, ACCENT);
-        cancelQuestion.setVisibility(View.GONE);
-        cancelQuestion.setOnClickListener(view -> cancelAnswer());
-        voiceCard.addView(cancelQuestion, new LinearLayout.LayoutParams(-1, -2));
-
-        Button listen = action(getString(R.string.listen), ACCENT, SURFACE);
-        var microphone = getDrawable(android.R.drawable.ic_btn_speak_now).mutate();
-        microphone.setTint(SURFACE);
-        microphone.setBounds(0, 0, dp(24), dp(24));
-        listen.setCompoundDrawablesRelative(microphone, null, null, null);
-        listen.setCompoundDrawablePadding(dp(8));
-        listen.setTextSize(18);
-        listen.setMinHeight(dp(60));
-        LinearLayout.LayoutParams listenSize = new LinearLayout.LayoutParams(-1, -2);
-        listenSize.topMargin = dp(14);
-        voiceCard.addView(listen, listenSize);
-        boolean vietnamese = usesVietnamese();
-        LinearLayout alternatives = new LinearLayout(this);
-        LinearLayout.LayoutParams rowSize = new LinearLayout.LayoutParams(-1, -2);
-        rowSize.topMargin = dp(10);
-        voiceCard.addView(alternatives, rowSize);
-        Button type = action(getString(R.string.type_command), SURFACE, ACCENT);
-        type.setOnClickListener(view -> input(null, ""));
-        alternatives.addView(type, new LinearLayout.LayoutParams(0, -2, 1));
-        Button alternateVoice = action(getString(vietnamese ? R.string.offline_short : R.string.system_short),
-                SURFACE, ACCENT);
-        alternateVoice.setContentDescription(getString(vietnamese ? R.string.offline_voice : R.string.system_voice));
-        LinearLayout.LayoutParams altSize = new LinearLayout.LayoutParams(0, -2, 1);
-        altSize.setMarginStart(dp(10));
-        alternatives.addView(alternateVoice, altSize);
-        listen.setOnClickListener(view -> {
-            if (vietnamese) startSystemVoice();
-            else startListeningWithPermission();
-        });
-        alternateVoice.setOnClickListener(view -> {
-            if (vietnamese) startListeningWithPermission();
-            else startSystemVoice();
-        });
-
-        networkNote = label("", 13, MUTED, false);
-        networkNote.setPadding(0, dp(12), 0, 0);
-        updateNetworkNote();
-        voiceCard.addView(networkNote);
-
-        LinearLayout examples = new LinearLayout(this);
-        examples.setOrientation(LinearLayout.VERTICAL);
-        examples.setPadding(dp(18), dp(18), dp(18), dp(18));
-        examples.setBackground(rounded(SURFACE));
-        examples.addView(heading(R.string.examples, 19));
-        addExample(examples, R.string.example_search);
-        addExample(examples, R.string.example_time);
-        addExample(examples, R.string.example_battery);
-        addExample(examples, R.string.example_draft);
-        addExample(examples, R.string.example_timer);
-        addExample(examples, R.string.example_help);
-
-        LinearLayout settingsCard = card(layout, 16, SURFACE);
-        Button settingsToggle = action(getString(R.string.home_settings_show), SURFACE, INK);
+        settingsCard = new LinearLayout(this);
+        settingsCard.setOrientation(LinearLayout.VERTICAL);
+        settingsCard.setPadding(dp(14),dp(14),dp(14),dp(14));
+        settingsCard.setBackground(rounded(SURFACE));
+        settingsToggle = action(getString(R.string.home_settings_show), MINT, INK);
         settingsCard.addView(settingsToggle, new LinearLayout.LayoutParams(-1, -2));
         settings = new LinearLayout(this);
         settings.setOrientation(LinearLayout.VERTICAL);
@@ -172,11 +88,16 @@ public final class MainActivity extends Activity {
         settingsCard.addView(settings, new LinearLayout.LayoutParams(-1, -2));
         settingsToggle.setText(settings.getVisibility() == View.VISIBLE
                 ? R.string.home_settings_hide : R.string.home_settings_show);
-        settingsToggle.setOnClickListener(view -> {
-            boolean expand = settings.getVisibility() != View.VISIBLE;
-            settings.setVisibility(expand ? View.VISIBLE : View.GONE);
-            settingsToggle.setText(expand ? R.string.home_settings_hide : R.string.home_settings_show);
-        });
+        gate = new PrivateGate(this, settings, settingsToggle);
+        Button profile = action(usesVietnamese() ? "Tên, ảnh đại diện và giao diện" : "Name, avatar and theme", MINT, INK);
+        profile.setOnClickListener(v -> model.page(4));
+        settings.addView(profile, new LinearLayout.LayoutParams(-1,-2));
+        Button alias = action(getString(R.string.alias_title), MINT, INK);
+        alias.setOnClickListener(v -> WakeAlias.configure(this));
+        settings.addView(alias,new LinearLayout.LayoutParams(-1,-2));
+        Button storage = action(usesVietnamese() ? "Bộ nhớ và tiết kiệm pin" : "Storage and battery", MINT, INK);
+        storage.setOnClickListener(v -> VoiceStorage.show(this));
+        settings.addView(storage,new LinearLayout.LayoutParams(-1,-2));
         settings.addView(heading(R.string.wake_setup, 17));
         settings.addView(label(getString(R.string.usage_note), 14, MUTED, false));
         handsFree = checkOption(R.string.wake_toggle);
@@ -192,7 +113,7 @@ public final class MainActivity extends Activity {
                 stopService(new Intent(this, WakeService.class));
                 TikTokService.dismissWakePanel();
                 updateWakeOptions();
-                status.setText(R.string.wake_stopped);
+                notice(R.string.wake_stopped);
             }
         });
         screenOff = checkOption(R.string.wake_screen_off_toggle);
@@ -214,6 +135,7 @@ public final class MainActivity extends Activity {
             QuestionSettings.approve(this, online.isChecked());
             updateNetworkNote();
             if (!online.isChecked()) {
+                conversation.clear();
                 cancelAnswer();
                 TikTokService.dismissWakePanel();
             }
@@ -232,6 +154,13 @@ public final class MainActivity extends Activity {
         Button health = action(getString(R.string.health_setup), MINT, INK);
         settings.addView(health, new LinearLayout.LayoutParams(setupSize));
         health.setOnClickListener(view -> startActivity(new Intent(this, HealthActivity.class)));
+        Button packs = action(getString(R.string.pack_title), MINT, INK);
+        packs.setOnClickListener(view -> VoicePack.choose(this, model::refresh));
+        settings.addView(packs, new LinearLayout.LayoutParams(setupSize));
+        settings.addView(label(getString(R.string.pack_info), 14, MUTED, false));
+        Button nicknames = action(getString(R.string.nickname_title), MINT, INK);
+        nicknames.setOnClickListener(view -> AppNicknames.manage(this));
+        settings.addView(nicknames, new LinearLayout.LayoutParams(setupSize));
         Button blocked = action(getString(R.string.app_access_manage), MINT, INK);
         settings.addView(blocked, new LinearLayout.LayoutParams(setupSize));
         blocked.setOnClickListener(view -> AppAccess.manage(this));
@@ -264,16 +193,94 @@ public final class MainActivity extends Activity {
             settings.addView(assistant, new LinearLayout.LayoutParams(setupSize));
             assistant.setOnClickListener(view -> {
                 if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-                    status.setText(R.string.default_assistant_active);
+                    notice(R.string.default_assistant_active);
                 } else {
                     startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT), 4);
                 }
             });
         }
-        LinearLayout.LayoutParams exampleSize = new LinearLayout.LayoutParams(-1, -2);
-        exampleSize.topMargin = dp(16);
-        layout.addView(examples, exampleSize);
-        setContentView(scroll);
+        model.refresh();
+        getWindow().getDecorView().setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().getDecorView().setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        }
+        HomeUi.mount(this, model, settingsCard);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        shortcut = intent.getAction();
+        handleShortcut();
+    }
+
+    void handleShortcut() {
+        if (shortcut == null || !model.getState().getValue().getProfile().getReady() || !accepting) return;
+        String request = shortcut;
+        shortcut = null;
+        if (prompt != null || systemVoicePending || !WakeService.canHearCommand(this)) return;
+        switch (request) {
+            case "vn.jovi.assistant.CHAT" -> model.page(1);
+            case "vn.jovi.assistant.TOOLS" -> model.page(2);
+            case "vn.jovi.assistant.TYPE" -> input(null,"");
+            default -> { }
+        }
+    }
+
+    void go(int page) {
+        if(page != model.getState().getValue().getPage() && !"idle".equals(model.getState().getValue().getMode())) stopTurn();
+        if (page == 3 && settings.getVisibility()!=View.VISIBLE) settingsToggle.performClick();
+        if (page != 3 && settings.getVisibility()==View.VISIBLE) settingsToggle.performClick();
+        model.page(page);
+    }
+
+    boolean submit(String phrase) {
+        if (!accepting || systemVoicePending || prompt != null || phrase.isBlank() || !WakeService.canHearCommand(this)) return false;
+        speaker.stop();
+        spoken = false;
+        VoiceInput.closeActive();
+        TikTokService.dismissWakePanel();
+        conversation.startTurn();
+        runCommand(phrase.trim());
+        return true;
+    }
+
+    void stopTurn() {
+        if (prompt!=null) prompt.cancel();
+        if (voice!=null) voice.close();
+        speaker.stop();
+        cancelAnswer();
+        conversation.clear();
+        model.interrupt();
+    }
+
+    void readAloud(String message) {
+        if (!WakeService.canHearCommand(this)) return;
+        stopTurn();
+        model.notice(message,"speaking");
+        speaker.say(message,model::finishVoice);
+    }
+
+    void openAiChat() {
+        if (!WakeService.canHearCommand(this)) return;
+        stopTurn();
+        startActivity(new Intent(this, AiChatActivity.class));
+    }
+
+    void openTool(int id) {
+        stopTurn();
+        switch(id) {
+            case 0 -> PlannerActivity.open(this,null);
+            case 1 -> startActivity(new Intent(this,StudyActivity.class));
+            case 2 -> startActivity(new Intent(this,AutomationActivity.class));
+            case 3 -> runShortcut("bedtime");
+            case 4 -> startActivity(new Intent(this,HealthActivity.class));
+            case 5 -> runShortcut(getString(R.string.reader_file));
+            case 6 -> runShortcut(getString(R.string.reader_messages));
+            case 7 -> model.page(6);
+            case 8 -> ConversationActivity.open(this, "SUMMARY");
+            default -> { }
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -283,12 +290,16 @@ public final class MainActivity extends Activity {
         state.putBoolean("enable_screen_off_pending", enableScreenOffPending);
     }
 
-    @Override public Object onRetainNonConfigurationInstance() {
+    @Override public Object onRetainCustomNonConfigurationInstance() {
         return systemVoiceLaunched;
     }
 
     @Override protected void onResume() {
         super.onResume();
+        accepting = true;
+        gate.resume();
+        model.refresh();
+        handleShortcut();
         if (!systemVoicePending && !conversation.waiting()) AppAccess.review(this);
         updateWakeOptions();
         startWakeIfReady();
@@ -299,14 +310,12 @@ public final class MainActivity extends Activity {
         if (active && handsFree != null) updateWakeOptions();
     }
 
-    private void updateNetworkNote() {
-        networkNote.setText(QuestionSettings.onlineEnabled(this) ? getString(R.string.search_info,
-                GeminiQuestion.networkLabel()) : getString(R.string.search_off));
-    }
+    private void updateNetworkNote() { model.refresh(); }
 
     private CheckBox checkOption(int text) {
         CheckBox box = new CheckBox(this);
         box.setText(text);
+        box.setFilterTouchesWhenObscured(true);
         box.setTextColor(INK);
         box.setButtonTintList(ColorStateList.valueOf(ACCENT));
         box.setMinHeight(dp(48));
@@ -321,7 +330,7 @@ public final class MainActivity extends Activity {
         return getSharedPreferences("wake_settings", MODE_PRIVATE).getBoolean("requested", false);
     }
 
-    private void updateWakeOptions() {
+    void updateWakeOptions() {
         boolean enabled = wakeRequested() && canStartWake();
         handsFree.setChecked(enabled);
         screenOff.setChecked(enabled && WakeService.screenOffEnabled(this));
@@ -335,9 +344,9 @@ public final class MainActivity extends Activity {
         if (WakeService.enabled() || !wakeRequested() || !canStartWake()) return;
         try {
             startForegroundService(new Intent(this, WakeService.class));
-            status.setText(R.string.wake_waiting);
+            notice(R.string.wake_waiting);
         } catch (RuntimeException error) {
-            status.setText(R.string.wake_failed);
+            notice(R.string.wake_failed);
         }
     }
 
@@ -361,9 +370,9 @@ public final class MainActivity extends Activity {
         if (TikTokService.configured(this)) {
             finishScreenOffSetup();
             startWakeIfReady();
-            if (WakeService.enabled()) status.setText(R.string.wake_waiting);
+            if (WakeService.enabled()) notice(R.string.wake_waiting);
         } else {
-            status.setText(R.string.wake_accessibility);
+            notice(R.string.wake_accessibility);
             startActivityForResult(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), 8);
         }
     }
@@ -375,28 +384,6 @@ public final class MainActivity extends Activity {
         }
         enableScreenOffPending = false;
         updateWakeOptions();
-    }
-
-    private LinearLayout card(LinearLayout parent, int margin, int color) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(18), dp(18), dp(18));
-        card.setBackground(rounded(color));
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
-        size.topMargin = dp(margin);
-        parent.addView(card, size);
-        return card;
-    }
-
-    private void addExample(LinearLayout parent, int text) {
-        Button example = action(getString(text), PAGE, ACCENT);
-        example.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        example.setTypeface(Typeface.DEFAULT);
-        example.setMinHeight(dp(48));
-        example.setOnClickListener(view -> input(null, getString(text)));
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
-        size.topMargin = dp(8);
-        parent.addView(example, size);
     }
 
     private TextView heading(int text, int size) {
@@ -448,7 +435,7 @@ public final class MainActivity extends Activity {
             boolean phone = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
             int message = contacts ? (phone ? R.string.call_allowed : R.string.call_missing_phone)
                     : (phone ? R.string.call_missing_contacts : R.string.contact_call_permission);
-            status.setText(message);
+            notice(message);
             android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
             return;
         }
@@ -460,9 +447,9 @@ public final class MainActivity extends Activity {
         if (!granted && (code == 6 || code == 7)) {
             enableScreenOffPending = false;
             screenOff.setChecked(false);
-            status.setText(code == 7 ? R.string.wake_notification_required : R.string.permission_hint);
+            notice(code == 7 ? R.string.wake_notification_required : R.string.permission_hint);
         } else if (!granted && results.length > 0 && code == 1) {
-            status.setText(R.string.permission_hint);
+            notice(R.string.permission_hint);
         }
         if (code == 1 && granted) {
             startListening();
@@ -473,9 +460,9 @@ public final class MainActivity extends Activity {
         return "vi".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
     }
 
-    private void startListeningWithPermission() {
+    void startListeningWithPermission() {
         if (systemVoicePending) return;
-        conversation.clear();
+        conversation.startTurn();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startListening();
         } else {
@@ -483,9 +470,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void startSystemVoice() {
+    void startSystemVoice() {
         if (systemVoicePending) return;
-        conversation.clear();
+        conversation.startTurn();
         speaker.stop();
         spoken = true;
         cancelAnswer();
@@ -493,10 +480,10 @@ public final class MainActivity extends Activity {
         VoiceInput.closeActive();
         systemVoicePending = true;
         WakeService.pauseForCommand();
-        WakeService.whenMicrophoneReleased(status.getHandler(), () -> systemVoicePending,
+        WakeService.whenMicrophoneReleased(main, () -> systemVoicePending,
                 this::launchSystemVoice, () -> {
                     finishSystemVoice();
-                    status.setText(R.string.voice_busy);
+                    notice(R.string.voice_busy);
                 });
     }
 
@@ -505,15 +492,14 @@ public final class MainActivity extends Activity {
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                         android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,
-                        usesVietnamese() ? "vi-VN" : "en-US")
+                        VoicePack.selected(this).tag)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.wake_voice_prompt));
         try {
             startActivityForResult(request, 3);
             systemVoiceLaunched = true;
         } catch (android.content.ActivityNotFoundException | SecurityException error) {
             finishSystemVoice();
-            if (usesVietnamese()) startListeningWithPermission();
-            else status.setText(R.string.recognizer_missing);
+            startListeningWithPermission();
         }
     }
 
@@ -531,7 +517,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (code == 4) {
-            status.setText(result == RESULT_OK ? R.string.default_assistant_active : R.string.default_assistant_declined);
+            notice(result == RESULT_OK ? R.string.default_assistant_active : R.string.default_assistant_declined);
             return;
         }
         if (code != 3) return;
@@ -539,23 +525,27 @@ public final class MainActivity extends Activity {
         if (result != RESULT_OK || data == null) return;
         String phrase = VoiceInput.firstPhrase(data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS));
         if (phrase == null) {
-            status.setText(R.string.no_command);
+            notice(R.string.no_command);
             return;
         }
-        runCommand(phrase);
+        // Results arrive before onResume. Deliver once while the activity is active.
+        main.post(() -> {
+            if (accepting && !isDestroyed() && !isFinishing() && !systemVoicePending && prompt == null)
+                runCommand(phrase);
+        });
     }
 
     private void startListening() {
         if (systemVoicePending) return;
-        conversation.clear();
+        conversation.startTurn();
         speaker.stop();
         spoken = true;
         cancelAnswer();
         TikTokService.dismissWakePanel();
         if (voice != null) voice.close();
         voice = new VoiceInput(this);
-        status.setText(R.string.voice_preparing);
-        voice.listen(() -> status.setText(R.string.listening), this::runCommand, status::setText);
+        notice(R.string.voice_preparing);
+        voice.listen(() -> notice(R.string.listening), this::runCommand, this::notice);
     }
 
     private void runShortcut(String phrase) {
@@ -569,6 +559,8 @@ public final class MainActivity extends Activity {
 
     private void runCommand(String phrase) {
         cancelAnswer();
+        if (!WakeService.canHearCommand(this)) { conversation.clear(); notice(R.string.wake_unlock); return; }
+        if (!conversation.waiting()) model.heard(phrase);
         conversation.receive(this, phrase, message -> input(message, ""), this::feedback, this::askQuestion,
                 confirmed -> {
                     if (ReaderActivity.run(this, confirmed, this::feedback)
@@ -583,9 +575,17 @@ public final class MainActivity extends Activity {
                 });
     }
 
-    private void feedback(String message) {
-        status.setText(message);
-        if (spoken && !isFinishing() && !isDestroyed()) speaker.say(message, null);
+    void recall(String query) {
+        spoken = false; // Archived answers are displayed only, never automatically spoken.
+        feedback(model.recall(query));
+    }
+
+    private void feedback(String message) { answer(message,false); }
+
+    private void answer(String message,boolean save) {
+        if (isFinishing() || isDestroyed() || !accepting) return;
+        model.answer(message, spoken,save);
+        if (spoken) speaker.say(message, model::finishVoice);
     }
 
     private void askQuestion(String text) {
@@ -594,13 +594,11 @@ public final class MainActivity extends Activity {
             feedback(getString(R.string.online_disabled));
             return;
         }
-        status.setText(online ? R.string.ai_waiting : R.string.local_thinking);
-        cancelQuestion.setVisibility(online ? View.VISIBLE : View.GONE);
-        question = GeminiQuestion.ask(this, status.getHandler(), text, answer -> {
+        model.notice(getString(online ? R.string.ai_waiting : R.string.local_thinking),"thinking");
+        question = GeminiQuestion.ask(this, main, text, answer -> {
             question = null;
-            cancelQuestion.setVisibility(View.GONE);
-            if (WakeService.canHearCommand(this)) feedback(answer);
-            else status.setText(R.string.wake_unlock);
+            if (WakeService.canHearCommand(this)) answer(answer.text(), online && answer.archivable() && QuestionSettings.onlineEnabled(this));
+            else notice(R.string.wake_unlock);
         });
     }
 
@@ -608,14 +606,72 @@ public final class MainActivity extends Activity {
         if (question == null) return;
         question.cancel(true);
         question = null;
-        cancelQuestion.setVisibility(View.GONE);
-        status.setText(R.string.command_cancelled);
+        notice(R.string.command_cancelled);
     }
 
-    private void input(String followUp, String initial) {
+    private void offerSuggestion(AlertDialog owner, EditText editor, boolean cloud) {
+        if (prompt != owner || !owner.isShowing() || !WakeService.canHearCommand(this)) return;
+        String draft = editor.getText().toString();
+        String text = draft.trim();
+        if (!cloud) {
+            applySuggestion(editor, LocalSuggestion.match(text, usesVietnamese()));
+            return;
+        }
+        if (!QuestionSettings.onlineEnabled(this) || !IntentSuggestion.allowed(text)) {
+            editor.setError(getString(QuestionSettings.onlineEnabled(this)
+                    ? R.string.local_not_sent : R.string.ai_disabled_hint));
+            return;
+        }
+        AlertDialog consent = new AlertDialog.Builder(this)
+                .setTitle(R.string.ai_preview)
+                .setMessage(getString(R.string.ai_scope) + "\n\n"
+                        + getString(R.string.ai_review, GeminiQuestion.networkLabel(), text))
+                .setPositiveButton(R.string.ai_confirm_send, (dialog, which) -> {
+                    if (prompt != owner || suggestionConsent != dialog || !owner.isShowing()
+                            || !QuestionSettings.onlineEnabled(this) || !WakeService.canHearCommand(this)
+                            || !draft.contentEquals(editor.getText())) return;
+                    Button suggest = owner.getButton(AlertDialog.BUTTON_NEUTRAL);
+                    suggest.setEnabled(false);
+                    owner.setTitle(R.string.ai_waiting);
+                    question = IntentSuggestion.fetch(this, text, usesVietnamese(), proposed -> {
+                        if (prompt != owner || !owner.isShowing() || !draft.contentEquals(editor.getText())) return;
+                        question = null;
+                        owner.setTitle(R.string.type_command);
+                        suggest.setEnabled(true);
+                        if (WakeService.canHearCommand(this) && QuestionSettings.onlineEnabled(this)) {
+                            applySuggestion(editor, proposed);
+                        }
+                    });
+                })
+                .setNegativeButton(android.R.string.cancel, null).create();
+        // The editor remains the active prompt. Declining or timing out never discards the draft.
+        suggestionConsent = consent;
+        Runnable timeout = consent::cancel;
+        consent.setOnDismissListener(dialog -> {
+            main.removeCallbacks(timeout);
+            if (suggestionConsent == consent) suggestionConsent = null;
+        });
+        main.postDelayed(timeout, 45_000L);
+        consent.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        consent.show();
+        consent.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+    }
+
+    private void applySuggestion(EditText editor, String proposed) {
+        if (proposed == null) {
+            editor.setError(getString(R.string.ai_decline));
+            editor.requestFocus();
+            return;
+        }
+        editor.setError(null);
+        editor.setText(proposed);
+        editor.setSelection(proposed.length());
+    }
+
+    void input(String followUp, String initial) {
         if (isFinishing() || isDestroyed() || systemVoicePending) return;
         if (followUp == null) {
-            conversation.clear();
+            conversation.startTurn();
             spoken = false;
         }
         speaker.stop();
@@ -623,7 +679,7 @@ public final class MainActivity extends Activity {
         cancelAnswer();
         TikTokService.dismissWakePanel();
         VoiceInput.closeActive();
-        status.setText(R.string.ready);
+        model.notice("", "idle");
         EditText editor = new EditText(this);
         editor.setSingleLine();
         editor.setSaveEnabled(false);
@@ -634,7 +690,7 @@ public final class MainActivity extends Activity {
         editor.setText(initial);
         editor.setSelection(initial.length());
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(followUp == null ? R.string.type_command : R.string.app_name)
+                .setTitle(followUp == null ? getString(R.string.type_command) : AssistantProfile.name(this))
                 .setMessage(followUp)
                 .setView(confirming ? null : editor)
                 .setPositiveButton(confirming ? R.string.action_yes : R.string.run_command, (d, which) -> {
@@ -644,22 +700,29 @@ public final class MainActivity extends Activity {
                 })
                 .setNegativeButton(android.R.string.cancel, (d, which) -> d.cancel())
                 .setOnCancelListener(d -> {
+                    cancelAnswer();
                     speaker.stop();
                     VoiceInput.closeActive();
                     conversation.clear();
-                    status.setText(R.string.command_cancelled);
+                    notice(R.string.command_cancelled);
                 }).create();
         prompt = dialog;
         WakeService.pauseForCommand();
+        boolean cloud = followUp == null && !IntentSuggestion.endpoint(BuildConfig.AI_ENDPOINT).isEmpty()
+                && QuestionSettings.onlineEnabled(this);
+        if (followUp == null) {
+            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(cloud ? R.string.ai_suggest : R.string.local_suggest),
+                    (android.content.DialogInterface.OnClickListener) null);
+        }
         dialog.setOnDismissListener(d -> {
             WakeService.resumeWake();
             if (prompt == dialog) {
                 prompt = null;
-                status.removeCallbacks(expirePrompt);
+                main.removeCallbacks(expirePrompt);
             }
         });
-        status.removeCallbacks(expirePrompt);
-        if (followUp != null) status.postDelayed(expirePrompt, conversation.promptTimeout());
+        main.removeCallbacks(expirePrompt);
+        if (followUp != null) main.postDelayed(expirePrompt, conversation.promptTimeout());
         editor.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_DONE) return false;
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
@@ -671,6 +734,26 @@ public final class MainActivity extends Activity {
             editor.requestFocus();
         }
         dialog.show();
+        if (followUp == null) {
+            Button suggest = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            // Install after show() so Android does not dismiss the editor on a failed match.
+            suggest.setFilterTouchesWhenObscured(true);
+            suggest.setOnClickListener(v -> offerSuggestion(dialog, editor, cloud));
+            suggest.setEnabled(!initial.trim().isEmpty());
+            editor.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (prompt != dialog || !dialog.isShowing()) return;
+                    if (question != null) {
+                        cancelAnswer();
+                        dialog.setTitle(R.string.type_command);
+                    }
+                    editor.setError(null);
+                    suggest.setEnabled(!s.toString().trim().isEmpty());
+                }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         if (followUp != null && spoken) {
             speaker.say(followUp, () -> {
@@ -682,7 +765,7 @@ public final class MainActivity extends Activity {
                     dialog.dismiss();
                     runCommand(answer);
                 }, error -> {
-                    if (prompt == dialog && dialog.isShowing()) dialog.setTitle(R.string.app_name);
+                    if (prompt == dialog && dialog.isShowing()) dialog.setTitle(AssistantProfile.name(this));
                 });
             });
         }
@@ -691,21 +774,27 @@ public final class MainActivity extends Activity {
     @Override protected void onStop() {
         speaker.stop();
         cancelAnswer();
-        conversation.clear();
+        accepting = false;
+        gate.stop();
+        if (model.getState().getValue().getPage()==4 && settings.getVisibility()!=View.VISIBLE) model.page(3);
+        if (!isChangingConfigurations()) model.forgetSession();
+        else model.interrupt();
+        if (systemVoiceLaunched && WakeService.canHearCommand(this)) conversation.startTurn();
+        else conversation.clear();
+        if (suggestionConsent != null) suggestionConsent.dismiss();
         if (prompt != null) prompt.dismiss();
         if (voice != null) {
             voice.close();
             voice = null;
         }
-        if (getString(R.string.listening).contentEquals(status.getText())
-                || getString(R.string.voice_preparing).contentEquals(status.getText())) {
-            status.setText(R.string.ready);
-        }
+        model.notice("", "idle");
         super.onStop();
     }
 
     @Override protected void onDestroy() {
         if (!isChangingConfigurations() || !systemVoiceLaunched) finishSystemVoice();
+        main.removeCallbacksAndMessages(null);
+        gate.destroy();
         speaker.destroy();
         super.onDestroy();
     }

@@ -1,0 +1,13 @@
+<resources>
+    <string name="pref_hint">I can remember one music genre. Try “Remember I like lofi music”.</string>
+    <string name="pref_empty">No genre saved yet. Try “Remember I like jazz music”.</string>
+    <string name="pref_current">Your saved genre is %1$s. Try “Play my favorite music” or “Forget my favorite music”.</string>
+    <string name="pref_deleted">Music preference deleted.</string>
+    <string name="pref_forget">Delete the music preference saved on this device?</string>
+    <string name="pref_ask">Save %1$s as your favorite genre on this device? This replaces your previous choice.</string>
+    <string name="local_guess">Did you mean to ask “%1$s”?</string>
+    <string name="memory_off">History is off. Turn it on in your profile to keep online answers.</string>
+    <string name="memory_empty">No matching answer in the last seven days. Try “Search my history for Hanoi”.</string>
+    <string name="memory_result">Saved on %1$s. Information may have changed.\n%2$s\n%3$s</string>
+    <string name="memory_chat">Open Chat in Jovi to revisit saved answers.</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="ai_mic_ready">Permission granted. Tap Dictate to begin.</string>
+    <string name="ai_mic_denied">You can still type without microphone permission.</string>
+    <string name="ai_no_voice">No matching offline voice is available.</string>
+</resources>

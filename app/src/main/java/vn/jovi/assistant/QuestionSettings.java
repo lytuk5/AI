@@ -9,7 +9,7 @@ final class QuestionSettings {
 
     static boolean onlineEnabled(Context context) {
         return provider().equals(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(APPROVED, BuildConfig.AI_ENDPOINT.isEmpty() ? provider() : ""));
+                .getString(APPROVED, ""));
     }
 
     private static String provider() {

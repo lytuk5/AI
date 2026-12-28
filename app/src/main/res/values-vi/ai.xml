@@ -1,0 +1,5 @@
+<resources>
+    <string name="ai_mic_ready">Đã cấp quyền. Chạm nút giọng nói để bắt đầu.</string>
+    <string name="ai_mic_denied">Bạn vẫn có thể nhập bằng bàn phím khi chưa cấp quyền mic.</string>
+    <string name="ai_no_voice">Chưa có giọng đọc ngoại tuyến phù hợp.</string>
+</resources>

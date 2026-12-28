@@ -15,7 +15,7 @@ final class MessagePrivacy {
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
         String value = CommandParser.foldAccents(normalized)
                 .replaceAll("\\p{Cf}", "").replaceAll("[^\\p{L}\\p{N}]+", " ");
-        return FINANCIAL.matcher(value).find();
+        return FINANCIAL.matcher(value).find() || AppPolicy.paymentBrand(value);
     }
 
     static boolean fresh(long now, long readAt) {

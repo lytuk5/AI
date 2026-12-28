@@ -7,7 +7,6 @@
     <string name="action_youtube_help">Để tìm và mở một kết quả, hãy bật Trợ năng cho Jovi và cho phép YouTube. Bạn cũng có thể yêu cầu chỉ tìm video.</string>
     <string name="action_youtube_unknown">Bạn hãy nói tên video cần tìm và chọn kết quả từ 1 đến 5.</string>
     <string name="action_screen_protected">Bạn hãy tự thực hiện bước nhạy cảm này trên điện thoại.</string>
-    <string name="action_reminder">Jovi chưa hỗ trợ nhắc lịch. Bạn có thể yêu cầu đặt báo thức hoặc hẹn giờ.</string>
     <string name="action_youtube_sent">Đã chuyển yêu cầu tìm kiếm sang YouTube.</string>
     <string name="confirm_alarm">đặt báo thức lúc %1$s ngày %2$s</string>
     <string name="confirm_manual_alarm">mở Đồng hồ để bạn tự chọn %1$s ngày %2$s vì Android không thể đặt chính xác ngày này qua lệnh</string>

@@ -36,17 +36,28 @@ final class ClockInput {
             };
         }
 
+        boolean sameRequest(ZonedDateTime shown, ZonedDateTime confirmed) {
+            return shown.getZone().equals(confirmed.getZone())
+                    && shown.toLocalDate().equals(confirmed.toLocalDate())
+                    && date(shown).equals(date(confirmed))
+                    && canSet(shown) == canSet(confirmed);
+        }
+
         // Android's one-shot alarm intent only carries hour/minute. EXTRA_DAYS would repeat weekly.
         boolean canSet(ZonedDateTime now) {
-            if (day == Day.NEXT) return true;
             var target = date(now).atTime(time);
             if (now.getZone().getRules().getValidOffsets(target).size() != 1) return false;
             // Avoid the current minute and allow for a small handoff delay to Clock.
-            if (day == Day.TODAY) return target.atZone(now.getZone()).isAfter(now.plusSeconds(5));
+            if (target.toLocalDate().equals(now.toLocalDate())) return target.atZone(now.getZone()).isAfter(now.plusSeconds(5));
             // On the day clocks move back, the same display time can still occur again today.
             return now.toLocalTime().withSecond(0).withNano(0).isAfter(time)
                     && now.getZone().getRules().getValidOffsets(now.toLocalDate().atTime(time)).size() == 1;
         }
+    }
+
+    private static boolean meansNow(String command) {
+        return java.text.Normalizer.normalize(CommandParser.command(command), java.text.Normalizer.Form.NFC)
+                .contains("bây giờ");
     }
 
     private static String normalize(String command) {
@@ -87,7 +98,7 @@ final class ClockInput {
 
     static Alarm requestedAlarm(String command) {
         // “Bây giờ” means “now”. Accent folding alone would mistake it for “bảy giờ” (7 o’clock).
-        if (CommandParser.command(command).contains("bây giờ")) return null;
+        if (meansNow(command)) return null;
         String text = normalize(command);
         var prefix = ALARM.matcher(text);
         if (!prefix.find()) return null;
@@ -133,7 +144,7 @@ final class ClockInput {
     }
 
     static int timerSeconds(String command) {
-        if (CommandParser.command(command).contains("bây giờ")) return 0;
+        if (meansNow(command)) return 0;
         String text = normalize(command);
         var prefix = TIMER.matcher(text);
         if (!prefix.find()) return 0;

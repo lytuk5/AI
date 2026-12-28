@@ -1,0 +1,11 @@
+<resources>
+    <string name="pack_title">Ngôn ngữ nhận lệnh</string>
+    <string name="pack_auto">Theo ngôn ngữ Jovi</string>
+    <string name="pack_info">Đã có tiếng Việt và tiếng Anh (Mỹ). Nút nói chính hoạt động ngoại tuyến. Mic Android có thể dùng mạng. Giọng đọc do Android cung cấp.</string>
+    <string name="nickname_title">Biệt danh ứng dụng</string>
+    <string name="nickname_hint">Nhập tên ngắn, ví dụ bản đồ của tôi. Để trống để xóa. Jovi sẽ hỏi trước khi mở bằng biệt danh.</string>
+    <string name="nickname_invalid">Hãy chọn tên ngắn khác, tránh lệnh thao tác và thông tin tài khoản.</string>
+    <string name="app_review_open">Bạn muốn mở %1$s không?</string>
+    <string name="app_choose_match">Bạn muốn mở ứng dụng nào? Nhập hoặc nói số thứ tự.</string>
+    <string name="app_more_detail">Có nhiều kết quả. Bạn hãy nói tên cụ thể hơn.</string>
+</resources>

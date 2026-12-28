@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="type_command">Type a command</string>
-    <string name="offline_short">Offline</string>
-    <string name="system_short">Android mic</string>
     <string name="input_hint">Enter a command or question</string>
     <string name="reply_hint">Type your reply</string>
     <string name="run_command">Continue</string>
@@ -19,8 +17,6 @@
     <string name="action_confirm">Proceed with “%1$s”? Say “Confirm” or “Cancel”.</string>
     <string name="action_yes">Confirm</string>
     <string name="screen_help">Enable Accessibility and say “Jovi Jovi” in the app you want to control.</string>
-    <string name="search_info">Jovi looks up questions using %1$s. Turn this off in settings.</string>
-    <string name="search_off">Online search is off.</string>
     <string name="example_search">What is artificial intelligence?</string>
     <string name="example_battery">Battery level</string>
     <string name="usage_note">Say “Jovi Jovi” after enabling background listening. Unlock your phone to give commands. Jovi can open approved apps and answer questions about the time and battery directly.</string>

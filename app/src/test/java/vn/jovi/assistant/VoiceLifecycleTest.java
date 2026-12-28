@@ -38,9 +38,9 @@ public class VoiceLifecycleTest {
     }
 
     @Test public void restrictedVocabularyNeverReplacesAnotherCommand() {
-        assertTrue(VietnameseVoiceInput.mayUseOpenGrammar("Mở ứng dụng"));
-        assertFalse(VietnameseVoiceInput.mayUseOpenGrammar("Mở Lịch"));
-        assertFalse(VietnameseVoiceInput.mayUseOpenGrammar("Hủy"));
-        assertFalse(VietnameseVoiceInput.mayUseOpenGrammar("Đọc tin nhắn"));
+        assertTrue(OfflineVoiceInput.mayUseOpenGrammar("Mở ứng dụng"));
+        assertFalse(OfflineVoiceInput.mayUseOpenGrammar("Mở Lịch"));
+        assertFalse(OfflineVoiceInput.mayUseOpenGrammar("Hủy"));
+        assertFalse(OfflineVoiceInput.mayUseOpenGrammar("Đọc tin nhắn"));
     }
 }

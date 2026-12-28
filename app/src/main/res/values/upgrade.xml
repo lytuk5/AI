@@ -1,0 +1,19 @@
+<resources>
+    <string name="pace_slow">Slow</string>
+    <string name="pace_normal">Normal</string>
+    <string name="pace_fast">Fast</string>
+    <string name="example_music">Play chill music</string>
+    <string name="example_weather">Weather in Hanoi today?</string>
+    <string name="example_tomorrow">What about tomorrow?</string>
+    <string name="example_reminder">Remind me to bring a raincoat at 7 am tomorrow</string>
+    <string name="routine_review_hint">Review the bedtime routine in Jovi.</string>
+    <string name="ai_suggest">Suggest with AI</string>
+    <string name="ai_review">Send this phrase to %1$s for a Gemini suggestion? Avoid personal information.\n\n%2$s</string>
+    <string name="ai_preview">Review suggestion</string>
+    <string name="ai_confirm_send">Send this time</string>
+    <string name="ai_decline">No safe match. Try a sample command.</string>
+    <string name="ai_disabled_hint">Enable online search in settings first.</string>
+    <string name="ai_scope">AI can suggest a command for battery, volume, time, date, help or music.</string>
+    <string name="local_suggest">Suggest</string>
+    <string name="routine_unavailable">Could not open the bedtime routine. Try again.</string>
+</resources>

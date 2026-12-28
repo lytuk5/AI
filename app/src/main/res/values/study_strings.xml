@@ -1,0 +1,43 @@
+<resources>
+    <string name="study_title">Study with Jovi</string>
+    <string name="study_guide">Open an image, PDF, DOCX, PPTX, TXT, Markdown, CSV or TSV locally. Up to 20 MiB and 60,000 characters. Reads the first 12 PDF pages or text on the first 50 slides, skipping hidden slides. Check scanned text for errors.</string>
+    <plurals name="study_slides">
+        <item quantity="one">PPTX • %1$d of %2$d slide checked</item>
+        <item quantity="other">PPTX • %1$d of %2$d slides checked</item>
+    </plurals>
+    <string name="study_open">Open file</string>
+    <string name="study_camera">Take photo</string>
+    <string name="study_clear">Clear</string>
+    <string name="study_ready">Ready</string>
+    <string name="study_failed">Cannot read this file. Check access, file type and password protection.</string>
+    <string name="study_large">File is too large. Try a smaller file or image.</string>
+    <string name="study_empty">No text found. Try a clearer photo or a different document.</string>
+    <string name="study_reading">Reading on this device…</string>
+    <string name="study_camera_error">Could not open camera. Try opening a saved photo.</string>
+    <plurals name="study_pages">
+        <item quantity="one">PDF • %1$d of %2$d page</item>
+        <item quantity="other">PDF • %1$d of %2$d pages</item>
+    </plurals>
+    <string name="study_cut">Only the first 60,000 characters are available.</string>
+    <string name="study_labels">Possible image labels (English)</string>
+    <string name="study_summary">Key sentences</string>
+    <string name="study_quiz">Fill in the blanks</string>
+    <string name="study_answers">Show answers</string>
+    <string name="study_ask">Find relevant excerpts</string>
+    <string name="study_question">Ask about this document</string>
+    <string name="study_none">No relevant passage found. Try other keywords.</string>
+    <string name="study_translate">Translate</string>
+    <string name="study_consent">Translation runs locally. The first use may need an internet connection to download a language model (about 30 MB). Choose the language direction.</string>
+    <string name="study_translating">Preparing the model and translating…</string>
+    <string name="study_translation_error">Translation unavailable. Check your connection and free storage for the language model.</string>
+    <string name="study_original">Source text</string>
+    <string name="study_stop">Stop</string>
+    <string name="study_back">Back</string>
+    <string name="study_short">Too little text for this activity.</string>
+    <string name="study_confirm">Open shared content on this device?</string>
+    <string name="study_confirm_body">Only open documents from a trusted source.</string>
+    <string name="study_section">%1$s\n\n%2$s</string>
+    <string name="drag_name">⠿  %1$s</string>
+    <string name="pack_manage">%1$s  ·  %2$s</string>
+    <string name="study_previous">Still showing your previous document.</string>
+</resources>

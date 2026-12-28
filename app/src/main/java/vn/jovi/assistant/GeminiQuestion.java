@@ -36,48 +36,49 @@ final class GeminiQuestion {
         return answer.split("\\n(?:Nguồn|Sources?)\\s*[:：]", 2)[0].replaceAll("https?://\\S+", "").trim();
     }
 
-    private static String answer(Context context, String prompt, WebRequest request) throws Exception {
+    private static QuestionResult answer(Context context, String prompt, WebRequest request) throws Exception {
         var locale = context.getResources().getConfiguration().getLocales().get(0);
         return switch (QuestionRoute.classify(prompt)) {
-            case TIME -> context.getString(R.string.local_time,
-                    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(LocalDateTime.now()));
-            case DATE -> DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(LocalDateTime.now());
-            case INTRO -> context.getString(R.string.local_intro);
-            case HELP -> context.getString(R.string.local_help);
-            case PRIVATE, NONE -> context.getString(R.string.local_not_sent);
-            case TOO_LONG -> context.getString(R.string.ai_question_too_long);
+            case TIME -> QuestionResult.message(context.getString(R.string.local_time,
+                    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(LocalDateTime.now())));
+            case DATE -> QuestionResult.message(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(LocalDateTime.now()));
+            case INTRO -> QuestionResult.message(AssistantProfile.intro(context));
+            case HELP -> QuestionResult.message(context.getString(R.string.local_help));
+            case PRIVATE, NONE -> QuestionResult.message(context.getString(R.string.local_not_sent));
+            case TOO_LONG -> QuestionResult.message(context.getString(R.string.ai_question_too_long));
             case ONLINE -> {
                 String text = CommandParser.stripWakeWord(prompt);
-                if (SensitiveData.privateQuery(text)) yield context.getString(R.string.local_not_sent);
-                if (!QuestionSettings.onlineEnabled(context)) yield context.getString(R.string.online_disabled);
+                if (SensitiveData.privateQuery(text)) yield QuestionResult.message(context.getString(R.string.local_not_sent));
+                if (!QuestionSettings.onlineEnabled(context)) yield QuestionResult.message(context.getString(R.string.online_disabled));
                 if (!BuildConfig.AI_ENDPOINT.isEmpty()) {
                     byte[] body = new JSONObject().put("question", text).toString().getBytes(StandardCharsets.UTF_8);
                     String reply = WebAnswers.grounded(request.json(BuildConfig.AI_ENDPOINT, body),
                             locale.getLanguage().equals("vi"));
-                    yield reply == null ? context.getString(R.string.ai_no_answer) : reply;
+                    yield reply == null ? QuestionResult.message(context.getString(R.string.ai_no_answer))
+                            : QuestionResult.sourced(reply);
                 }
                 yield WebAnswers.lookup(context, request, text, locale);
             }
         };
     }
 
-    static FutureTask<Void> ask(Context context, Handler handler, String prompt, Consumer<String> result) {
+    static FutureTask<Void> ask(Context context, Handler handler, String prompt, Consumer<QuestionResult> result) {
         var request = new WebRequest();
         FutureTask<Void> task = new FutureTask<>(() -> {
-            String answer;
+            QuestionResult answer;
             try {
                 answer = answer(context, prompt, request);
             } catch (WebRequest.HttpError error) {
-                answer = context.getString(errorForStatus(error.status));
+                answer = QuestionResult.message(context.getString(errorForStatus(error.status)));
             } catch (SocketTimeoutException error) {
-                answer = context.getString(R.string.ai_timeout);
+                answer = QuestionResult.message(context.getString(R.string.ai_timeout));
             } catch (IOException error) {
-                answer = context.getString(R.string.ai_connection_error);
+                answer = QuestionResult.message(context.getString(R.string.ai_connection_error));
             } catch (Exception error) {
-                answer = context.getString(R.string.ai_failed);
+                answer = QuestionResult.message(context.getString(R.string.ai_failed));
             }
             if (!request.cancelled) {
-                String response = answer;
+                QuestionResult response = answer;
                 handler.post(() -> {
                     if (!request.cancelled) result.accept(response);
                 });

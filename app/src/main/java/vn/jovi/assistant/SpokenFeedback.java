@@ -17,7 +17,7 @@ final class SpokenFeedback {
 
     SpokenFeedback(Context context) {
         this.context = context;
-        tts = new TextToSpeech(context, result -> handler.post(() ->
+        tts = new TextToSpeech(context, result -> new Handler(Looper.getMainLooper()).post(() ->
                 ready = tts != null && result == TextToSpeech.SUCCESS));
     }
 
@@ -38,6 +38,10 @@ final class SpokenFeedback {
         ready = false;
     }
 
+    java.util.List<android.speech.tts.Voice> availableVoices() {
+        return ready && tts != null ? SpeechPace.voices(context, tts) : java.util.Collections.emptyList();
+    }
+
     void say(String message, Runnable end) {
         stop();
         if (!WakeService.canHearCommand(context)) return;
@@ -52,11 +56,8 @@ final class SpokenFeedback {
             stop();
             if (end != null && WakeService.canHearCommand(context)) end.run();
         };
-        String language = context.getResources().getConfiguration().getLocales().get(0).getLanguage();
-        var voices = tts.getVoices();
-        if (voices != null) for (var voice : voices) {
-            if (voice.isNetworkConnectionRequired() || !language.equals(voice.getLocale().getLanguage())
-                    || tts.setVoice(voice) != TextToSpeech.SUCCESS) continue;
+        for (var voice : availableVoices()) {
+            if (tts.setVoice(voice) != TextToSpeech.SUCCESS) continue;
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String utterance) {}
                 @Override public void onDone(String utterance) { if (name.equals(utterance)) handler.postDelayed(done, 250); }
@@ -64,7 +65,8 @@ final class SpokenFeedback {
             });
             WakeService.pauseForCommand();
             paused = true;
-            if (tts.speak(GeminiQuestion.spokenAnswer(message), TextToSpeech.QUEUE_FLUSH, null, name) == TextToSpeech.SUCCESS) {
+            SpeechPace.apply(context, tts);
+            if (tts.speak(GeminiQuestion.spokenAnswer(message), TextToSpeech.QUEUE_FLUSH, SpeechPace.parameters(context), name) == TextToSpeech.SUCCESS) {
                 handler.postDelayed(done, end != null ? 30000L : 100000L);
                 return;
             }

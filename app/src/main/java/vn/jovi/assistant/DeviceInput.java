@@ -3,10 +3,13 @@ package vn.jovi.assistant;
 import java.util.regex.Pattern;
 
 /** Full-phrase match so dictation, questions and negations never turn into device actions. */
-record DeviceInput(Kind kind, int percent) {
+record DeviceInput(Kind kind, int percent, String destination) {
+    DeviceInput(Kind kind, int percent) { this(kind, percent, null); }
     enum Kind {
         BATTERY, TORCH_ON, TORCH_OFF, WIFI_SETTINGS, BLUETOOTH_SETTINGS,
-        VOLUME_UP, VOLUME_DOWN, VOLUME_READ, VOLUME_SET, INVALID_VOLUME
+        VOLUME_UP, VOLUME_DOWN, VOLUME_READ, VOLUME_SET, INVALID_VOLUME,
+        PLAY, PAUSE, NEXT, PREVIOUS, BRIGHTNESS_SET, BRIGHTNESS_UP, BRIGHTNESS_DOWN,
+        INVALID_BRIGHTNESS, DIRECTIONS, INVALID_DESTINATION
     }
 
     private static final Pattern BATTERY = Pattern.compile(
@@ -27,6 +30,10 @@ record DeviceInput(Kind kind, int percent) {
                     + "|zero|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one hundred)"
                     + "(?: ?%| phan tram| percent)?");
 
+    private static final Pattern LIGHT = Pattern.compile(
+            "(?:(?:(?:dat|chinh|de|tang|giam) )?do sang(?: man hinh)?(?: len| xuong| ve| con| thanh)?"
+                    + "|(?:set )?(?:screen )?brightness(?: to)?) (.+)");
+
     private DeviceInput(Kind kind) {
         this(kind, -1);
     }
@@ -45,7 +52,12 @@ record DeviceInput(Kind kind, int percent) {
             return new DeviceInput(settings.group(1).equals("bluetooth")
                     ? Kind.BLUETOOTH_SETTINGS : Kind.WIFI_SETTINGS);
         }
-        var volume = SET_VOLUME.matcher(command);
+        String place = MapRequest.destination(phrase);
+        if (place != null) return place.isEmpty() ? new DeviceInput(Kind.INVALID_DESTINATION)
+                : new DeviceInput(Kind.DIRECTIONS, -1, place);
+        var light = LIGHT.matcher(command);
+        boolean brightness = light.matches();
+        var volume = SET_VOLUME.matcher(brightness ? "volume " + light.group(1) : command);
         if (volume.matches()) {
             int value = switch (volume.group(1)) {
                 case "khong", "zero" -> 0;
@@ -61,9 +73,17 @@ record DeviceInput(Kind kind, int percent) {
                 case "mot tram", "one hundred" -> 100;
                 default -> Integer.parseInt(volume.group(1));
             };
+            if (brightness) return value >= 5 && value <= 100
+                    ? new DeviceInput(Kind.BRIGHTNESS_SET, value) : new DeviceInput(Kind.INVALID_BRIGHTNESS);
             return value <= 100 ? new DeviceInput(Kind.VOLUME_SET, value) : new DeviceInput(Kind.INVALID_VOLUME);
         }
         return switch (command) {
+            case "phat tiep nhac", "tiep tuc phat nhac", "tiep tuc nghe nhac", "resume music", "resume media" -> new DeviceInput(Kind.PLAY);
+            case "tam dung nhac", "tam dung phat nhac", "pause music", "pause media" -> new DeviceInput(Kind.PAUSE);
+            case "bai tiep theo", "chuyen bai", "bai hat tiep theo", "next song", "next track" -> new DeviceInput(Kind.NEXT);
+            case "bai truoc", "bai hat truoc", "previous track", "previous song" -> new DeviceInput(Kind.PREVIOUS);
+            case "tang do sang", "tang do sang man hinh", "increase brightness", "brightness up" -> new DeviceInput(Kind.BRIGHTNESS_UP);
+            case "giam do sang", "giam do sang man hinh", "decrease brightness", "brightness down" -> new DeviceInput(Kind.BRIGHTNESS_DOWN);
             case "bat den pin", "mo den pin", "bat den flash", "bat flash", "flashlight on",
                     "turn on the flashlight", "turn on flashlight", "turn the flashlight on",
                     "turn on the torch", "turn on torch", "torch on" -> new DeviceInput(Kind.TORCH_ON);

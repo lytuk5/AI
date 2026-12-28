@@ -7,7 +7,6 @@
     <string name="action_youtube_help">To search and open a result, enable Jovi accessibility controls and allow YouTube. You can also ask to search only.</string>
     <string name="action_youtube_unknown">Say which video to find and select a result from 1 to 5.</string>
     <string name="action_screen_protected">Please handle this sensitive step directly on the phone.</string>
-    <string name="action_reminder">Calendar reminders are not available. You can ask me to set an alarm or a timer.</string>
     <string name="action_youtube_sent">I sent your search to YouTube.</string>
     <string name="confirm_alarm">set an alarm for %1$s on %2$s</string>
     <string name="confirm_manual_alarm">open Clock so you can manually set %1$s on %2$s because Android cannot schedule that exact date by command</string>

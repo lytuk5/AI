@@ -1,0 +1,46 @@
+<resources>
+    <string name="automation_title">Kịch bản tự động</string>
+    <string name="automation_intro">Chọn mẫu. Đổi mẫu sẽ bỏ thay đổi chưa lưu. Hãy thiết lập trước khi lái xe. Bạn cũng có thể nói “Chỉ đường đến chợ Bến Thành”.</string>
+    <string name="automation_select">Chọn mẫu</string>
+    <string name="automation_template">Mẫu · %1$s  ▾</string>
+    <string name="automation_battery">Kiểm tra pin</string>
+    <string name="automation_brightness">Độ sáng màn hình</string>
+    <string name="automation_light">Chỉnh độ sáng thành %1$d%%</string>
+    <string name="automation_media">Điều khiển nhạc</string>
+    <string name="automation_player">Nhạc · %1$s  ▾</string>
+    <string name="automation_route">Gửi điểm đến cho Google Maps</string>
+    <string name="automation_hint">Điểm đến (Jovi không lưu)</string>
+    <string name="automation_direction">Google Maps · %1$s</string>
+    <string name="automation_reset">Khôi phục mẫu này</string>
+    <string name="automation_confirm_reset">Xóa lựa chọn đã lưu của mẫu này và khôi phục mặc định?</string>
+    <string name="automation_help">Lưu riêng từng mẫu và xem lại trước mỗi lần chạy. Điểm đến không được lưu trong mẫu.</string>
+    <string name="automation_review_hint">Xem lại kịch bản trong Jovi.</string>
+    <string name="automation_partial">Các bước chạy độc lập. Nếu một bước thất bại, các bước khác vẫn chạy. Thay đổi đã thực hiện vẫn có hiệu lực.</string>
+    <string name="automation_listener">Điều khiển nhạc cần quyền truy cập thông báo cho Jovi. Quyền này cũng cho phép truy cập nội dung thông báo.</string>
+    <string name="automation_no_player">Hãy mở ứng dụng nghe nhạc trước.</string>
+    <string name="automation_control">Hãy cho phép Jovi điều khiển ứng dụng nghe nhạc hiện tại.</string>
+    <string name="automation_unsupported">Trình phát hiện chưa hỗ trợ thao tác này.</string>
+    <string name="automation_sent">Đã gửi yêu cầu đến trình phát hiện tại.</string>
+    <string name="automation_permission">Để chỉnh độ sáng, vào Quyền truy cập đặc biệt trên Android và cho phép Jovi sửa cài đặt hệ thống.</string>
+    <string name="automation_auto">Hãy tắt độ sáng tự động trong cài đặt để dùng bước này.</string>
+    <string name="automation_light_result">Độ sáng màn hình là %1$d%%.</string>
+    <string name="automation_invalid_place">Chọn một địa điểm công cộng, tránh thông tin riêng tư.</string>
+    <string name="automation_invalid_light">Chọn độ sáng từ 5 đến 100 phần trăm.</string>
+    <string name="automation_no_maps">Google Maps không khả dụng.</string>
+    <string name="automation_route_sent">Đã yêu cầu Google Maps tìm đường. Kiểm tra tuyến đường trước khi lái xe.</string>
+    <string-array name="automation_templates">
+        <item>Học tập</item>
+        <item>Ra ngoài</item>
+        <item>Tập luyện</item>
+        <item>Giải trí</item>
+        <item>Lái xe</item>
+        <item>Tùy chỉnh</item>
+    </string-array>
+    <string-array name="automation_operations">
+        <item>Bỏ qua</item>
+        <item>Phát tiếp nhạc</item>
+        <item>Tạm dừng nhạc</item>
+        <item>Bài tiếp theo</item>
+        <item>Bài trước</item>
+    </string-array>
+</resources>

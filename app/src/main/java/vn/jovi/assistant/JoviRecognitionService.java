@@ -11,16 +11,15 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 public final class JoviRecognitionService extends RecognitionService {
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private VietnameseVoiceInput input;
+    private OfflineVoiceInput input;
 
     @Override protected void onStartListening(Intent request, Callback callback) {
         String language = request.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE);
-        if (language == null) language = getResources().getConfiguration().getLocales().get(0).getLanguage();
-        if (!Locale.forLanguageTag(language).getLanguage().equals("vi")
+        VoicePack pack = language == null ? VoicePack.selected(this) : VoicePack.forTag(language);
+        if (pack == null
                 || getSystemService(KeyguardManager.class).isKeyguardLocked()) {
             fail(callback, SpeechRecognizer.ERROR_CLIENT);
             return;
@@ -29,7 +28,7 @@ public final class JoviRecognitionService extends RecognitionService {
             fail(callback, SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
             return;
         }
-        input = new VietnameseVoiceInput(this, handler, false, () -> {
+        input = new OfflineVoiceInput(this, handler, pack, false, () -> {
             try { callback.readyForSpeech(new Bundle()); }
             catch (RemoteException failure) { onCancel(callback); }
         }, null, phrase -> {

@@ -1,0 +1,9 @@
+<resources>
+    <string name="overlay_move">%1$s. Drag to move or tap to resize</string>
+    <string name="overlay_open">Open app</string>
+    <string name="overlay_open_error">Unable to open app</string>
+    <string name="overlay_collapse">Collapse</string>
+    <string name="overlay_expand">Expand</string>
+    <string name="overlay_stop">Stop speaking</string>
+    <string name="overlay_again">Speak again</string>
+</resources>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="pref_hint">Jovi chỉ ghi nhớ một thể loại nhạc. Thử nói “Ghi nhớ mình thích nhạc lofi”.</string>
+    <string name="pref_empty">Bạn chưa lưu thể loại nhạc. Thử nói “Ghi nhớ mình thích nhạc jazz”.</string>
+    <string name="pref_current">Thể loại đã lưu trên máy là %1$s. Bạn có thể nói “Bật nhạc yêu thích” hoặc “Quên nhạc yêu thích”.</string>
+    <string name="pref_deleted">Đã xóa sở thích nhạc.</string>
+    <string name="pref_forget">Xóa thể loại nhạc đã lưu trên thiết bị này?</string>
+    <string name="pref_ask">Lưu %1$s trên máy làm thể loại yêu thích? Lựa chọn này sẽ thay thế sở thích cũ.</string>
+    <string name="local_guess">Bạn có muốn hỏi “%1$s” không?</string>
+    <string name="memory_off">Lịch sử đang tắt. Bạn có thể bật trong phần Cá nhân hóa.</string>
+    <string name="memory_empty">Chưa có câu trả lời phù hợp trong lịch sử 7 ngày qua. Thử “Tìm trong lịch sử về Hà Nội”.</string>
+    <string name="memory_result">Từ lịch sử ngày %1$s, thông tin có thể đã thay đổi.\n%2$s\n%3$s</string>
+    <string name="memory_chat">Mở mục Hội thoại trong Jovi để xem lại câu trả lời đã lưu.</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="pace_slow">Chậm</string>
+    <string name="pace_normal">Vừa</string>
+    <string name="pace_fast">Nhanh</string>
+    <string name="example_music">Mình muốn nghe nhạc chill</string>
+    <string name="example_weather">Thời tiết hôm nay ở Hà Nội?</string>
+    <string name="example_tomorrow">Còn ngày mai?</string>
+    <string name="example_reminder">Nhắc mình mang áo mưa lúc 7 giờ sáng mai</string>
+    <string name="routine_review_hint">Hãy xem lại thói quen đi ngủ trong Jovi.</string>
+    <string name="ai_suggest">Gợi ý bằng AI</string>
+    <string name="ai_review">Gửi câu này đến %1$s để Gemini gợi ý lệnh? Hãy tránh thông tin riêng tư.\n\n%2$s</string>
+    <string name="ai_preview">Xem gợi ý</string>
+    <string name="ai_confirm_send">Gửi lần này</string>
+    <string name="ai_decline">Chưa tìm được lệnh phù hợp. Bạn thử một lệnh mẫu nhé.</string>
+    <string name="ai_disabled_hint">Hãy bật tra cứu trên mạng trong cài đặt trước.</string>
+    <string name="ai_scope">AI có thể gợi ý lệnh về pin, âm lượng, giờ, ngày, trợ giúp hoặc nhạc.</string>
+    <string name="local_suggest">Gợi ý lệnh</string>
+    <string name="routine_unavailable">Không mở được thói quen đi ngủ. Bạn hãy thử lại.</string>
+</resources>

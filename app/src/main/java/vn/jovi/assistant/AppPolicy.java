@@ -52,6 +52,14 @@ final class AppPolicy {
                 .replaceAll("").replace('đ', 'd');
     }
 
+    private static final Pattern PAYMENT_BRAND = Pattern.compile(
+            "\\b(?:zalo *pay|shopee *pay|vn *pay|mo *mo|viettel *money|pay *pal|google *wallet|"
+                    + "samsung *pay|apple *pay|viet *qr|smart *otp|vcb *digibank|acb *one)\\b");
+
+    static boolean paymentBrand(String words) {
+        return PAYMENT_BRAND.matcher(words).find();
+    }
+
     static boolean financialName(String value) {
         if (value == null) return false;
         String label = Normalizer.normalize(foldLabel(Normalizer.normalize(value, Normalizer.Form.NFKC)),
@@ -60,7 +68,7 @@ final class AppPolicy {
         String words = label.replaceAll("[^a-z0-9]+", " ");
         String compact = words.replace(" ", "");
         return FINANCIAL_PACKAGES.contains(label) || FINANCIAL_NAME.matcher(words).find()
-                || compact.contains("bank") || compact.contains("nganhang")
+                || paymentBrand(words) || compact.contains("bank") || compact.contains("nganhang")
                 || label.contains("银行") || label.contains("銀行") || label.contains("은행");
     }
 

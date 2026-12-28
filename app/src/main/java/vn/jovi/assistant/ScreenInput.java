@@ -4,7 +4,7 @@ import java.util.regex.Pattern;
 
 /** Recognizes a single, explicit command. Labels stay accent-sensitive and text stays verbatim. */
 record ScreenInput(Action action, String payload) {
-    enum Action { READ, CLICK, TYPE, UP, DOWN, LEFT, RIGHT, BACK, HOME, RECENTS }
+    enum Action { READ, SUMMARY, CLICK, TYPE, UP, DOWN, LEFT, RIGHT, BACK, HOME, RECENTS }
 
     private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern CLICK = Pattern.compile(
@@ -12,7 +12,26 @@ record ScreenInput(Action action, String payload) {
     private static final Pattern TYPE = Pattern.compile(
             "^(?:nhập|nhap|gõ|go|type|enter text) +(.+)$", FLAGS);
 
+    private static final String PERSON = "(?:toi|minh|em|anh|chi|tui|to)";
+    private static final String HELP = "(?:cho|giup|gium|dum) " + PERSON;
+    private static final String PREFIX = "(?:oi[, ]+)?(?:(?:hay|vui long|lam on|ban co the|" + HELP + ")[, ]+)?";
+    private static final String SUFFIX = "(?: " + HELP + ")?(?: nghe)?(?: duoc khong| nhe| nha| voi| di)?";
+    private static final String SCREEN = "(?:(?:toan bo |phan |cac )?(?:chu|van ban|noi dung|dong chu|doan chu) )?"
+            + "(?:(?:dang )?(?:hien thi |hien )?(?:tren |o ))?man hinh(?: nay| hien tai| cua toi| cua minh)?";
+    private static final Pattern READ = Pattern.compile(
+            PREFIX + "doc(?: to| thanh tieng| lai)?(?: " + HELP + ")? " + SCREEN + SUFFIX
+            + "|(?:please |can you |could you )?read(?: me)? (?:out |aloud )?(?:the |my |this )?"
+            + "(?:(?:text|words|content) on (?:the |my |this )?)?screen(?: text)?(?: aloud| for me| please)?");
+    private static final Pattern SUMMARIZE = Pattern.compile(
+            PREFIX + "tom tat(?: lai)?(?: " + HELP + ")? " + SCREEN + SUFFIX
+            + "|(?:please |can you |could you )?summari[sz]e (?:the |my |this )?"
+            + "(?:text on (?:the |my |this )?)?screen(?: for me| please)?");
+
     private ScreenInput(Action action) { this(action, ""); }
+
+    boolean readOnly() {
+        return action == Action.READ || action == Action.SUMMARY;
+    }
 
     boolean navigation() {
         return action == Action.BACK || action == Action.HOME || action == Action.RECENTS;
@@ -21,10 +40,12 @@ record ScreenInput(Action action, String payload) {
     static ScreenInput parse(String phrase) {
         String label = CommandParser.command(phrase);
         String folded = CommandParser.foldAccents(label);
+        if (READ.matcher(folded).matches()) return new ScreenInput(Action.READ);
+        if (SUMMARIZE.matcher(folded).matches()) return new ScreenInput(Action.SUMMARY);
         return switch (folded) {
-            case "doc man hinh", "doc chu tren man hinh", "doc noi dung man hinh",
-                    "doc noi dung tren man hinh", "doc van ban tren man hinh",
-                    "read screen", "read the screen", "read screen text" -> new ScreenInput(Action.READ);
+            case "tom tat bai viet", "tom tat bai viet nay", "tom tat bai viet dang doc",
+                    "tom tat trang nay", "summarize this article", "summarize this page",
+                    "summarise this page", "summarise this article" -> new ScreenInput(Action.SUMMARY);
             // Swipe names describe finger motion. Accessibility scroll actions describe the viewport.
             case "vuot len", "vuot len tren", "swipe up" -> new ScreenInput(Action.DOWN);
             case "vuot xuong", "vuot xuong duoi", "swipe down" -> new ScreenInput(Action.UP);

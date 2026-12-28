@@ -1,0 +1,3 @@
+<resources>
+    <string name="safety_dialer_changed">The default phone app changed. Please request the call again.</string>
+</resources>

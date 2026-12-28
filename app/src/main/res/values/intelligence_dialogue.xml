@@ -1,0 +1,5 @@
+<resources>
+    <string name="intelligence_review">Review the details on screen.</string>
+    <string name="intelligence_unavailable">Unable to open this feature.</string>
+    <string name="intelligence_clarify">What would you like me to check? Try battery, volume, time or date.</string>
+</resources>

@@ -1,0 +1,46 @@
+<resources>
+    <string name="automation_title">Routines</string>
+    <string name="automation_intro">Choose a template. Switching templates discards unsaved edits. Set up before driving. You can also say “Navigate to Ben Thanh Market”.</string>
+    <string name="automation_select">Choose a template</string>
+    <string name="automation_template">Template · %1$s  ▾</string>
+    <string name="automation_battery">Check battery</string>
+    <string name="automation_brightness">Screen brightness</string>
+    <string name="automation_light">Set brightness to %1$d%%</string>
+    <string name="automation_media">Media control</string>
+    <string name="automation_player">Media · %1$s  ▾</string>
+    <string name="automation_route">Send destination to Google Maps</string>
+    <string name="automation_hint">Destination (never saved by Jovi)</string>
+    <string name="automation_direction">Google Maps · %1$s</string>
+    <string name="automation_reset">Restore this template</string>
+    <string name="automation_confirm_reset">Delete saved choices for this template and restore defaults?</string>
+    <string name="automation_help">Save changes separately for each template. Review before each run. Destinations are excluded from saved choices.</string>
+    <string name="automation_review_hint">Review the routine in Jovi.</string>
+    <string name="automation_partial">Each step runs independently. If a step fails, the others will still run. Previous changes remain in effect.</string>
+    <string name="automation_listener">Media control needs notification access for Jovi. This also allows access to notification contents.</string>
+    <string name="automation_no_player">Open a media player first.</string>
+    <string name="automation_control">Allow control of the current player in Jovi first.</string>
+    <string name="automation_unsupported">The player does not support this action right now.</string>
+    <string name="automation_sent">Request sent to the current media player.</string>
+    <string name="automation_permission">In Android special app access, allow Jovi to modify system settings to adjust brightness.</string>
+    <string name="automation_auto">Switch off adaptive brightness manually to use this step.</string>
+    <string name="automation_light_result">Screen brightness is %1$d%%.</string>
+    <string name="automation_invalid_place">Choose a single public destination without private details.</string>
+    <string name="automation_invalid_light">Choose a brightness from 5 to 100 percent.</string>
+    <string name="automation_no_maps">Google Maps is unavailable.</string>
+    <string name="automation_route_sent">Directions requested in Google Maps. Check the route before driving.</string>
+    <string-array name="automation_templates">
+        <item>Study</item>
+        <item>Going out</item>
+        <item>Workout</item>
+        <item>Entertainment</item>
+        <item>Driving</item>
+        <item>Custom</item>
+    </string-array>
+    <string-array name="automation_operations">
+        <item>No action</item>
+        <item>Resume music</item>
+        <item>Pause music</item>
+        <item>Next track</item>
+        <item>Previous track</item>
+    </string-array>
+</resources>

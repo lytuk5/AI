@@ -1,0 +1,6 @@
+<resources>
+    <string name="reminder_format">Try “Remind me to bring an umbrella at 7 am tomorrow”. Include a title and a future time. Leave out private details.</string>
+    <string name="reminder_review">Open “%1$s” for %2$s in Calendar (%3$s)? Check the calendar account and alert before saving.</string>
+    <string name="reminder_calendar_missing">Set an allowed calendar app as the default event editor, then try again.</string>
+    <string name="reminder_editor_opened">Calendar draft requested. Choose an alert and tap Save in Calendar.</string>
+</resources>

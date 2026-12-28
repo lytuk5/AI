@@ -21,12 +21,83 @@ async function start(t, configuration) {
   const server = createJoviServer({ fetchGemini: () => assert.fail('unexpected request'), ...configuration }).listen(0, '127.0.0.1');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   await once(server, 'listening');
-  return (question, options = {}) => fetch('http://127.0.0.1:' + server.address().port + '/v1/question', {
+  return (question, options = {}, path = '/v1/question') => fetch('http://127.0.0.1:' + server.address().port + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ question }), ...options,
   });
 }
+
+function intent(ask, text, extra = {}) {
+  return ask('', { body: JSON.stringify({ text, ...extra }) }, '/v1/intent');
+}
+
+function enumResult(text) {
+  return { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] };
+}
+
+test('intent allows only a single enum, without search, tools or session data', async t => {
+  const labels = ['BATTERY', 'VOLUME', 'TIME', 'DATE', 'HELP', 'MUSIC_CHILL', 'MUSIC_FOCUS', 'NONE'];
+  const samples = ['Máy còn mấy phần trăm pin?', 'Volume level?', 'Mấy giờ rồi?', 'Ngày mấy rồi?',
+    'What can you do?', 'Tao muốn nghe nhạc chill.', 'Nhạc để học bài', 'Hello'];
+  let index = 0;
+  const ask = await start(t, {
+    apiKey: 'test-only', intentModel: 'gemini-test',
+    fetchGemini: async (url, options) => {
+      assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent');
+      const body = JSON.parse(options.body);
+      assert.equal(body.tools, undefined);
+      assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: samples[index] }] }]);
+      assert.equal(body.generationConfig.responseMimeType, 'text/x.enum');
+      assert.deepEqual(body.generationConfig.responseSchema.enum, labels);
+      assert.ok(body.generationConfig.maxOutputTokens <= 128);
+      return Response.json(enumResult(labels[index++]));
+    },
+  });
+  for (const [i, sample] of samples.entries()) {
+    const response = await intent(ask, sample);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { intent: labels[i] });
+  }
+});
+
+test('intent fails closed on arbitrary actions, partial and ambiguous output', async t => {
+  const good = enumResult('TIME').candidates[0];
+  const results = [
+    enumResult('CALL'), enumResult('TIME\nopen app'), enumResult('{"intent":"TIME"}'), {},
+    { candidates: [good, good] }, { candidates: [{ ...good, finishReason: 'MAX_TOKENS' }] },
+    { candidates: [good], promptFeedback: { blockReason: 'SAFETY' } },
+    { candidates: [{ ...good, content: { parts: [{ text: 'TIME' }, { text: 'DATE' }] } }] },
+    { candidates: [{ ...good, content: { parts: [{ thought: true, text: 'TIME' }] } }] },
+  ];
+  const ask = await start(t, { apiKey: 'test-only', fetchGemini: async () => Response.json(results.shift()) });
+  for (const _ of [...results]) assert.deepEqual(await (await intent(ask, 'Time?')).json(), { intent: 'NONE' });
+});
+
+test('intent privacy and format checks run before the quota shared with search', async t => {
+  let calls = 0;
+  const ask = await start(t, { apiKey: 'test-only', requestsPerMinute: 1,
+    fetchGemini: async () => { calls++; return answer('ok'); } });
+  for (const sample of ['Gọi cho Hoa', 'Nhắn tin cho An', 'Tin nhắn mới', 'Mật khẩu', 'o.t.p',
+    'Mã PIN', 'x@y.example', 'My phone number', 'Số tài khoản', '1234', 'x'.repeat(241), {}, false, null]) {
+    assert.equal((await intent(ask, sample)).status, 400, String(sample));
+  }
+  assert.equal((await intent(ask, 'Time?', { contacts: 'private' })).status, 400);
+  assert.equal(calls, 0);
+  assert.equal((await ask('Hello')).status, 200);
+  assert.equal((await intent(ask, 'Time?')).status, 429);
+  assert.equal(calls, 1);
+});
+
+test('intent timeout, missing credentials and provider failure never return a command', { timeout: 3000 }, async t => {
+  const disabled = await start(t, {});
+  assert.equal((await intent(disabled, 'Time?')).status, 503);
+  const ask = await start(t, { apiKey: 'test-only', timeoutMs: 30,
+    fetchGemini: async (_, { signal }) => { await once(signal, 'abort'); throw signal.reason; } });
+  const response = await intent(ask, 'Time?');
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'provider_failed' });
+});
 
 test('enables Search, sends only the question upstream, and returns supported text with citations', async t => {
   const text = 'Bầu trời có màu xanh.';

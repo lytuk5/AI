@@ -17,7 +17,7 @@ final class SensitiveData {
     private static final Pattern CREDENTIALS = Pattern.compile(
             "\\b(?:o ?t ?p\\p{Nd}*|password|passcode|passphrase|verification|one ?time(?: password| code)?"
                     + "|(?:security|activation|login|verification|authentication|confirmation|recovery|payment"
-                    + "|access|your) code|my pin|two factor|authenticator|api ?key|secret key|seed phrase"
+                    + "|access|your) code|my pin|pass word|pass code|refresh token|session token|client secret|two factor|authenticator|api ?key|secret key|seed phrase"
                     + "|recovery phrase|private key|(?:bearer|access) token|mat khau|ma (?:pin|kich hoat"
                     + "|xac minh|xac thuc|bao mat|dang nhap|giao dich|xac nhan|thanh toan|khoi phuc|dung mot lan"
                     + "|truy cap|cua ban|cua toi|cua minh)|khong chia se ma|khoa bi mat"
@@ -48,9 +48,12 @@ final class SensitiveData {
                     + "|eight|nine)(?: (?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four"
                     + "|five|six|seven|eight|nine)){5}\\b");
     private static final Pattern IDENTIFIER = Pattern.compile(
-            "[\\p{L}\\p{N}_.+-]@[\\p{L}\\p{N}]|\\b(?:sk-|ghp_|aiza)[a-z0-9_-]{12,}");
+            "[\\p{L}\\p{N}_.+-]@[\\p{L}\\p{N}]|\\b(?:sk-|gh[pousr]_|github_pat_|aiza|xox[baprs]-|akia|eyj)[a-z0-9_-]{12,}");
+    private static final Pattern PRIVATE_QUERY = Pattern.compile(
+            "[\\p{Cs}\\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]|\\b(?:bearer\\s+\\S{8,}"
+                    + "|(?:token|secret|sessionid|authorization)\\s*[:=]\\s*\\S+|(?:ftp|file|content)://)");
     private static final Pattern LOCAL_DATA = Pattern.compile(
-            "\\b(?:phone number|so dien thoai|tin nhan|danh ba|thong bao cua|lich su cuoc goi"
+            "\\b(?:my passport|my social security|so ho chieu|ma so thue ca nhan|ma sinh vien cua toi|phone number|so dien thoai|tin nhan|danh ba|thong bao cua|lich su cuoc goi"
                     + "|dia chi nha rieng|home address|gan toi|near me|nguoi nhan cua toi)\\b");
 
     private static String normalize(CharSequence text) {
@@ -61,7 +64,7 @@ final class SensitiveData {
     private static boolean matches(String original, boolean forSearch) {
         if (IDENTIFIER.matcher(original).find()) return true;
         String words = SEPARATORS.matcher(original).replaceAll(" ").trim();
-        if (forSearch && (original.contains("@") || words.isEmpty() || original.contains("http://") || original.contains("https://")
+        if (forSearch && (PRIVATE_QUERY.matcher(original).find() || original.contains("@") || words.isEmpty() || original.contains("http://") || original.contains("https://")
                 || LOCAL_DATA.matcher(words).find())) return true;
         return CREDENTIALS.matcher(words).find() || FINANCIAL.matcher(words).find()
                 || PERSONAL.matcher(words).find() || LONG_DIGITS.matcher(original).find()
@@ -80,6 +83,12 @@ final class SensitiveData {
     static boolean protectedContent(CharSequence text) {
         if (text == null || text.length() == 0) return false;
         return text.length() > 8192 || containsPrivateData(text, false);
+    }
+
+    // Provider prose may span several paragraphs. User input still has the strict query limit.
+    static boolean privateAnswer(String text) {
+        return text == null || text.length() > 3200 ||
+                containsPrivateData(text.replace('\n', ' ').replace('\r', ' '), true);
     }
 
     static boolean privateQuery(String text) {

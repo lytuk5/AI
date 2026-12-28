@@ -1,0 +1,7 @@
+<resources>
+    <style name="JoviMain" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/jovi_start</item>
+        <item name="android:windowSplashScreenBackground">#103A36</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/jovi_launcher</item>
+    </style>
+</resources>

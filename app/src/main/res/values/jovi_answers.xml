@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_time">It is %1$s.</string>
-    <string name="local_intro">Hi, I’m Jovi, your voice assistant. Ask me what I can do.</string>
-    <string name="local_help">Try “Open YouTube”, “Set a timer for 5 minutes” or “What time is it?”. I can also tell you the date offline.</string>
+    <string name="local_help">Try “Play chill music”, “Weather in Hanoi today?” then “What about tomorrow?”, or “Bedtime”. For a calendar draft, try “Remind me to bring a raincoat at 7 am tomorrow”.</string>
     <string name="local_not_sent">Jovi did not send this text to the online assistant.</string>
     <string name="ai_timeout">The online assistant took too long to respond. Please try again.</string>
     <string name="ai_connection_error">Unable to connect to the online assistant. Check your connection and try again.</string>

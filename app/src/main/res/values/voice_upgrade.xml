@@ -1,0 +1,22 @@
+<resources>
+    <string name="alias_title">Wake phrases and voice</string>
+    <string name="alias_examples">Try “Hey %1$s”, “%1$s %1$s” or “%1$s ơi”. The English model approximates “ơi” as “oy”. “Jovi Jovi” always works as a fallback.</string>
+    <string name="alias_default">Say “Jovi Jovi”. To try a different wake phrase, change the assistant name to Luna, Nova or Ruby.</string>
+    <string name="alias_unknown">“%1$s” is a display name only. Use “Jovi Jovi” or rename the assistant to Luna, Nova or Ruby.</string>
+    <string name="alias_enable">Also listen for this name when wake listening is on</string>
+    <string name="alias_try">Test wake phrase</string>
+    <string name="alias_instructions">Tests run locally for up to 7 seconds without running commands. You can test the name before enabling it.</string>
+    <string name="alias_loading">Preparing the local microphone test…</string>
+    <string name="alias_now">Say the wake phrase now, then pause.</string>
+    <string name="alias_default_ok">Recognized “Jovi Jovi”.</string>
+    <string name="alias_ok">Recognized your custom wake phrase.</string>
+    <string name="alias_miss">No match. Try again in a quiet place.</string>
+    <string name="alias_speed">Speaking rate</string>
+    <string name="alias_pitch">Pitch · %1$d%%</string>
+    <string name="alias_volume">Reply volume · %1$d%% of media volume</string>
+    <string name="alias_choose">Choose offline voice</string>
+    <string name="alias_sample">Play sample</string>
+    <string name="alias_auto">Automatic</string>
+    <string name="alias_no_voice">Offline voice unavailable. Wait a moment or install a voice for the app language in Android settings.</string>
+    <string name="alias_demo">Hello! How can I help you today?</string>
+</resources>

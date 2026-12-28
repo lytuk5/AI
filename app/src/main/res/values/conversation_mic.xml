@@ -1,0 +1,4 @@
+<resources>
+    <string name="conversation_mic_busy">Offline listening is unavailable. Check microphone access or try again.</string>
+    <string name="conversation_mic_empty">No speech recognized. Check the voice pack and try speaking closer to the microphone.</string>
+</resources>

@@ -60,6 +60,16 @@ class HealthActivity : ComponentActivity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         content.addView(status)
+        if (metric == null) HealthMetric.entries.forEach { choice ->
+            content.addView(Button(this).apply {
+                setText(choice.title)
+                setOnClickListener {
+                    if (WakeService.canHearCommand(this@HealthActivity))
+                        startActivity(Intent(this@HealthActivity, HealthActivity::class.java)
+                            .putExtra(HealthCommands.EXTRA_METRIC,choice.name))
+                }
+            })
+        }
         permissionsButton = Button(this)
         content.addView(permissionsButton)
         content.addView(Button(this).apply {

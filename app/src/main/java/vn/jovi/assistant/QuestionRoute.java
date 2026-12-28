@@ -6,6 +6,17 @@ import java.util.regex.Pattern;
 enum QuestionRoute {
     NONE, TIME, DATE, INTRO, HELP, ONLINE, TOO_LONG, PRIVATE;
 
+    private static final Pattern GREETING = Pattern.compile("(?:xin chao|chao|hello|hi)[ ,!]+(.+)");
+
+    static boolean greetsAssistant(String phrase, String displayName) {
+        if (displayName == null || displayName.isBlank()) return false;
+        var match = GREETING.matcher(CommandParser.foldAccents(CommandParser.command(phrase)));
+        if (!match.matches()) return false;
+        String name = CommandParser.foldAccents(java.text.Normalizer.normalize(
+                displayName, java.text.Normalizer.Form.NFC).toLowerCase(java.util.Locale.ROOT));
+        return match.group(1).equals(name.replaceFirst("\\.+$", ""));
+    }
+
     private static final Pattern TIME_QUERY = Pattern.compile(
             "(?:(?:bay gio|hien tai|gio) (?:la )?)?may gio(?: roi)?"
                     + "|what(?: is|'s) the time(?: now)?|what time is it(?: now)?");
@@ -14,7 +25,7 @@ enum QuestionRoute {
                     + "|what day is (?:it|today)|what(?: is|'s) (?:the date(?: today)?|today's date)");
     private static final Pattern INTRO_QUERY = Pattern.compile(
             "(?:(?:ban|em) )?(?:la ai|ten (?:la )?gi)|(?:xin )?chao(?: (?:ban|jovi))?|(?:hello|hi)(?: jovi)?"
-                    + "|who are you|what(?: is|'s) your name");
+                    + "|ten (?:cua )?ban (?:la )?gi|ban ten gi vay|minh goi ban la gi|who are you|what(?: is|'s) your name");
     private static final Pattern HELP_QUERY = Pattern.compile(
             "(?:(?:ban|em) )?(?:co the lam (?:duoc )?gi|lam duoc (?:nhung )?gi)"
                     + "|tro giup|huong dan(?: su dung(?: jovi)?)?|help|what can you do");
@@ -46,6 +57,7 @@ enum QuestionRoute {
         String spoken = CommandParser.stripWakeWord(phrase);
         String command = CommandParser.foldAccents(CommandParser.command(phrase));
         if (command.isEmpty()) return NONE;
+        if (MusicMemory.parse(phrase) != null || Recall.query(phrase) != null) return NONE;
         String direct = command.replaceFirst("^(?:cho (?:toi|minh) biet|tell me) ", "");
         if (TIME_QUERY.matcher(direct).matches()) return TIME;
         if (DATE_QUERY.matcher(direct).matches()) return DATE;
@@ -53,7 +65,13 @@ enum QuestionRoute {
         if (HELP_QUERY.matcher(direct).matches()) return HELP;
         if (SensitiveData.privateQuery(spoken)) return PRIVATE;
         if (CommandParser.isCancel(command) || ACTION.matcher(command).find()) return NONE;
-        boolean question = spoken.endsWith("?") || QUESTION_START.matcher(command).find()
+        if (ShortDialogue.incomplete(command) || CommandSession.negated(CommandParser.command(phrase))
+                || command.matches("(?:ghi chu|tao ghi chu|them ghi chu|so tay|viec hom nay|phan tich anh|tu dong hoa|kich ban|note|take a note|analy[sz]e image)\\b.*"))
+            return NONE;
+        // Bare date follow-ups must not fall through to a web search after context expires.
+        if (WeatherContext.followUp(command) && !WebSummary.weather(phrase)) return NONE;
+        boolean question = spoken.endsWith("?") || command.startsWith("will it rain ")
+                || QUESTION_START.matcher(command).find()
                 || command.matches(".*\\b(?:thoi tiet|nhiet do|bao nhieu|la o dau|la nhu the nao|la gi vay|weather)\\b.*")
                 || QUESTION_END.matcher(command).find()
                 || (command.endsWith(" khong") && (command.startsWith("co ") || command.contains(" co ")));

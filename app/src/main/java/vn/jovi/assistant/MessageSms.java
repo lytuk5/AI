@@ -20,6 +20,7 @@ final class MessageSms {
     static void addSettings(Activity activity, LinearLayout parent) {
         var toggle = new CheckBox(activity);
         toggle.setTag(PREF);
+        toggle.setFilterTouchesWhenObscured(true);
         toggle.setText(R.string.sms_enable);
         toggle.setChecked(enabled(activity));
         toggle.setOnClickListener(v -> {
@@ -94,7 +95,9 @@ final class MessageSms {
             SmsManager sms = manager(context, reviewed.subscriptionId());
             if (sms == null) return false;
             var parts = sms.divideMessage(body);
-            if (!body.equals(String.join("", parts)) || !granted(context)
+            if (!body.equals(String.join("", parts)) || !enabled(context)
+                    || !app.equals(Telephony.Sms.getDefaultSmsPackage(context))
+                    || !WakeService.canHearCommand(context)
                     || !reviewed.matches(SubscriptionManager.getDefaultSmsSubscriptionId(), parts.size())) return false;
             if (parts.size() == 1) sms.sendTextMessage(number, null, body, null, null);
             else sms.sendMultipartTextMessage(number, null, parts, null, null);

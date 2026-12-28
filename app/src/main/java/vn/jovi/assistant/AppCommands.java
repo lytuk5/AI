@@ -20,17 +20,32 @@ final class AppCommands {
     private static final Pattern OPEN_APP = Pattern.compile(
             "^(?:m[ởo](?: [ứu]ng d[ụu]ng)?|v[àa]o(?: [ứu]ng d[ụu]ng)?|open(?: (?:the )?app(?:lication)?)?) (.+)$");
 
+    static String label(String phrase) {
+        return OPEN_APP.matcher(CommandParser.command(phrase)).replaceFirst("$1");
+    }
+
     static boolean opensApp(String phrase) {
         return OPEN_APP.matcher(CommandParser.command(phrase)).matches();
     }
 
     // The only path allowed to launch an app without a confirmation.
     // Keep it separate from search, device commands and all other effects.
-    static void launchOnly(Context context, String phrase, Consumer<String> feedback, CommandLookup lookup) {
+    static void launchOnly(Context context, String phrase, Consumer<String> feedback, CommandLookup lookup,
+                           CommandSession session, Consumer<String> ask) {
         if (!WakeService.canHearCommand(context)) {
             feedback.accept(context.getString(R.string.wake_unlock));
         } else if (opensApp(phrase)) {
-            openApp(context, phrase, feedback, null, lookup);
+            String target = label(phrase);
+            if (CommandParser.appCommand(phrase).equals("open messages")) {
+                openApp(context, phrase, feedback, null);
+                return;
+            }
+            lookup.start(context, signal -> resolveLabel(context, target, signal), result -> {
+                if (result.blocked) feedback.accept(context.getString(R.string.app_policy_blocked));
+                else if (result.review && !result.matches.isEmpty())
+                    session.reviewApps(context, result.matches, ask, feedback);
+                else openResolved(context, result.matches, feedback);
+            }, feedback);
         } else {
             feedback.accept(context.getString(R.string.command_cancelled));
         }
@@ -46,10 +61,10 @@ final class AppCommands {
             return;
         }
         if (YouTubeSearch.handle(context, phrase, false, feedback)) return;
-        openApp(context, phrase, feedback, askQuestion, null);
+        openApp(context, phrase, feedback, askQuestion);
     }
 
-    private static void openApp(Context context, String phrase, Consumer<String> feedback, Consumer<String> askQuestion, CommandLookup lookup) {
+    private static void openApp(Context context, String phrase, Consumer<String> feedback, Consumer<String> askQuestion) {
         String command = CommandParser.appCommand(phrase);
         if (command.equals("open messages")) {
             Intent sms = AppPolicy.smsIntent();
@@ -88,11 +103,7 @@ final class AppCommands {
             } else if (askQuestion != null && !open && GeminiQuestion.isQuestion(phrase)) {
                 askQuestion.accept(CommandParser.stripWakeWord(phrase));
             } else {
-                if (lookup != null && open) {
-                    String label = OPEN_APP.matcher(originalCommand).replaceFirst("$1");
-                    lookup.start(context, signal -> resolveLabel(context, label, signal),
-                            matches -> openResolved(context, matches, feedback), feedback);
-                } else feedback.accept(context.getString(R.string.unsupported, phrase));
+                feedback.accept(context.getString(R.string.unsupported, phrase));
             }
         }
         else feedback.accept(context.getString(R.string.app_missing));
@@ -130,7 +141,9 @@ final class AppCommands {
         };
     }
 
-    private static Map<String, ResolveInfo> resolveLabel(Context context, String target,
+    private record Resolution(Map<String, ResolveInfo> matches, boolean review, boolean blocked) {}
+
+    private static Resolution resolveLabel(Context context, String target,
             android.os.CancellationSignal signal) {
         String label = AppPolicy.normalizeLabel(target);
         String foldedLabel = AppPolicy.foldLabel(label);
@@ -139,6 +152,15 @@ final class AppCommands {
         Map<String, ResolveInfo> exact = new LinkedHashMap<>();
         Map<String, ResolveInfo> folded = new LinkedHashMap<>();
         String alias = systemAlias(label);
+        String canonical = AppNames.alias(label);
+        String official = AppNames.official(canonical);
+        boolean known = !canonical.isEmpty();
+        boolean allowedTypo = AppNames.safe(label);
+        var suggestions = new LinkedHashMap<String, ResolveInfo>();
+        var named = new LinkedHashMap<String, ResolveInfo>();
+        var variants = new LinkedHashMap<String, ResolveInfo>();
+        var direct = new LinkedHashMap<String, ResolveInfo>();
+        boolean blocked = AppPolicy.financialName(label);
         Map<String, ResolveInfo> systemMatches = new LinkedHashMap<>();
         for (ResolveInfo result : manager.queryIntentActivities(launcher, 0)) {
             signal.throwIfCanceled();
@@ -146,6 +168,23 @@ final class AppCommands {
             String name = result.activityInfo.packageName;
             String activityLabel = result.loadLabel(manager).toString();
             String appLabel = result.activityInfo.applicationInfo.loadLabel(manager).toString();
+            boolean exactLabel = AppPolicy.normalizeLabel(activityLabel).equals(label) || AppPolicy.normalizeLabel(appLabel).equals(label);
+            boolean accentMatch = AppPolicy.foldLabel(activityLabel).equals(foldedLabel) || AppPolicy.foldLabel(appLabel).equals(foldedLabel);
+            boolean trusted = known && (name.equals(official) || (canonical.equals("TikTok")
+                    && java.util.Arrays.asList(TikTokService.PACKAGES).contains(name)));
+            if (trusted) direct.putIfAbsent(name, result);
+            if (exactLabel) exact.putIfAbsent(name, result);
+            else if (accentMatch) folded.putIfAbsent(name, result);
+            if (allowedTypo || known) {
+                String shortName = allowedTypo ? AppNicknames.get(context, name) : "";
+                if (!shortName.isEmpty() && AppPolicy.foldLabel(shortName).equals(foldedLabel))
+                    named.putIfAbsent(name, result);
+                if (known && (trusted || canonical.equalsIgnoreCase(activityLabel) || canonical.equalsIgnoreCase(appLabel)
+                        || (canonical+" Lite").equalsIgnoreCase(appLabel) || (canonical+" Lite").equalsIgnoreCase(activityLabel)))
+                    variants.putIfAbsent(name, result);
+                if (!known && (AppNames.close(label, activityLabel) || AppNames.close(label, appLabel)))
+                    suggestions.putIfAbsent(name, result);
+            }
             int system = android.content.pm.ApplicationInfo.FLAG_SYSTEM
                     | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP;
             if (!alias.isEmpty() && (result.activityInfo.applicationInfo.flags & system) != 0
@@ -153,18 +192,43 @@ final class AppCommands {
                     || alias.equals(systemAlias(appLabel)))) {
                 systemMatches.putIfAbsent(name, result);
             }
-            if (AppPolicy.normalizeLabel(activityLabel).equals(label) || AppPolicy.normalizeLabel(appLabel).equals(label)) {
-                exact.putIfAbsent(name, result);
-            } else if (AppPolicy.foldLabel(activityLabel).equals(foldedLabel)
-                    || AppPolicy.foldLabel(appLabel).equals(foldedLabel)) {
-                folded.putIfAbsent(name, result);
+        }
+        boolean review = false;
+        Map<String,ResolveInfo> matches;
+        if (!systemMatches.isEmpty()) matches = systemMatches;
+        else if (known) {
+            // Never silently substitute a similarly named package for a known brand.
+            matches = variants;
+            review = direct.isEmpty() || !canonical.equalsIgnoreCase(label);
+        } else if (!exact.isEmpty()) matches = exact;
+        else if (!folded.isEmpty()) matches = folded;
+        else {
+            matches = suggestions;
+            review = true;
+        }
+        if (!named.isEmpty()) {
+            if (matches == suggestions) matches.clear();
+            matches.putAll(named);
+            review = true;
+        }
+        boolean hadMatches = !matches.isEmpty();
+        var it = matches.keySet().iterator();
+        while (it.hasNext()) {
+            signal.throwIfCanceled();
+            String pkg = it.next();
+            if (!AppPolicy.canLaunch(context,pkg)) {
+                it.remove();
+                if (direct.containsKey(pkg)) blocked = true;
             }
         }
-
-        return !systemMatches.isEmpty() ? systemMatches : exact.isEmpty() ? folded : exact;
+        return new Resolution(matches, review || matches.size()>1, blocked || (hadMatches && matches.isEmpty()));
     }
 
-    private static void openResolved(Context context, Map<String, ResolveInfo> matches, Consumer<String> feedback) {
+    static void openResolved(Context context, Map<String, ResolveInfo> matches, Consumer<String> feedback) {
+        if (!WakeService.canHearCommand(context)) {
+            feedback.accept(context.getString(R.string.wake_unlock));
+            return;
+        }
         PackageManager manager = context.getPackageManager();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         if (matches.isEmpty()) {

@@ -8,7 +8,6 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.text.Normalizer;
 import java.util.ArrayDeque;
-import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -17,7 +16,6 @@ import vn.jovi.assistant.ScreenInput.Action;
 
 final class ScreenCommands {
     private static final int MAX_NODES = 800;
-    private static final int MAX_READ_LENGTH = 500;
 
     static boolean handles(String phrase) {
         return ScreenInput.parse(phrase) != null;
@@ -34,7 +32,8 @@ final class ScreenCommands {
         if (command == null) return false;
 
         boolean vi = "vi".equals(service.getResources().getConfiguration().getLocales().get(0).getLanguage());
-        if (root == null || expected == null || blockedPackage(root.getPackageName()) || !permitted(service, root, root, command.action() == Action.READ)) {
+        if (root == null || expected == null || blockedPackage(root.getPackageName())
+                || !permitted(service, root, root, command.readOnly())) {
             feedback.accept(service.getString(R.string.screen_unavailable));
             return true;
         }
@@ -60,13 +59,14 @@ final class ScreenCommands {
 
         var queue = new ArrayDeque<AccessibilityNodeInfo>();
         queue.add(root);
-        var labels = new LinkedHashSet<String>();
+        var readout = command.readOnly() ? new ScreenReadout() : null;
+        boolean summarize = command.action() == Action.SUMMARY;
+        var bounds = new android.graphics.Rect();
         var packageName = root.getPackageName();
         AccessibilityNodeInfo target = null;
         AccessibilityNodeInfo clickDestination = null;
         int matches = 0;
         int inspected = 1;
-        int readLength = 0;
         boolean truncated = false;
         while (!queue.isEmpty()) {
             var node = queue.remove();
@@ -79,16 +79,13 @@ final class ScreenCommands {
             }
 
             switch (command.action()) {
-                case READ -> {
-                    if (!node.isEditable()) {
-                        String label = value(node.getText());
-                        String visible = label.isEmpty() ? value(node.getContentDescription()) : label;
-                        if (!visible.isEmpty()) {
-                            int remaining = MAX_READ_LENGTH - readLength - 2;
-                            if (remaining <= 0) break;
-                            String excerpt = visible.length() > remaining ? visible.substring(0, remaining) : visible;
-                            if (labels.add(excerpt)) readLength += excerpt.length() + 2;
-                        }
+                case READ, SUMMARY -> {
+                    if (node.isEditable() || node.isShowingHintText()) break;
+                    node.getBoundsInScreen(bounds);
+                    if (!bounds.isEmpty() && !readout.add(bounds.top, bounds.left, node.getText(),
+                            node.getContentDescription(), summarize)) {
+                        feedback.accept(service.getString(R.string.screen_unavailable));
+                        return true;
                     }
                 }
                 case CLICK -> {
@@ -127,16 +124,26 @@ final class ScreenCommands {
                     break;
                 }
                 var child = node.getChild(i);
-                if (child != null) queue.add(child);
+                if (child == null) {
+                    truncated = true;
+                    break;
+                }
+                queue.add(child);
             }
             if (truncated) break;
         }
 
-        if (command.action() == Action.READ) {
-            if (truncated || !canActNow(service, root, expected, true)) failed(vi, feedback);
-            else feedback.accept(labels.isEmpty()
-                    ? (vi ? "Không tìm thấy nội dung có thể đọc." : "There is no readable content.")
-                    : String.join(". ", labels));
+        if (command.readOnly()) {
+            if (truncated) {
+                failed(vi, feedback);
+                return true;
+            }
+            String result = readout.extract(summarize, vi);
+            if (result == null) feedback.accept(service.getString(R.string.screen_unavailable));
+            else if (!canActNow(service, root, expected, true)) failed(vi, feedback);
+            else if (result.isEmpty()) feedback.accept(service.getString(summarize
+                    ? R.string.screen_too_short : R.string.screen_no_text));
+            else feedback.accept(summarize ? service.getString(R.string.screen_highlights, result) : result);
             return true;
         }
         if (matches > 1) {
@@ -167,8 +174,7 @@ final class ScreenCommands {
         return current != null && root.equals(current)
                 && ScreenSafety.sameWindow(root.getWindowId(), value(root.getPackageName()),
                         current.getWindowId(), value(current.getPackageName()))
-                && service.getSystemService(android.os.PowerManager.class).isInteractive()
-                && !service.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()
+                && WakeService.canHearCommand(service)
                 && (readOnly ? AppPolicy.canReadScreen(service, value(current.getPackageName()))
                              : AppPolicy.canControl(service, value(current.getPackageName())))
                 && !sensitive(current);
@@ -276,7 +282,7 @@ final class ScreenCommands {
         if (inputClass == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) return true;
-        return ScreenSafety.sensitiveText(node.getText()) || ScreenSafety.sensitiveText(node.getContentDescription())
+        return ScreenSafety.sensitiveText(node.getPaneTitle()) || ScreenSafety.sensitiveText(node.getText()) || ScreenSafety.sensitiveText(node.getContentDescription())
                 || ScreenSafety.sensitiveText(node.getHintText())
                 || ScreenSafety.sensitiveText(ScreenSafety.resourceWords(node.getViewIdResourceName()));
     }

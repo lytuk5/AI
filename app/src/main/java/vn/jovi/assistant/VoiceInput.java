@@ -2,6 +2,7 @@ package vn.jovi.assistant;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,11 +11,12 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 
 import java.lang.ref.WeakReference;
+import java.text.Normalizer;
 import java.util.List;
-
 import java.util.function.Consumer;
 
 final class VoiceInput {
+    private static final float MIN_CONFIDENCE = .35f;
     private static WeakReference<VoiceInput> active = new WeakReference<>(null);
     private final Context context;
     private final boolean appCommands;
@@ -22,7 +24,7 @@ final class VoiceInput {
     private Runnable timeout;
     private Runnable lockCheck;
     private SpeechRecognizer recognizer;
-    private VietnameseVoiceInput vietnamese;
+    private OfflineVoiceInput offline;
 
     VoiceInput(Context context) {
         this(context, context instanceof MainActivity);
@@ -49,22 +51,18 @@ final class VoiceInput {
             return;
         }
         active = new WeakReference<>(this);
-        boolean useVietnamese = "vi".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage());
-        boolean retryOffline = useVietnamese && preferAndroid;
-        if (useVietnamese && !preferAndroid) {
+        if (!preferAndroid) {
             startOffline(ready, partial, result, error);
             return;
         }
-        Consumer<String> failed = message -> {
-            close();
-            error.accept(message);
-        };
-        Consumer<String> unavailable = retryOffline ? ignored -> {
+        Consumer<String> unavailable = ignored -> {
             active = new WeakReference<>(this);
-            startOffline(ready, partial, result, failed);
-        } : failed;
+            startOffline(ready, partial, result, error);
+        };
         try {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
+            } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
                 recognizer = SpeechRecognizer.createSpeechRecognizer(context);
             }
         } catch (RuntimeException failure) {
@@ -75,7 +73,7 @@ final class VoiceInput {
             return;
         }
         SpeechRecognizer session = recognizer;
-        boolean[] spoke = {false};
+        Turn turn = new Turn();
         WakeService.pauseForCommand();
         lockCheck = new Runnable() {
             @Override public void run() {
@@ -86,27 +84,33 @@ final class VoiceInput {
         timeout = () -> {
             if (!canContinue(session, error)) return;
             close();
-            (spoke[0] ? failed : unavailable).accept(context.getString(R.string.voice_timeout));
+            // Never restart the microphone for another full window after a silent turn.
+            (turn.mayFallBack() ? unavailable : error).accept(context.getString(R.string.voice_timeout));
         };
         handler.postDelayed(timeout, 12000);
         RecognitionListener listener = new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle extras) {
-                if (canContinue(session, error)) ready.run();
+                if (canContinue(session, error) && !turn.ready && !turn.ended) {
+                    turn.ready = true;
+                    ready.run();
+                }
             }
             @Override public void onBeginningOfSpeech() {
-                if (recognizer == session && !spoke[0] && timeout != null) {
-                    spoke[0] = true;
+                if (recognizer == session && !turn.spoke && !turn.ended && timeout != null) {
+                    turn.spoke = true;
                     handler.removeCallbacks(timeout);
                     handler.postDelayed(timeout, 12000);
                 }
             }
-            @Override public void onRmsChanged(float rms) {}
+            @Override public void onRmsChanged(float rms) {
+                if (recognizer == session && !turn.ended && Float.isFinite(rms)) HomeUi.meter((rms + 2f)/12f);
+            }
             @Override public void onBufferReceived(byte[] buffer) {}
-            @Override public void onEndOfSpeech() {}
+            @Override public void onEndOfSpeech() { turn.ended = true; }
             @Override public void onPartialResults(Bundle extras) {
-                if (extras == null || !canContinue(session, error)) return;
-                String phrase = firstPhrase(extras.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION));
-                if (phrase != null) {
+                if (extras == null || turn.ended || !canContinue(session, error)) return;
+                String phrase = transcript(extras, false);
+                if (turn.newPreview(phrase)) {
                     onBeginningOfSpeech(); // Some providers only report a partial transcript.
                     if (partial != null) partial.accept(phrase);
                 }
@@ -122,11 +126,12 @@ final class VoiceInput {
                     case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                          SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> R.string.voice_language;
                     case SpeechRecognizer.ERROR_AUDIO, SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-                         SpeechRecognizer.ERROR_SERVER,
+                         SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS,
+                         SpeechRecognizer.ERROR_CLIENT,
                          SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> R.string.voice_busy;
                     default -> R.string.no_command;
                 };
-                if (retryOffline && !spoke[0] && message != R.string.permission_hint && message != R.string.no_command) {
+                if (turn.mayFallBack() && message != R.string.permission_hint && message != R.string.no_command) {
                     unavailable.accept(context.getString(message));
                 } else {
                     error.accept(context.getString(message));
@@ -135,9 +140,7 @@ final class VoiceInput {
             @Override public void onResults(Bundle extras) {
                 if (!canContinue(session, error)) return;
                 close();
-                var phrases = extras == null ? null
-                        : extras.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                String phrase = firstPhrase(phrases);
+                String phrase = transcript(extras, true);
                 if (phrase == null) {
                     error.accept(context.getString(R.string.no_command));
                 } else {
@@ -154,7 +157,8 @@ final class VoiceInput {
         }
         Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, useVietnamese ? "vi-VN" : "en-US")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, VoicePack.selected(context).tag)
+                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial != null);
         WakeService.whenMicrophoneReleased(handler, () -> canContinue(session, error),
                 () -> startRecognition(session, request, unavailable), () -> {
@@ -173,14 +177,14 @@ final class VoiceInput {
 
     private void startOffline(Runnable ready, Consumer<String> partial, Consumer<String> result,
                               Consumer<String> error) {
-        vietnamese = new VietnameseVoiceInput(context, handler, appCommands, ready, partial, phrase -> {
+        offline = new OfflineVoiceInput(context, handler, VoicePack.selected(context), appCommands, ready, partial, phrase -> {
             close();
             result.accept(phrase);
         }, message -> {
             close();
             error.accept(message);
         });
-        vietnamese.start();
+        offline.start();
     }
 
     private void startRecognition(SpeechRecognizer session, Intent request, Consumer<String> error) {
@@ -195,14 +199,58 @@ final class VoiceInput {
 
     static String command(String phrase) { return CommandParser.command(phrase); }
 
-    static String firstPhrase(List<String> phrases) {
-        if (phrases != null) {
-            for (String phrase : phrases) {
-                if (phrase != null && !phrase.trim().isEmpty()) return phrase;
+    static boolean canRetryAfterTimeout(boolean ready, boolean spoke) {
+        return !ready && !spoke;
+    }
+
+    // Per Android recognition request. Interim text is display-only, even if the final result is empty.
+    static final class Turn {
+        boolean ready, spoke, ended;
+        private String preview;
+
+        boolean newPreview(String phrase) {
+            if (ended || phrase == null || phrase.equals(preview)) return false;
+            preview = phrase;
+            return true;
+        }
+
+        boolean mayFallBack() {
+            return !ended && preview == null && canRetryAfterTimeout(ready, spoke);
+        }
+    }
+
+    private static String transcript(Bundle extras, boolean complete) {
+        if (extras == null) return null;
+        try {
+            return firstPhrase(extras.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION),
+                    complete ? extras.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES) : null);
+        } catch (RuntimeException invalidProviderData) {
+            // No provider data in logs, and no command on malformed input.
+            return null;
+        }
+    }
+
+    static String firstPhrase(List<String> phrases) { return firstPhrase(phrases, null); }
+
+    // Preserve provider order. A weak first result must never promote an alternative command.
+    static String firstPhrase(List<String> phrases, float[] confidence) {
+        if (phrases == null) return null;
+        for (int i = 0; i < phrases.size(); i++) {
+            String phrase = phrases.get(i);
+            if (phrase == null || phrase.trim().isEmpty()) continue;
+            String normalized = Normalizer.normalize(phrase.trim(), Normalizer.Form.NFC);
+            if (confidence != null && i < confidence.length) {
+                float score = confidence[i];
+                // Android specifies -1 for unavailable confidence. Providers may omit the array.
+                if (score != -1f && !(score >= MIN_CONFIDENCE && score <= 1f)
+                        && !CommandParser.isCancel(command(normalized))) return null;
             }
+            return normalized;
         }
         return null;
     }
+
+    static boolean inUse() { return active.get() != null; }
 
     static void closeActive() {
         VoiceInput current = active.get();
@@ -211,9 +259,9 @@ final class VoiceInput {
 
     void close() {
         if (active.get() == this) active.clear();
-        if (vietnamese != null) {
-            vietnamese.cancel();
-            vietnamese = null;
+        if (offline != null) {
+            offline.cancel();
+            offline = null;
         }
         if (timeout != null) {
             handler.removeCallbacks(timeout);

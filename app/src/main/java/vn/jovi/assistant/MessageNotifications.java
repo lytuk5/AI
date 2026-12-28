@@ -23,6 +23,12 @@ import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.regex.Pattern;
 
 public final class MessageNotifications extends NotificationListenerService {
     // NotificationListenerService callbacks, ReaderActivity and voice commands run on the main thread.
@@ -116,6 +122,91 @@ public final class MessageNotifications extends NotificationListenerService {
     record Read(String key, String packageName, long posted, String app, String conversation,
                 String text, Endpoint endpoint) {}
     record ReplyTarget(String key, String packageName, long posted, String app, String conversation, long readAt) {}
+
+    record SummaryThread(String key, String label, String text) {
+        @Override public String toString() { return "SummaryThread[redacted]"; }
+    }
+
+    // Only the foreground picker calls this. No reply capability or mutable session is created.
+    static List<SummaryThread> summaryThreads(Context context) {
+        var service = connected.get();
+        try {
+            if (service == null || !WakeService.canHearCommand(context) || !service.accessible())
+                return Collections.emptyList();
+            var items = service.getActiveNotifications();
+            if (items == null) return Collections.emptyList();
+            Arrays.sort(items, Comparator.nullsLast(Comparator.comparingLong(StatusBarNotification::getPostTime).reversed()));
+            var threads = new ArrayList<SummaryThread>();
+            for (var item : items) {
+                if (item == null || threads.size() >= 25) break;
+                try {
+                    var thread = service.summaryThread(item);
+                    if (thread != null) threads.add(thread);
+                } catch (RuntimeException malformed) {
+                    // Isolate malformed notification extras from other conversations.
+                }
+            }
+            if (connected.get() == service && service.accessible()) return Collections.unmodifiableList(threads);
+        } catch (RuntimeException unavailable) {
+            // A disconnected listener or a revoked grant means no messages.
+        }
+        return Collections.emptyList();
+    }
+
+    private SummaryThread summaryThread(StatusBarNotification item) {
+        String app = appName(item);
+        if (app == null) return null;
+        Notification notification = item.getNotification();
+        // The same checks as the reader also apply to the most recent message.
+        if (preview(notification) == null) return null;
+        var style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
+        var title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
+        var turns = new ArrayList<Turn>();
+        if (style != null && !style.getMessages().isEmpty()) {
+            if (style.getConversationTitle() != null) title = style.getConversationTitle();
+            for (var message : style.getMessages()) {
+                var sender = message.getPerson();
+                if (sender == null) continue; // Only attributed messages eligible for the reader.
+                turns.add(new Turn(message.getTimestamp(), sender.getName(), message.getText()));
+            }
+        } else {
+            turns.add(new Turn(item.getPostTime(), title, notification.extras.getCharSequence(Notification.EXTRA_TEXT)));
+        }
+        return formatThread(item.getKey(), app, title, turns);
+    }
+
+    record Turn(long time, CharSequence sender, CharSequence body) {}
+    private static final Pattern BREAKS = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+");
+
+    private static String inline(CharSequence value) {
+        return value == null ? "" : BREAKS.matcher(value).replaceAll(" ").trim();
+    }
+
+    static SummaryThread formatThread(String key, String app, CharSequence title, List<Turn> turns) {
+        if (key == null || turns.isEmpty() || turns.size() > 25) return null;
+        String name = inline(title);
+        String label = name.isEmpty() ? app : app + " · " + name;
+        if (MessagePrivacy.protectedText(label) || (title != null && MessagePrivacy.protectedText(title.toString())))
+            return null;
+        var ordered = new ArrayList<>(turns);
+        ordered.sort(Comparator.comparingLong(Turn::time));
+        var text = new StringBuilder();
+        for (var turn : ordered) {
+            if (turn.body() == null || turn.body().length() > 3000 ||
+                    (turn.sender() != null && turn.sender().length() > 3000)) return null;
+            String body = inline(turn.body());
+            if (body.isEmpty()) return null;
+            String sender = inline(turn.sender());
+            String line = sender.isEmpty() ? body : sender + ": " + body;
+            // Check both representations, including secrets split by invisible formatting.
+            if (MessagePrivacy.protectedText(line) || MessagePrivacy.protectedText(turn.body().toString())
+                    || (turn.sender() != null && MessagePrivacy.protectedText(turn.sender().toString()))) return null;
+            if (text.length() > 0) text.append('\n');
+            text.append(line);
+            if (text.length() > 60_000) return null;
+        }
+        return new SummaryThread(key, label, text.toString());
+    }
 
     static Read latest(Runnable onInvalidated) {
         clearReplyTarget();
@@ -253,7 +344,8 @@ public final class MessageNotifications extends NotificationListenerService {
             results.putCharSequence(endpoint.resultKey(), text);
             var intent = new Intent();
             RemoteInput.addResultsToIntent(inputs, intent, results);
-            if (!service.accessible()) return false;
+            if (!service.accessible() || !AppPolicy.canReadMessages(service, target.packageName())
+                    || !MessagePrivacy.fresh(SystemClock.elapsedRealtime(), target.readAt())) return false;
             endpoint.intent().send(service, 0, intent);
             return true;
         } catch (PendingIntent.CanceledException | RuntimeException failure) {

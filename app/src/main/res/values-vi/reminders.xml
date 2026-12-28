@@ -1,0 +1,6 @@
+<resources>
+    <string name="reminder_format">Thử nói “Nhắc tôi mang áo mưa lúc 7 giờ sáng mai”. Hãy nêu việc cần làm và giờ sắp tới, tránh thông tin riêng tư.</string>
+    <string name="reminder_review">Mở bản nháp “%1$s” vào %2$s trong ứng dụng Lịch (%3$s)? Kiểm tra tài khoản và chọn thông báo trước khi lưu.</string>
+    <string name="reminder_calendar_missing">Hãy đặt một ứng dụng Lịch được Jovi cho phép làm ứng dụng tạo sự kiện mặc định rồi thử lại.</string>
+    <string name="reminder_editor_opened">Đã yêu cầu mở bản nháp. Hãy chọn thông báo và nhấn Lưu trong Lịch.</string>
+</resources>

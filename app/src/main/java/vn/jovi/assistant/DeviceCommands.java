@@ -29,6 +29,11 @@ final class DeviceCommands {
         String result;
         try {
             result = switch (input.kind()) {
+                case PLAY, PAUSE, NEXT, PREVIOUS -> AutomationActions.media(context, input.kind());
+                case BRIGHTNESS_SET, BRIGHTNESS_UP, BRIGHTNESS_DOWN -> AutomationActions.light(context, input);
+                case INVALID_BRIGHTNESS -> context.getString(R.string.automation_invalid_light);
+                case DIRECTIONS -> AutomationActions.directions(context, input.destination());
+                case INVALID_DESTINATION -> context.getString(R.string.automation_invalid_place);
                 case BATTERY -> battery(context);
                 case TORCH_ON, TORCH_OFF -> torch(context, input.kind() == DeviceInput.Kind.TORCH_ON);
                 case WIFI_SETTINGS -> settings(context, Settings.ACTION_WIFI_SETTINGS);

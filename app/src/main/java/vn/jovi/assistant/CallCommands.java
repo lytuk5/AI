@@ -207,6 +207,7 @@ final class CallCommands {
         if (!allowed(context)) return R.string.calls_need_phone;
         var telecom = context.getSystemService(TelecomManager.class);
         if (telecom == null || ringing == null || !ringing.current(action)) return R.string.calls_not_ringing;
+        if (!unlocked(context)) return R.string.wake_unlock;
         if (action == CallInput.Action.ANSWER) {
             telecom.acceptRingingCall();
             return R.string.calls_answer_requested;
@@ -243,11 +244,16 @@ final class CallCommands {
     private static void option(Activity activity, LinearLayout parent, int text, Runnable action) {
         var button = new Button(activity);
         button.setAllCaps(false);
+        button.setFilterTouchesWhenObscured(true);
         button.setText(text);
         button.setTextColor(0xff172d29);
         button.setBackgroundTintList(ColorStateList.valueOf(0xffe0f0e8));
         parent.addView(button, new LinearLayout.LayoutParams(-1, -2));
         button.setOnClickListener(view -> {
+            if (!unlocked(activity)) {
+                toast(activity, R.string.wake_unlock);
+                return;
+            }
             try { action.run(); }
             catch (RuntimeException unsupported) { toast(activity, R.string.calls_unsupported); }
         });
@@ -270,6 +276,10 @@ final class CallCommands {
                             .setMessage(activity.getString(R.string.calls_remove, number))
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.calls_remove_button, (a, which) -> {
+                                if (!unlocked(activity)) {
+                                    toast(activity, R.string.wake_unlock);
+                                    return;
+                                }
                                 CallBlockService.change(activity, number, false);
                                 toast(activity, R.string.calls_unblocked);
                             }).create();
@@ -281,5 +291,8 @@ final class CallCommands {
     private static void secureShow(AlertDialog dialog) {
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
+        if (dialog.getListView() != null) dialog.getListView().setFilterTouchesWhenObscured(true);
+        var confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (confirm != null) confirm.setFilterTouchesWhenObscured(true);
     }
 }

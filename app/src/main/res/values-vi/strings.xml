@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ready">Sẵn sàng nghe</string>
     <string name="voice_preparing">Đang chuẩn bị micrô…</string>
     <string name="listening">Đang nghe…</string>
-    <string name="subtitle">Trợ lý giọng nói</string>
-    <string name="listen">Nói lệnh</string>
     <string name="home_settings_show">Mở cài đặt</string>
     <string name="home_settings_hide">Ẩn cài đặt</string>
-    <string name="examples">Lệnh mẫu</string>
     <string name="controls">Điều khiển trong ứng dụng</string>
     <string name="accessibility_hint">Bật Trợ năng để Jovi đọc và điều khiển màn hình được hỗ trợ khi bạn ra lệnh.</string>
     <string name="accessibility_button">Mở cài đặt Trợ năng</string>
@@ -26,8 +22,6 @@
     <string name="swipe_failed">Chưa lướt được trên TikTok.</string>
     <string name="language">Ngôn ngữ · Language</string>
     <string name="voice_timeout">Dịch vụ nhận dạng không phản hồi. Hãy kiểm tra dịch vụ giọng nói rồi thử lại.</string><string name="voice_network">Không kết nối được dịch vụ nhận dạng. Hãy kiểm tra mạng rồi thử lại.</string>
-    <string name="offline_voice">Nhận dạng ngoại tuyến</string>
-    <string name="system_voice">Dùng nhập giọng nói Android</string>
     <string name="app_name">Jovi</string>
     <string name="voice_language">Ngôn ngữ nhận dạng chưa có. Hãy kiểm tra cài đặt giọng nói.</string>
     <string name="voice_busy">Dịch vụ nhận dạng đang bận hoặc không khả dụng. Hãy thử nhập giọng nói Android.</string>

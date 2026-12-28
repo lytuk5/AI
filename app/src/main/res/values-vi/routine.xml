@@ -1,0 +1,21 @@
+<resources>
+    <string name="routine_title">Thói quen đi ngủ</string>
+    <string name="routine_help">Nói “Jovi Jovi, chuẩn bị đi ngủ” để mở màn hình này. Chọn các việc cần làm lần này. Nếu muốn dùng lại, bạn có thể lưu lựa chọn trên điện thoại.</string>
+    <string name="routine_next">Đặt báo thức vào lần tới khi đến giờ đã chọn</string>
+    <string name="routine_slider">Phần trăm âm lượng đa phương tiện</string>
+    <string name="routine_media">Đặt âm lượng đa phương tiện ở mức %1$d%%</string>
+    <string name="routine_pick">Đổi giờ · %1$s</string>
+    <string name="routine_when">Yêu cầu đặt báo thức lúc %1$s ngày %2$s.</string>
+    <string name="routine_partial">Các bước chạy độc lập. Nếu đã yêu cầu báo thức, hãy kiểm tra trong ứng dụng Đồng hồ.</string>
+    <string name="routine_empty">Hãy chọn ít nhất một việc.</string>
+    <string name="routine_note">Âm lượng đa phương tiện không ảnh hưởng đến âm lượng báo thức. Bạn sẽ xem lại và xác nhận trước mỗi lần chạy.</string>
+    <string name="routine_review">Xem lại các bước</string>
+    <string name="routine_apply">Chạy một lần</string>
+    <string name="routine_save">Lưu lựa chọn trên máy</string>
+    <string name="routine_saved">Đã lưu lựa chọn trên máy. Chưa chạy bước nào.</string>
+    <string name="routine_forget">Xóa lựa chọn đã lưu</string>
+    <string name="routine_forgotten">Đã xóa lựa chọn đã lưu. Bạn vẫn có thể dùng các giá trị hiện tại trong phiên này.</string>
+    <string name="routine_bad_time">Hãy chọn giờ khác. Giờ đã chọn quá gần hoặc không xác định được chính xác.</string>
+    <string name="routine_expired">Xác nhận hết hiệu lực. Hãy kiểm tra các bước còn lại trước khi thử lại.</string>
+    <string name="routine_close">Đóng</string>
+</resources>

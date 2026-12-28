@@ -1,4 +1,6 @@
-plugins { id 'com.android.application' version '9.2.1' }
+plugins { id 'com.android.application' version '9.2.1'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.2.10'
+}
 
 def aiEndpoint = providers.gradleProperty('joviAiEndpoint')
         .orElse(providers.environmentVariable('JOVI_AI_ENDPOINT')).getOrElse('').trim()
@@ -20,17 +22,29 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 24
-        versionName '1.6.1-beta'
+        versionCode 34
+        versionName '3.0.0-beta.7'
         buildConfigField 'String', 'AI_ENDPOINT', groovy.json.JsonOutput.toJson(aiEndpoint)
     }
-    buildFeatures { buildConfig = true }
+    androidResources { noCompress += ["onnx"] }
+    buildFeatures { buildConfig = true; compose = true }
     bundle { language { enableSplit = false } }
+    // Compress bundled native libraries in the universal APK. Play splits the AAB by ABI.
+    packaging { jniLibs { useLegacyPackaging = true } }
 }
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
-    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation platform('androidx.compose:compose-bom:2025.08.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.2'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.2'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'com.google.mlkit:image-labeling:17.0.9'
+    implementation 'com.google.mlkit:translate:17.0.3'
     implementation 'androidx.health.connect:connect-client:1.1.0'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
@@ -72,3 +86,5 @@ def prepareWakeModel = prepareModel('prepareWakeModel', 'wake-model.zip', 'vosk-
 def prepareVietnameseModel = prepareModel('prepareVietnameseModel', 'voice-vi-model.zip', 'vosk-model-small-vn-0.4',
         'efe5c8494212110471a79befc48c79da679e5b1fc52a4ffb500222ff86d622e5')
 tasks.named('preBuild').configure { dependsOn(prepareWakeModel, prepareVietnameseModel) }
+
+apply from: 'local-model.gradle'

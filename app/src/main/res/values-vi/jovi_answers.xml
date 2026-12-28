@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_time">Bây giờ là %1$s.</string>
-    <string name="local_intro">Xin chào, mình là Jovi, trợ lý giọng nói của bạn. Bạn có thể hỏi “Bạn làm được gì?”.</string>
-    <string name="local_help">Bạn thử nói “Mở YouTube”, “Hẹn giờ 5 phút” hoặc “Bây giờ là mấy giờ?”. Mình cũng có thể cho bạn biết ngày tháng khi không có mạng.</string>
+    <string name="local_help">Bạn thử nói “Mình muốn nghe nhạc chill”, “Thời tiết ở Hà Nội?” rồi “Còn ngày mai?”, hoặc “Chuẩn bị đi ngủ”. Để tạo bản nháp trong Lịch, hãy nói “Nhắc mình mang áo mưa lúc 7 giờ sáng mai”.</string>
     <string name="local_not_sent">Jovi chưa gửi nội dung này đến trợ lý trực tuyến.</string>
     <string name="ai_timeout">Trợ lý trực tuyến phản hồi quá lâu. Bạn thử lại nhé.</string>
     <string name="ai_connection_error">Chưa kết nối được với trợ lý trực tuyến. Bạn kiểm tra mạng rồi thử lại nhé.</string>

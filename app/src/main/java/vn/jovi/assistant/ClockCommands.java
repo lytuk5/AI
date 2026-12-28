@@ -33,10 +33,9 @@ final class ClockCommands {
                 .putExtra(AlarmClock.EXTRA_LENGTH, seconds);
     }
 
-    static String confirmation(Context context, String phrase) {
+    static String confirmation(Context context, String phrase, ZonedDateTime now) {
         var alarm = ClockInput.requestedAlarm(phrase);
-        if (alarm == null || alarm.day() == ClockInput.Day.NEXT) return phrase;
-        var now = ZonedDateTime.now();
+        if (alarm == null) return phrase;
         return context.getString(alarm.canSet(now) ? R.string.confirm_alarm : R.string.confirm_manual_alarm,
                 alarm.time().toString(), DATE.format(alarm.date(now)));
     }
@@ -72,16 +71,16 @@ final class ClockCommands {
             intent.setComponent(target);
             if (!manual) intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
             if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (alarm != null && !manual && alarm.day() != ClockInput.Day.NEXT) {
+            if (alarm != null && !manual) {
                 var current = ZonedDateTime.now();
-                if (!alarm.date(now).equals(alarm.date(current)) || !alarm.canSet(current)) {
+                if (!alarm.sameRequest(now, current) || !alarm.canSet(current)) {
                     feedback.accept(context.getString(R.string.clock_check_date));
                     return true;
                 }
             }
             context.startActivity(intent);
             if (manual) feedback.accept(manualStep);
-            else if (alarm != null && alarm.day() != ClockInput.Day.NEXT) {
+            else if (alarm != null) {
                 feedback.accept(context.getString(R.string.clock_requested_date,
                         alarm.time().toString(), DATE.format(alarm.date(now))));
             } else feedback.accept(context.getString(R.string.clock_requested));

@@ -29,6 +29,23 @@ public final class TikTokService extends AccessibilityService {
     private Button control;
     private ScreenSafety.Window commandWindow;
     private ScreenPage commandPage;
+    private ScreenSafety.Window readingWindow;
+    // A readout may last longer than the original confirmation. Keep only the window identity.
+    private final Runnable checkReadout = new Runnable() {
+        @Override public void run() {
+            if (readingWindow == null || wakePanel == null) return;
+            var current = getRootInActiveWindow();
+            if (!WakeService.canHearCommand(TikTokService.this) || current == null
+                    || !ScreenSafety.sameWindow(readingWindow.id(), readingWindow.packageName(),
+                        current.getWindowId(), java.util.Objects.toString(current.getPackageName(), null))
+                    || !AppPolicy.canReadScreen(TikTokService.this, readingWindow.packageName())) {
+                closeCommand();
+                wakePanel.close();
+                return;
+            }
+            handler.postDelayed(this, 700);
+        }
+    };
     private WakePanel wakePanel;
     private int commandGeneration;
     private static WeakReference<TikTokService> active = new WeakReference<>(null);
@@ -205,6 +222,8 @@ public final class TikTokService extends AccessibilityService {
     }
 
     private void closeCommand() {
+        readingWindow = null;
+        handler.removeCallbacks(checkReadout);
         cancelPendingCommand();
         forgetPage();
     }
@@ -257,7 +276,7 @@ public final class TikTokService extends AccessibilityService {
         }
         ScreenInput screen = ScreenInput.parse(phrase);
         boolean onScreen = screen != null;
-        boolean readOnly = onScreen && screen.action() == ScreenInput.Action.READ;
+        boolean readOnly = onScreen && screen.readOnly();
         boolean videoControl = YouTubeControls.resultNumber(command) != 0 || switch (command) {
             case "pause", "pause video", "tạm dừng", "dừng video", "resume", "resume playback", "phát tiếp",
                     "tiếp tục phát" -> true;
@@ -276,9 +295,14 @@ public final class TikTokService extends AccessibilityService {
                 nextVideo(display, root, feedback, expected);
                 return;
             }
+            if (readOnly) {
+                readingWindow = origin;
+                handler.postDelayed(checkReadout, 700);
+            }
             if (ScreenCommands.run(this, root, phrase, feedback, expected)) return;
         } else if (onScreen || videoControl || isNextVideo(command)) {
-            feedback.accept(display.getString(R.string.screen_unavailable));
+            feedback.accept(display.getString(readOnly ? (sameWindow
+                    ? R.string.screen_read_permission : R.string.screen_changed) : R.string.screen_unavailable));
             return;
         }
         if (ReaderActivity.run(display, phrase, feedback) || HealthCommands.run(display, phrase, feedback)

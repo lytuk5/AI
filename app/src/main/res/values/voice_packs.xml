@@ -1,0 +1,11 @@
+<resources>
+    <string name="pack_title">Speech recognition language</string>
+    <string name="pack_auto">Follow Jovi’s language</string>
+    <string name="pack_info">Tiếng Việt and English (US) are installed. The main microphone works offline. Android voice input may use the network. Speech playback uses the installed Android voice.</string>
+    <string name="nickname_title">App nicknames</string>
+    <string name="nickname_hint">Enter a short name, such as my maps. Clear the field to remove it. Jovi asks before opening a nickname.</string>
+    <string name="nickname_invalid">Choose a different short name without actions or account details.</string>
+    <string name="app_review_open">Open %1$s?</string>
+    <string name="app_choose_match">Which app? Type or say its number.</string>
+    <string name="app_more_detail">Too many matches. Please use a more specific name.</string>
+</resources>

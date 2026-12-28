@@ -31,7 +31,8 @@ final class CommandParser {
     static boolean isCancel(String command) {
         return switch (command) {
             case "hủy", "huỷ", "huy", "hủy bỏ", "huỷ bỏ", "huy bo", "thôi", "bỏ qua",
-                    "dừng", "dung", "cancel", "cancel it", "never mind", "stop" -> true;
+                    "dừng", "dung", "thôi nhé", "thôi bỏ đi", "hủy đi", "huỷ đi", "huy di",
+                    "thoi bo di", "không cần nữa", "khong can nua", "cancel", "cancel it", "never mind", "stop" -> true;
             default -> false;
         };
     }

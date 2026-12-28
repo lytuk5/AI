@@ -29,6 +29,20 @@ final class SpeechModel {
         }
     }
 
+    static void remove(Context context, VoicePack pack) throws IOException {
+        File base = context.getNoBackupFilesDir().getCanonicalFile();
+        File dir = new File(base, pack.cache).getCanonicalFile();
+        if (!base.equals(dir.getParentFile()) || !dir.getName().equals(pack.cache)) throw new IOException();
+        synchronized (EXTRACTION_LOCKS.computeIfAbsent(dir, ignored -> new Object())) {
+            if (WakeService.enabled() || WakeService.offlineInUse()) throw new IOException();
+            Files.deleteIfExists(new File(dir, "ready").toPath());
+            try (var files = Files.walk(dir.toPath())) {
+                var paths = files.sorted(java.util.Comparator.reverseOrder()).iterator();
+                while (paths.hasNext()) Files.deleteIfExists(paths.next());
+            }
+        }
+    }
+
     private static boolean complete(File model) {
         for (String name : CORE_FILES) {
             File file = new File(model, name);

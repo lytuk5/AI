@@ -1,0 +1,55 @@
+// Pinned, unmodified upstream binaries. Keep the source archive small.
+def downloads = [
+    ['gen0.12.2.aar',
+     'https://github.com/microsoft/onnxruntime-genai/releases/download/v0.12.2/onnxruntime-genai-android-0.12.2.aar',
+     '2db8792bf34e09ae8f1ae8f4f67f02984a858e1c09a44ad001d6181ea4423207'],
+    ['ort.aar',
+     'https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.24.3/onnxruntime-android-1.24.3.aar',
+     '67397e4a970e75617f765d2015ceaf911917e1d822276cfb5792744e8085cbce'],
+    ['assets/qwen3/model.onnx',
+     'https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/onnxruntime/cpu_and_mobile/cpu-int4-kld-block-128/model.onnx',
+     '35fe34321ea9b1eaa43dfa648dd199903d01d93f97dc2b24fe1d16079ebea957'],
+    ['assets/qwen3/tokenizer.json',
+     'https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/onnxruntime/cpu_and_mobile/cpu-int4-kld-block-128/tokenizer.json',
+     '979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8'],
+]
+def localDir = layout.buildDirectory.dir('local-ai')
+def prepare = tasks.register('prepareLocalAi') {
+    inputs.property('pinnedFiles', downloads)
+    outputs.files(downloads.collect { row -> localDir.map { it.file(row[0]) } })
+    outputs.upToDateWhen { false }
+    doLast {
+        def hash = { f ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            f.withInputStream { stream ->
+                byte[] buffer = new byte[262144]
+                int n
+                while ((n = stream.read(buffer)) != -1) digest.update(buffer, 0, n)
+            }
+            digest.digest().encodeHex().toString()
+        }
+        downloads.each { row ->
+            def target = localDir.get().file(row[0]).asFile
+            if (target.isFile() && hash(target) == row[2]) return
+            target.parentFile.mkdirs()
+            def tmp = File.createTempFile('download-', '.part', target.parentFile)
+            try {
+                def connection = URI.create(row[1]).toURL().openConnection()
+                connection.connectTimeout = 25000
+                connection.readTimeout = 120000
+                connection.inputStream.withCloseable { source ->
+                    tmp.withOutputStream { output -> source.transferTo(output) }
+                }
+                if (hash(tmp) != row[2]) throw new GradleException("Invalid SHA-256 for $target")
+                java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                tmp.delete()
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(prepare) }
+android.sourceSets.main.assets.srcDir(localDir.get().dir('assets').asFile)
+dependencies {
+    implementation files(localDir.map { it.file('gen0.12.2.aar') }, localDir.map { it.file('ort.aar') }).builtBy(prepare)
+}

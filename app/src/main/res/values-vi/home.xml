@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="type_command">Nhập lệnh</string>
-    <string name="offline_short">Ngoại tuyến</string>
-    <string name="system_short">Mic Android</string>
     <string name="input_hint">Nhập lệnh hoặc câu hỏi</string>
     <string name="reply_hint">Nhập câu trả lời</string>
     <string name="run_command">Tiếp tục</string>
@@ -19,8 +17,6 @@
     <string name="action_confirm">Bạn muốn thực hiện “%1$s”? Hãy nói “Xác nhận” hoặc “Hủy”.</string>
     <string name="action_yes">Xác nhận</string>
     <string name="screen_help">Hãy bật Trợ năng và gọi “Jovi Jovi” ngay trong ứng dụng cần điều khiển.</string>
-    <string name="search_info">Câu hỏi kiến thức được tra cứu qua %1$s. Bạn có thể tắt trong cài đặt.</string>
-    <string name="search_off">Tra cứu trên mạng đang tắt.</string>
     <string name="example_search">Trí tuệ nhân tạo là gì?</string>
     <string name="example_battery">Pin còn bao nhiêu?</string>
     <string name="usage_note">Gọi “Jovi Jovi” sau khi bật nghe nền. Mở khóa để ra lệnh. Jovi có thể mở ứng dụng được phép và trả lời ngay khi bạn hỏi giờ hoặc pin.</string>

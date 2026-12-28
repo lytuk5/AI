@@ -1,0 +1,6 @@
+<resources>
+    <string name="screen_too_short">There is not enough safe text to summarize.</string>
+    <string name="screen_no_text">No readable text. For an image, open a screenshot in the Jovi document reader.</string>
+    <string name="screen_highlights">Screen highlights. %1$s</string>
+    <string name="screen_read_permission">Jovi cannot read this app. Check screen reading permissions in Jovi. Some apps are protected.</string>
+</resources>

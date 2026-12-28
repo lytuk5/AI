@@ -1,0 +1,9 @@
+<resources>
+    <string name="overlay_move">%1$s. Kéo để di chuyển hoặc chạm để thay đổi kích thước</string>
+    <string name="overlay_open">Mở ứng dụng</string>
+    <string name="overlay_open_error">Không thể mở ứng dụng</string>
+    <string name="overlay_collapse">Thu gọn</string>
+    <string name="overlay_expand">Mở rộng</string>
+    <string name="overlay_stop">Dừng giọng đọc</string>
+    <string name="overlay_again">Nói lại</string>
+</resources>

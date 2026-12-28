@@ -1,0 +1,21 @@
+<resources>
+    <string name="routine_title">Bedtime routine</string>
+    <string name="routine_help">Say “Jovi Jovi, bedtime” to open this screen. Choose what to do this time. Save your choices on this phone only if you want to use them again.</string>
+    <string name="routine_next">Request the next alarm at the selected time</string>
+    <string name="routine_slider">Media volume percentage</string>
+    <string name="routine_media">Set media volume to %1$d%%</string>
+    <string name="routine_pick">Change time · %1$s</string>
+    <string name="routine_when">Request an alarm for %1$s on %2$s.</string>
+    <string name="routine_partial">Each step runs independently. Check any requested alarm in the Clock app.</string>
+    <string name="routine_empty">Choose at least one step.</string>
+    <string name="routine_note">Media volume does not change alarm volume. Review and confirm each run.</string>
+    <string name="routine_review">Review steps</string>
+    <string name="routine_apply">Run once</string>
+    <string name="routine_save">Save choices on this phone</string>
+    <string name="routine_saved">Choices saved on this phone. No steps ran.</string>
+    <string name="routine_forget">Forget saved choices</string>
+    <string name="routine_forgotten">Saved choices cleared. Current values are still available for this session.</string>
+    <string name="routine_bad_time">Choose another time. The selected time is too close or ambiguous.</string>
+    <string name="routine_expired">Confirmation expired. Review the remaining steps before trying again.</string>
+    <string name="routine_close">Close</string>
+</resources>

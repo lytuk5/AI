@@ -258,8 +258,14 @@ final class AppAccess {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
     }
 
+    private static boolean canSave(Activity activity) {
+        var lock = activity.getSystemService(KeyguardManager.class);
+        return !activity.isFinishing() && !activity.isDestroyed() && foreground.get() == activity
+                && lock != null && !lock.isKeyguardLocked() && !lock.isDeviceLocked();
+    }
+
     private static void saveScope(Activity activity, List<Entry> apps, Scope scope, boolean[] answers) {
-        if (activity.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+        if (!canSave(activity)) return;
         var prefs = preferences(activity);
         var edit = prefs.edit();
         for (int i = 0; i < apps.size(); i++) {
@@ -272,7 +278,7 @@ final class AppAccess {
     }
 
     private static void save(Activity activity, List<Entry> apps, boolean[] answers) {
-        if (activity.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+        if (!canSave(activity)) return;
         var edit = preferences(activity).edit();
         for (int i = 0; i < apps.size(); i++) {
             var app = apps.get(i);

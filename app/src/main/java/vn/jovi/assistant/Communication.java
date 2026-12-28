@@ -263,8 +263,21 @@ final class Communication {
         }
     }
 
+    static boolean contactAllowed(boolean fromContacts, boolean permission) {
+        return !fromContacts || permission;
+    }
+
+    private static boolean contactAllowed(Context context, Contact contact) {
+        return contactAllowed(contact != null && !contact.name().isEmpty(),
+                context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+    }
+
     private void dictate(Context context, MessageDraft draft, Contact contact,
                          Consumer<String> ask, Consumer<String> feedback) {
+        if (!contactAllowed(context, contact)) {
+            feedback.accept(context.getString(R.string.draft_permission));
+            return;
+        }
         var channel = draft.channel();
         String app = channel == MessageDraft.Channel.SMS ? Telephony.Sms.getDefaultSmsPackage(context) : channel.packageName;
         if (app == null || app.isEmpty()) {
@@ -310,6 +323,10 @@ final class Communication {
                     : context.getString(R.string.sms_send_confirm, target, body, plan.parts());
         }
         prompt(ask, question, answer -> {
+            if (!contactAllowed(context, contact)) {
+                feedback.accept(context.getString(R.string.draft_permission));
+                return;
+            }
             if (revise(context, draft, contact, answer, ask, feedback)) return;
             String response = CommandParser.command(answer);
             if (MessageDraft.confirmsDraft(response)) {
@@ -347,6 +364,10 @@ final class Communication {
                 ? new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + contact.number())).putExtra("sms_body", body)
                 : new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body);
         try {
+            if (!WakeService.canHearCommand(context) || !contactAllowed(context, contact)) {
+                feedback.accept(context.getString(R.string.command_cancelled));
+                return;
+            }
             context.startActivity(intent.setPackage(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             feedback.accept(context.getString(R.string.draft_opened, channel.label));
         } catch (ActivityNotFoundException | SecurityException failure) {
@@ -389,6 +410,18 @@ final class Communication {
     }
 
     private void confirmCall(Context context, Contact target, Consumer<String> ask, Consumer<String> feedback) {
+        var telecom = context.getSystemService(TelecomManager.class);
+        String dialer;
+        try {
+            dialer = telecom == null ? null : telecom.getDefaultDialerPackage();
+            if (!AppPolicy.canLaunch(context, dialer) || !contactAllowed(context, target)) {
+                feedback.accept(context.getString(R.string.contact_call_failed));
+                return;
+            }
+        } catch (RuntimeException unavailable) {
+            feedback.accept(context.getString(R.string.contact_call_failed));
+            return;
+        }
         String label = describe(target);
         prompt(ask, context.getString(R.string.contact_call_confirm, label), answer -> {
             if (!confirms(false, CommandParser.command(answer))) {
@@ -396,11 +429,13 @@ final class Communication {
                 return;
             }
             try {
-                var telecom = context.getSystemService(TelecomManager.class);
-                if (telecom == null || context.checkSelfPermission(Manifest.permission.CALL_PHONE)
-                        != PackageManager.PERMISSION_GRANTED || !AppPolicy.canLaunch(context, telecom.getDefaultDialerPackage())
-                        || (!target.name().isEmpty() && context.checkSelfPermission(Manifest.permission.READ_CONTACTS)
-                                != PackageManager.PERMISSION_GRANTED)) {
+                if (!sameDialer(dialer, telecom.getDefaultDialerPackage())) {
+                    feedback.accept(context.getString(R.string.safety_dialer_changed));
+                    return;
+                }
+                if (context.checkSelfPermission(Manifest.permission.CALL_PHONE)
+                        != PackageManager.PERMISSION_GRANTED || !AppPolicy.canLaunch(context, dialer)
+                        || !contactAllowed(context, target) || !WakeService.canHearCommand(context)) {
                     feedback.accept(context.getString(R.string.contact_call_failed));
                     return;
                 }
@@ -411,6 +446,10 @@ final class Communication {
                 feedback.accept(context.getString(R.string.contact_call_failed));
             }
         });
+    }
+
+    static boolean sameDialer(String reviewed, String current) {
+        return reviewed != null && !reviewed.isEmpty() && reviewed.equals(current);
     }
 
     private static String describe(Contact target) {

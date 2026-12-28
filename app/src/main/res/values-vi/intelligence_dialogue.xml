@@ -1,0 +1,5 @@
+<resources>
+    <string name="intelligence_review">Bạn xem và chọn tiếp trên màn hình nhé.</string>
+    <string name="intelligence_unavailable">Mình chưa mở được tính năng này.</string>
+    <string name="intelligence_clarify">Bạn muốn kiểm tra gì? Hãy nói rõ, ví dụ “mức pin”, “âm lượng”, “mấy giờ” hoặc “ngày hôm nay”.</string>
+</resources>

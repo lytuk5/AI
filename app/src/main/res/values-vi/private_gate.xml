@@ -1,0 +1,5 @@
+<resources>
+    <string name="protect_settings">Xác thực bằng sinh trắc học hoặc mã khóa màn hình khi mở cài đặt Jovi</string>
+    <string name="gate_title">Xác thực để truy cập cài đặt Jovi</string>
+    <string name="gate_unavailable">Chưa thể xác thực. Hãy thiết lập lại khóa màn hình trong cài đặt Android rồi thử lại.</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="conversation_mic_busy">Không thể nghe ngoại tuyến. Hãy kiểm tra quyền micrô hoặc thử lại.</string>
+    <string name="conversation_mic_empty">Chưa nhận ra lời nói. Hãy kiểm tra gói giọng nói và thử nói gần micrô hơn.</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="protect_settings">Require biometrics or screen lock to open Jovi settings</string>
+    <string name="gate_title">Verify your identity for Jovi settings</string>
+    <string name="gate_unavailable">Authentication unavailable. Set up or restore a screen lock in Android settings and try again.</string>
+</resources>

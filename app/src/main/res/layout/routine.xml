@@ -1,0 +1,40 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/routine_page"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="22dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/routine_title" android:textColor="#172D29"
+            android:textSize="28sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:layout_marginBottom="14dp"
+            android:text="@string/routine_help" android:textSize="16sp" android:textColor="#405953" />
+        <CheckBox android:id="@+id/routine_volume" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="48dp"
+            android:buttonTint="#17604E" android:textSize="17sp" android:textColor="#172D29"/>
+        <SeekBar android:id="@+id/routine_level" android:layout_width="match_parent"
+            android:layout_height="48dp" android:max="100" android:thumbTint="#17604E"
+            android:progressTint="#17604E" android:contentDescription="@string/routine_slider"/>
+        <CheckBox android:id="@+id/routine_alarm" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/routine_next"
+            android:buttonTint="#17604E" android:textSize="17sp" android:textColor="#172D29"/>
+        <Button android:id="@+id/routine_time" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp" android:textSize="18sp"
+            android:backgroundTint="#E0F0E8" android:textColor="#17604E" android:textAllCaps="false"/>
+        <TextView android:id="@+id/routine_status" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingVertical="16dp" android:textSize="16sp"
+            android:accessibilityLiveRegion="polite" android:textColor="#405953" />
+        <Button android:id="@+id/routine_review" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp" android:text="@string/routine_review"
+            android:backgroundTint="#17604E" android:textColor="#FFFFFF" android:textAllCaps="false"/>
+        <Button android:id="@+id/routine_save" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp" android:text="@string/routine_save"
+            android:backgroundTint="#FFFFFF" android:textColor="#17604E" android:textAllCaps="false"/>
+        <Button android:id="@+id/routine_forget" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp" android:text="@string/routine_forget"
+            android:backgroundTint="#FFFFFF" android:textColor="#17604E" android:textAllCaps="false"/>
+        <Button android:id="@+id/routine_close" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp" android:text="@string/routine_close"
+            android:backgroundTint="#FFFFFF" android:textColor="#17604E" android:textAllCaps="false"/>
+    </LinearLayout>
+</ScrollView>

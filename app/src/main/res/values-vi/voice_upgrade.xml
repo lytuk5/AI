@@ -1,0 +1,22 @@
+<resources>
+    <string name="alias_title">Câu đánh thức và giọng nói</string>
+    <string name="alias_examples">Thử gọi “Hey %1$s”, “%1$s %1$s” hoặc “%1$s ơi”. Mô hình tiếng Anh nhận âm “ơi” gần giống “oy”. Luôn có thể gọi “Jovi Jovi”.</string>
+    <string name="alias_default">Hãy gọi “Jovi Jovi”. Để thử câu khác, đổi tên trợ lý thành Luna, Nova hoặc Ruby.</string>
+    <string name="alias_unknown">“%1$s” chỉ dùng để hiển thị. Hãy gọi “Jovi Jovi” hoặc đổi tên trợ lý thành Luna, Nova hay Ruby.</string>
+    <string name="alias_enable">Nhận thêm tên này khi bật nghe đánh thức</string>
+    <string name="alias_try">Thử gọi</string>
+    <string name="alias_instructions">Ứng dụng nghe thử trên máy tối đa 7 giây, không thực hiện lệnh. Bạn có thể thử tên trước khi bật.</string>
+    <string name="alias_loading">Đang chuẩn bị nghe thử…</string>
+    <string name="alias_now">Hãy nói câu đánh thức rồi ngừng một chút.</string>
+    <string name="alias_default_ok">Đã nhận ra “Jovi Jovi”.</string>
+    <string name="alias_ok">Đã nhận ra câu đánh thức mới.</string>
+    <string name="alias_miss">Chưa nhận ra câu gọi. Hãy thử lại ở nơi yên tĩnh.</string>
+    <string name="alias_speed">Tốc độ đọc</string>
+    <string name="alias_pitch">Cao độ · %1$d%%</string>
+    <string name="alias_volume">Âm lượng phản hồi · %1$d%% mức âm lượng đa phương tiện</string>
+    <string name="alias_choose">Chọn giọng ngoại tuyến</string>
+    <string name="alias_sample">Nghe thử</string>
+    <string name="alias_auto">Tự động</string>
+    <string name="alias_no_voice">Chưa có giọng ngoại tuyến. Hãy chờ một chút hoặc cài giọng cho ngôn ngữ ứng dụng trong cài đặt Android.</string>
+    <string name="alias_demo">Xin chào! Hôm nay mình giúp gì được cho bạn?</string>
+</resources>

@@ -34,6 +34,9 @@ final class ScreenSafety {
                     + "|transfer|authorize|authorise|approve|accept|allow|grant|enable|install"
                     + "|gửi|mua|xóa|xoá|xác nhận|nộp|thanh toán|đặt (?:hàng|mua)|chuyển tiền"
                     + "|ủy quyền|uỷ quyền|phê duyệt|chấp thuận|chấp nhận|cho phép|cấp quyền|bật|cài đặt"
+                    + "|answer|reject|decline|hang up|end call|pick up|unblock|block number"
+                    + "|nghe máy|nhấc máy|từ chối|gác máy|ngắt máy|chặn số|bỏ chặn"
+                    + "|nghe may|nhac may|tu choi|gac may|ngat may|chan so|bo chan"
                     + "|call|dial|redial|reply|forward message|sendmessage|sendbutton"
                     + "|gọi|quay số|trả lời|chuyển tiếp|gui|goi|tra loi|quay so"
                     + "|xac nhan|thanh toan|dat hang|chuyen tien|cho phep|cap quyen"
@@ -73,7 +76,7 @@ final class ScreenSafety {
         if (text == null || text.length() == 0) return false;
         if (text.length() > 8192 || SensitiveData.protectedContent(text)) return true;
         String folded = CommandParser.foldAccents(words(text));
-        return SENSITIVE.matcher(folded).find() || SECRET_DIGITS.matcher(folded).find()
+        return AppPolicy.paymentBrand(folded) || SENSITIVE.matcher(folded).find() || SECRET_DIGITS.matcher(folded).find()
                 || SENSITIVE.matcher(CommandParser.foldAccents(text.toString().toLowerCase(Locale.ROOT))).find();
     }
 

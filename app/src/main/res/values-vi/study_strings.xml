@@ -1,0 +1,41 @@
+<resources>
+    <string name="study_title">Học cùng Jovi</string>
+    <string name="study_guide">Mở ảnh, PDF, DOCX, PPTX, TXT, Markdown, CSV hoặc TSV trên máy. Tối đa 20 MiB và 60.000 ký tự. Đọc 12 trang PDF đầu hoặc chữ trên 50 trang chiếu đầu, bỏ qua trang ẩn. Hãy kiểm tra lại chữ nhận dạng.</string>
+    <plurals name="study_slides">
+        <item quantity="other">PPTX • Đã kiểm tra %1$d trên %2$d trang chiếu</item>
+    </plurals>
+    <string name="study_open">Mở tệp</string>
+    <string name="study_camera">Chụp ảnh</string>
+    <string name="study_clear">Xóa</string>
+    <string name="study_ready">Sẵn sàng</string>
+    <string name="study_failed">Không đọc được tệp. Hãy kiểm tra quyền truy cập, định dạng và mật khẩu bảo vệ.</string>
+    <string name="study_large">Tệp quá lớn. Hãy thử tệp hoặc ảnh nhỏ hơn.</string>
+    <string name="study_empty">Không tìm thấy chữ. Hãy thử ảnh rõ hơn hoặc tài liệu khác.</string>
+    <string name="study_reading">Đang đọc trên thiết bị…</string>
+    <string name="study_camera_error">Không mở được máy ảnh. Hãy thử chọn ảnh có sẵn.</string>
+    <plurals name="study_pages">
+        <item quantity="other">PDF • %1$d trên %2$d trang</item>
+    </plurals>
+    <string name="study_cut">Chỉ xử lý 60.000 ký tự đầu.</string>
+    <string name="study_labels">Nhãn ảnh dự đoán (tiếng Anh)</string>
+    <string name="study_summary">Tóm tắt</string>
+    <string name="study_quiz">Điền từ còn thiếu</string>
+    <string name="study_answers">Xem đáp án</string>
+    <string name="study_ask">Tìm đoạn trả lời</string>
+    <string name="study_question">Đặt câu hỏi về tài liệu</string>
+    <string name="study_none">Chưa tìm thấy đoạn phù hợp. Hãy thử từ khóa khác.</string>
+    <string name="study_translate">Dịch</string>
+    <string name="study_consent">Bản dịch được tạo trên thiết bị. Lần đầu có thể cần mạng để tải mô hình ngôn ngữ (khoảng 30 MB). Chọn chiều dịch.</string>
+    <string name="study_translating">Đang chuẩn bị mô hình và dịch…</string>
+    <string name="study_translation_error">Chưa dịch được. Hãy kiểm tra kết nối và dung lượng trống để tải mô hình.</string>
+    <string name="study_original">Văn bản gốc</string>
+    <string name="study_stop">Dừng</string>
+    <string name="study_back">Quay lại</string>
+    <string name="study_short">Không đủ văn bản để thực hiện thao tác này.</string>
+    <string name="study_confirm">Mở nội dung được chia sẻ trên thiết bị này?</string>
+    <string name="study_confirm_body">Chỉ mở tài liệu từ nguồn đáng tin cậy.</string>
+    <string name="study_section">%1$s\n\n%2$s</string>
+    <string name="drag_name">⠿  %1$s</string>
+    <string name="pack_manage">%1$s  ·  %2$s</string>
+    <string name="study_previous">Bạn vẫn đang xem tài liệu trước đó.</string>
+</resources>

@@ -1,0 +1,23 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="jovi_type"
+        android:icon="@drawable/widget_shortcut_type"
+        android:shortcutShortLabel="@string/widget_type">
+        <intent android:action="vn.jovi.assistant.TYPE"
+            android:targetPackage="vn.jovi.assistant"
+            android:targetClass="vn.jovi.assistant.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="jovi_tools"
+        android:icon="@drawable/widget_shortcut_tools"
+        android:shortcutShortLabel="@string/widget_tools">
+        <intent android:action="vn.jovi.assistant.TOOLS"
+            android:targetPackage="vn.jovi.assistant"
+            android:targetClass="vn.jovi.assistant.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="jovi_chat"
+        android:icon="@drawable/widget_shortcut_chat"
+        android:shortcutShortLabel="@string/widget_chat">
+        <intent android:action="vn.jovi.assistant.CHAT"
+            android:targetPackage="vn.jovi.assistant"
+            android:targetClass="vn.jovi.assistant.MainActivity" />
+    </shortcut>
+</shortcuts>

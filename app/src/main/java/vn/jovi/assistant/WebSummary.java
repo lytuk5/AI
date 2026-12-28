@@ -24,7 +24,7 @@ final class WebSummary {
     }
 
     static boolean tomorrow(String text) {
-        return fold(text).matches(".*\\b(?:ngay mai|mai|tomorrow)\\b.*");
+        return WeatherContext.dayIndex(text) == 1;
     }
 
     static boolean weather(String text) {
@@ -35,6 +35,10 @@ final class WebSummary {
     }
 
     static String city(String text) {
+        return WeatherContext.forecastCity(text);
+    }
+
+    static String extractCity(String text) {
         String where = CommandParser.command(text);
         String s = fold(where);
         if (s.matches(".*\\b(?:hom qua|ngay kia|tuan sau|yesterday|next week|toi dang o|here|near me|o day)\\b.*")) return "";
@@ -46,7 +50,7 @@ final class WebSummary {
             if (!prefix.find()) break;
             from += prefix.end();
         }
-        var suffix = Pattern.compile("(?:^| )(?:thoi tiet|nhiet do|hom nay|mai|ngay mai|bay gio|hien tai|"
+        var suffix = Pattern.compile("(?:^| )(?:thoi tiet|nhiet do|hom nay|ngay mai|bay gio|hien tai|"
                 + "troi|co mua|the nao|nhu the nao|ra sao|co nang|co lanh|co nong|may do|bao nhieu do|"
                 + "weather|forecast|today|tomorrow|now|right now|will it rain)\\b.*").matcher(s.substring(from));
         int to = suffix.find() ? from + suffix.start() : s.length();
