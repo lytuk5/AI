@@ -89,7 +89,7 @@ function restrictedIntent(text) {
 // Mirror SensitiveData in the Android client. The API protects other callers
 // before reserving provider quota, including requests sent without the app.
 const credentials = new RegExp(
-  '\\b(?:o ?t ?p\\p{Nd}*|password|passcode|passphrase|verification|one ?time(?: password| code)?|(?:security'
+  '\\b(?:password|passcode|passphrase|verification|one ?time(?: password| code)?|(?:security'
   + '|activation|login|verification|authentication|confirmation|recovery|payment|access|your) code'
   + '|my pin|pass word|pass code|mat khau wifi|refresh token|session token|client secret|two factor|authenticator|api ?key|secret key|seed phrase|recovery phrase|private key'
   + '|(?:bearer|access) token|mat khau|ma (?:pin|kich hoat|xac minh|xac thuc|bao mat|dang nhap'
@@ -121,13 +121,28 @@ const spokenDigits = new RegExp(
   + '|eight|nine)(?: (?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four|five'
   + '|six|seven|eight|nine)){5}\\b', 'u');
 
+const toWords = text => text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// Match Android's OTP variants, including zero and Greek/Cyrillic lookalikes.
+const otp = /(?<![a-z0-9])[o0\u03bf\u043e] ?[t\u03c4\u0442] ?[p\u03c1\u0440](?:[a-z]*\p{Nd}[a-z\p{Nd}]*)?(?![a-z0-9])/u;
+const cityPrefix = /(?<![\p{L}\p{N}])o +(?=tp(?: +|\. *)(?:hcm|ho +chi +minh|ha +noi|da +nang|hue|can +tho|hai +phong|thu +duc|da +lat|bien +hoa|vung +tau|nha +trang)(?![\p{L}\p{N}]))/gu;
+
+function hasPrivateCode(plain, words) {
+  const label = /\b(?:code|ma|pin|otp)\b/u.test(words);
+  const digits = /(?:\p{Nd} ?){4}/u.test(words);
+  if (!otp.test(words)) return label && digits;
+  // Accent folding turns "ở TP.HCM" into "o tp hcm". Ignore the preposition
+  // only for known cities, then recheck for other OTP labels in the same text.
+  return label || digits || otp.test(toWords(plain.replace(cityPrefix, '')));
+}
+
 function matchesPrivateData(plain) {
-  const words = plain.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const words = toWords(plain);
   return !words || /@|https?:\/\/|\baq\.[a-z0-9_-]{16,}|\b(?:sk-|gh[pousr]_|github_pat_|aiza|xox[baprs]-|akia|eyj)[a-z0-9_-]{12,}/u.test(plain)
     || /\b(?:bearer\s+\S{8,}|(?:token|secret|sessionid|authorization)\s*[:=]\s*\S+|(?:ftp|file|content):\/\/)/u.test(plain)
-    || /\p{Nd}(?:[\s().,_/:\-–—]*\p{Nd}){5}/u.test(plain) || spokenDigits.test(words)
-    || (/\b(?:code|ma|pin|otp)\b/u.test(words) && /(?:\p{Nd} ?){4}/u.test(words))
-    || credentials.test(words) || financial.test(words) || personal.test(words) || localData.test(words);
+    || /\p{Nd}(?:[\s\p{Pd}().,_/:·•−]*\p{Nd}){5}/u.test(plain) || spokenDigits.test(words)
+    || hasPrivateCode(plain, words) || credentials.test(words)
+    || financial.test(words) || personal.test(words) || localData.test(words);
 }
 
 function isPrivate(question) {
@@ -176,9 +191,13 @@ async function readInput(request, isIntent) {
   }
 }
 
+// Match the prose accepted by Android's WebAnswers. An unsafe title can use
+// the verified host instead, but the cited answer itself must remain intact.
+const invalidProse = /[\p{Cs}\p{Cf}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]|https?:\/\/|(?:^|\n)\s*(?:nguồn|sources?)\s*[:：]/iu;
+
 function webSource(chunk) {
   const { uri, title } = chunk?.web ?? {};
-  if (typeof uri !== 'string' || uri.length > 2048 || !/^https:\/\/[a-z0-9.-]+(?:[/?#][^\s\\<>"\p{Cc}\p{Cf}\p{Cs}]*)?$/iu.test(uri)
+  if (typeof uri !== 'string' || uri.length > 2048 || !/^https:\/\/[a-zA-Z0-9.-]+(?:[/?#][^\s\\<>"\p{Cc}\p{Cf}\p{Cs}]*)?$/u.test(uri)
       || /%(?![a-f0-9]{2})|%(?:00|0a|0d)/iu.test(uri)) return;
   let link;
   try {
@@ -186,11 +205,11 @@ function webSource(chunk) {
   } catch {
     return;
   }
-  if (link.username || link.password || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/u.test(link.hostname) || isIP(link.hostname)
+  if (link.href.length > 2048 || link.username || link.password || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(link.hostname) || isIP(link.hostname)
       || link.port || /\.(?:local|localhost|internal)\.?$/i.test(link.hostname)) return;
   const label = typeof title === 'string' && title.trim() && title.length <= 120
-    && !/[\p{Cc}\p{Cf}<>]/u.test(title) ? title : link.hostname;
-  return { title: label, url: uri };
+    && !invalidProse.test(title) && !/[\n\t<>]/u.test(title) ? title : link.hostname;
+  if (label.length <= 120) return { title: label, url: uri };
 }
 
 // Gemini's segment offsets are UTF-8 bytes within a Content.Part. Require
@@ -208,7 +227,7 @@ function groundedAnswer(result) {
   const visible = parts.map(part => part && !part.thought && typeof part.text === 'string' ? part.text : '');
   const answer = visible.join('');
   if (!/[\p{L}\p{N}]/u.test(answer) || answer.length > 3200 || Array.from(answer).length > 1800
-      || /[\p{Cs}\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]|https?:\/\/|(?:^|\n)\s*(?:nguồn|sources?)\s*[:：]/iu.test(answer)) return noAnswer;
+      || invalidProse.test(answer)) return noAnswer;
   const bytes = visible.map(text => Buffer.from(text));
   const uncovered = bytes.map(buffer => Buffer.from(buffer));
   const sources = new Map();
@@ -238,19 +257,40 @@ function groundedAnswer(result) {
   return Buffer.byteLength(JSON.stringify(response)) <= 65536 ? response : noAnswer;
 }
 
-export async function readProviderJson(upstream) {
-  if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(upstream.headers.get('content-type') ?? '')
+// Body teardown is best-effort. It must not hide Retry-After or hold a slot
+// while a disconnected transport completes its cancellation handshake.
+export function discardBody(stream) {
+  stream?.cancel().catch(() => {});
+}
+
+export async function readProviderJson(upstream, signal) {
+  if (signal?.aborted || !upstream.body
+      || !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(upstream.headers.get('content-type') ?? '')
       || Number(upstream.headers.get('content-length')) > maxProviderBytes) {
-    await upstream.body?.cancel();
+    discardBody(upstream.body);
     throw new Error('Invalid provider response');
   }
   // Limit the decoded stream too, including compressed and chunked provider responses.
   const chunks = [];
+  const reader = upstream.body.getReader();
+  const cancel = () => discardBody(reader);
+  signal?.addEventListener('abort', cancel, { once: true });
   let size = 0;
-  for await (const chunk of upstream.body) {
-    size += chunk.length;
-    if (size > maxProviderBytes) throw new Error('Response too large');
-    chunks.push(chunk);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal?.throwIfAborted();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxProviderBytes) {
+        cancel();
+        throw new Error('Response too large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    reader.releaseLock();
   }
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
 }
@@ -355,7 +395,7 @@ export function createJoviServer({
         signal,
       });
       if (upstream.status !== 200) {
-        await upstream.body?.cancel();
+        discardBody(upstream.body);
         const status = [429, 503, 504].includes(upstream.status) ? upstream.status : 502;
         if (status === 429 || status === 503) {
           const seconds = retryDelay(upstream.headers.get('retry-after'));
@@ -366,7 +406,7 @@ export function createJoviServer({
         }
         return json(response, status, { error: 'provider_failed' });
       }
-      const result = await readProviderJson(upstream);
+      const result = await readProviderJson(upstream, signal);
       signal.throwIfAborted();
       json(response, 200, isIntent ? classifyResult(result, selected) : groundedAnswer(result));
     } catch {

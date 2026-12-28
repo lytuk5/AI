@@ -1,4 +1,5 @@
 <resources>
     <string name="web_uncertain">I couldn’t verify an answer in the available sources. Try a more specific question. Live news and prices need a search server.</string>
-    <string name="web_city">Please name a city, for example “Weather in Hanoi today”. Jovi supports today and tomorrow.</string>
+    <string name="web_city">Please ask about one city and one day, for example “Weather in Hanoi tomorrow”. I can check today, tomorrow or the day after tomorrow. Forecasts cover the whole day.</string>
+    <string name="web_no_forecast">I could not verify the forecast. Check the city name or try again later.</string>
 </resources>

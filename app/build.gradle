@@ -2,6 +2,15 @@ plugins { id 'com.android.application' version '9.2.1'
     id 'org.jetbrains.kotlin.plugin.compose' version '2.2.10'
 }
 
+// Keep each APK's incremental packager outputs isolated. A full-to-lite rebuild
+// could otherwise leave a model-sized gap in the APK after the asset is removed.
+def liteBuild = providers.gradleProperty('joviLite').getOrElse('false').toBoolean()
+def onlyArm = providers.gradleProperty('joviArm64').getOrElse('false').toBoolean()
+if (liteBuild || onlyArm) {
+    layout.buildDirectory.set(layout.projectDirectory.dir('build-' +
+            (liteBuild ? 'lite' : 'full') + (onlyArm ? '-arm64' : '-universal')))
+}
+
 def aiEndpoint = providers.gradleProperty('joviAiEndpoint')
         .orElse(providers.environmentVariable('JOVI_AI_ENDPOINT')).getOrElse('').trim()
 if (aiEndpoint) {
@@ -31,8 +40,12 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 36
-        versionName '3.0.0-beta.9'
+        versionCode 38
+        versionName '3.0.0-beta.11'
+        buildConfigField 'boolean', 'LITE', liteBuild.toString()
+        if (onlyArm) {
+            ndk { abiFilters.add('arm64-v8a') }
+        }
         buildConfigField 'String', 'AI_ENDPOINT', groovy.json.JsonOutput.toJson(aiEndpoint)
     }
     androidResources { noCompress += ["onnx"] }
@@ -59,7 +72,7 @@ dependencies {
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
 }
 
-def wakeModelDir = layout.buildDirectory.dir('generated/wake-model/assets')
+def wakeModelDir = providers.provider { layout.projectDirectory.dir('build/generated/wake-model/assets') }
 def prepareModel = { String taskName, String asset, String model, String expected ->
     tasks.register(taskName) {
         def modelFile = wakeModelDir.map { it.file(asset) }
@@ -97,3 +110,16 @@ def prepareVietnameseModel = prepareModel('prepareVietnameseModel', 'voice-vi-mo
 tasks.named('preBuild').configure { dependsOn(prepareWakeModel, prepareVietnameseModel) }
 
 apply from: 'local-model.gradle'
+
+// Android Gradle Plugin can prune the previous packageDebug output when
+// switching flags. Give each stable copy a distinct task identity and path.
+def packageFamily = (liteBuild ? 'Lite' : 'Full') + (onlyArm ? 'Arm64' : 'Universal')
+def archiveJovi = tasks.register("archiveJovi" + packageFamily, Copy) {
+    dependsOn('packageDebug')
+    from(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk'))
+    into(layout.projectDirectory.dir('build-packages/' + packageFamily))
+    rename { "Jovi-" + packageFamily + "-debug.apk" }
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach {
+    dependsOn(archiveJovi)
+}

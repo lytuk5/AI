@@ -6,7 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 
-internal enum class AiIssue { SPACE, DEVICE, SHORTEN, ENGINE, EMPTY, STOPPED, TIMEOUT }
+internal enum class AiIssue { MISSING, SPACE, DEVICE, SHORTEN, ENGINE, EMPTY, STOPPED, TIMEOUT }
 
 internal class AiChatState(app: Application) : AndroidViewModel(app) {
     var draft by mutableStateOf("")
@@ -22,7 +22,8 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
     var useContext by mutableStateOf(true)
         private set
     val busy get() = pending.isNotEmpty()
-    val canSend get() = !busy && AiPrompt.hasQuestion(draft)
+    val pack = AiPackState(app, viewModelScope)
+    val canSend get() = !busy && !pack.working && AiPrompt.hasQuestion(draft)
 
     fun changeContext(enabled: Boolean) {
         if (!busy) useContext = enabled
@@ -50,7 +51,7 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         partial = ""
         job = viewModelScope.launch {
             try {
-                val notice = AiPrompt.capabilityReply(question, vi)
+                val notice = QuickAnswer.reply(question, vi) ?: AiPrompt.capabilityReply(question, vi)
                 val answer = if (notice != null) AiExchange(question, notice) else withTimeout(180_000L) {
                     withContext(Dispatchers.Default) {
                         LocalLanguageModel.answer(getApplication(),context,question,vi) {
@@ -58,7 +59,11 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                if (id == sequence) history = history.takeLast(19) + answer.copy(useAsContext = remember)
+                if (id == sequence) {
+                    // Keep device limitations out of generative prompts.
+                    history = history.takeLast(19) + answer.copy(useAsContext = remember && notice == null)
+                    if (notice == null) pack.ready()
+                }
             } catch (_: TimeoutCancellationException) {
                 if (id == sequence) error = AiIssue.TIMEOUT
             } catch (e: CancellationException) {
@@ -66,6 +71,7 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
             } catch (e: Throwable) {
                 if (e !is Exception && e !is LinkageError && e !is OutOfMemoryError) throw e
                 if (id == sequence) error = when (e) {
+                    is MissingModel -> AiIssue.MISSING.also { pack.missing() }
                     is StorageLimit -> AiIssue.SPACE
                     is CpuLimit, is LinkageError -> AiIssue.DEVICE
                     is PromptLimit -> AiIssue.SHORTEN
@@ -107,5 +113,8 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         history = emptyList()
         error = null
     }
-    override fun onCleared() = reset()
+    override fun onCleared() {
+        pack.cancel()
+        reset()
+    }
 }

@@ -329,6 +329,64 @@ test('provider timeout is bounded and returned as a generic gateway timeout', { 
   assert.deepEqual(await response.json(), { error: 'provider_failed' });
 });
 
+test('provider deadline covers stalled JSON streams and releases all four slots', { timeout: 3000 }, async t => {
+  let cancelled = 0;
+  const ask = await start(t, {
+    apiKey: 'test-only', timeoutMs: 75,
+    fetchGemini: async () => cancelled === 4 ? answer('ok') : new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Buffer.from('{')); },
+      cancel() { cancelled++; return new Promise(() => {}); },
+    }), { headers: { 'content-type': 'application/json' } }),
+  });
+  const replies = await Promise.all([ask('Test?'), intent(ask, 'Time?'), ask('Test?'), intent(ask, 'Date?')]);
+  assert.deepEqual(replies.map(r => r.status), [504, 504, 504, 504]);
+  assert.equal(cancelled, 4);
+  assert.deepEqual(await (await ask('Test?')).json(), expected('ok'));
+});
+
+test('failed body cleanup does not hide an upstream quota limit or trigger a replay', async t => {
+  let calls = 0;
+  const ask = await start(t, { apiKey: 'test-only', fetchGemini: async () => {
+    calls++;
+    return new Response(new ReadableStream({ cancel() { throw new Error('unavailable'); } }),
+      { status: 429, headers: { 'retry-after': '60' } });
+  } });
+  assert.equal((await ask('One?')).status, 429);
+  assert.equal((await ask('Two?')).status, 429);
+  assert.equal(calls, 1);
+});
+
+test('mobile disconnect cancels a stalled provider body after headers', { timeout: 3000 }, async t => {
+  const ready = Promise.withResolvers();
+  const cancelled = Promise.withResolvers();
+  const ask = await start(t, { apiKey: 'test-only', fetchGemini: async () => new Response(new ReadableStream({
+    pull() { ready.resolve(); },
+    cancel() { cancelled.resolve(); },
+  }), { headers: { 'content-type': 'application/json' } }) });
+  const controller = new AbortController();
+  const request = ask('Test?', { signal: controller.signal });
+  await ready.promise;
+  controller.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+  await cancelled.promise;
+});
+
+test('suppresses answer characters Android cannot render and falls back to safe source labels', async t => {
+  let result;
+  const ask = await start(t, { apiKey: 'test-only', fetchGemini: async () => Response.json(result) });
+  for (const text of ['Thời\u200b tiết', 'Tin\u0085 mới', 'Ẩn\u2060 chữ']) {
+    result = grounded(text);
+    assert.deepEqual(await (await ask('Test?')).json(), empty);
+  }
+  result = grounded('Mưa.\nTrời lạnh.');
+  for (const title of ['Source: News', 'https://other.example/', 'News\ud800']) {
+    result.candidates[0].groundingMetadata.groundingChunks[0].web.title = title;
+    const reply = await (await ask('Test?')).json();
+    assert.equal(reply.answer, 'Mưa.\nTrời lạnh.');
+    assert.deepEqual(reply.sources, [{ ...source, title: 'news.example' }]);
+  }
+});
+
 test('keeps codes and private queries off the network before counting quota', async t => {
   const forwarded = [];
   const ask = await start(t, {

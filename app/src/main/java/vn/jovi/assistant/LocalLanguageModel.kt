@@ -22,19 +22,19 @@ internal object LocalLanguageModel {
     private val gate = Mutex()
     private var model: Model? = null
     private val files = mapOf(
-        "model.onnx" to "35fe34321ea9b1eaa43dfa648dd199903d01d93f97dc2b24fe1d16079ebea957",
+        ModelPack.NAME to ModelPack.SHA256,
         "tokenizer.json" to "979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8",
         "config.json" to "", "tokenizer_config.json" to "", "genai_config.json" to ""
     )
     // Native loader needs file paths. Copy only on first use, publish files atomically.
     private suspend fun prepare(context: Context): File {
-        val dir = File(context.noBackupFilesDir, "qwen3-79346d37")
+        val dir = directory(context)
         check(dir.isDirectory || dir.mkdirs())
         val buffer = ByteArray(256*1024)
         for ((name,sha) in files) {
             val target = File(dir,name)
             val expected = when(name) {
-                "model.onnx" -> 524589133L
+                ModelPack.NAME -> ModelPack.BYTES
                 "tokenizer.json" -> 11422648L
                 else -> 0L
             }
@@ -44,10 +44,12 @@ internal object LocalLanguageModel {
             if (expected > 0 && target.isFile) {
                 val job = coroutineContext
                 if (ModelIntegrity.matches(target, expected, sha, buffer) { job.ensureActive() }) continue
+                if (name == ModelPack.NAME && BuildConfig.LITE) throw MissingModel()
                 // A damaged cached file is replaceable from the packaged asset. Avoid
                 // requiring a second model's worth of free space while repairing it.
                 check(target.delete())
             }
+            if (name == ModelPack.NAME && BuildConfig.LITE) throw MissingModel()
             if (dir.usableSpace < expected + 16777216L) throw StorageLimit()
             val hash = MessageDigest.getInstance("SHA-256")
             try {
@@ -70,7 +72,35 @@ internal object LocalLanguageModel {
         return dir
     }
 
-    suspend fun release() = gate.withLock {
+    private fun directory(context: Context) = File(context.noBackupFilesDir, ModelPack.DIRECTORY)
+
+    fun hasPack(context: Context): Boolean {
+        val file = File(directory(context), ModelPack.NAME)
+        // This is just a hint for the UI. prepare() verifies the digest on every cold load.
+        return file.isFile && file.length() == ModelPack.BYTES
+    }
+
+    suspend fun importPack(context: Context, uri: android.net.Uri, progress: (Int) -> Unit) = gate.withLock {
+        require(BuildConfig.LITE && uri.scheme == "content")
+        val job = coroutineContext
+        context.contentResolver.openInputStream(uri)?.use {
+            ModelPack.install(directory(context), it, active = { job.ensureActive() }, progress = progress)
+        } ?: throw WrongModel()
+    }
+
+    suspend fun removePack(context: Context) = gate.withLock {
+        closeModel()
+        val dir = directory(context)
+        for (name in files.keys) {
+            for (file in listOf(File(dir, name), File(dir, "$name.part"))) {
+                if (file.exists()) check(file.delete())
+            }
+        }
+    }
+
+    suspend fun release() = gate.withLock { closeModel() }
+
+    private fun closeModel() {
         val active = model
         model = null
         active?.close()

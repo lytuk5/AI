@@ -14,8 +14,15 @@ final class SensitiveData {
 
     private static final Pattern FORMATTING = Pattern.compile("\\p{Cf}");
     private static final Pattern SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}]+");
+    // Include zero and visually similar Greek and Cyrillic letters in OTP labels.
+    static final String OTP_LABEL = "[o0\u03bf\u043e] ?[t\u03c4\u0442] ?[p\u03c1\u0440]";
+    private static final Pattern OTP = Pattern.compile(
+            "(?:^| )" + OTP_LABEL + "(?:[a-z]*\\p{Nd}[a-z\\p{Nd}]*)?(?: |$)");
+    private static final Pattern CITY_PREFIX = Pattern.compile(
+            "(?<![\\p{L}\\p{N}])o +(?=tp(?: +|\\. *)(?:hcm|ho +chi +minh|ha +noi|da +nang|hue"
+                    + "|can +tho|hai +phong|thu +duc|da +lat|bien +hoa|vung +tau|nha +trang)(?![\\p{L}\\p{N}]))");
     private static final Pattern CREDENTIALS = Pattern.compile(
-            "\\b(?:o ?t ?p\\p{Nd}*|password|passcode|passphrase|verification|one ?time(?: password| code)?"
+            "\\b(?:password|passcode|passphrase|verification|one ?time(?: password| code)?"
                     + "|(?:security|activation|login|verification|authentication|confirmation|recovery|payment"
                     + "|access|your) code|my pin|pass word|pass code|refresh token|session token|client secret|two factor|authenticator|api ?key|secret key|seed phrase"
                     + "|recovery phrase|private key|(?:bearer|access) token|mat khau|ma (?:pin|kich hoat"
@@ -43,6 +50,11 @@ final class SensitiveData {
             "(?:\\p{Nd} ?){4}");
     private static final Pattern LONG_DIGITS = Pattern.compile(
             "\\p{Nd}(?:[\\s\\p{Z}().,\\-–—]*\\p{Nd}){5}");
+    // Network requests use the same six-digit threshold as the server. On-device
+    // displays also contain times, dates and weather measurements.
+    private static final String GROUPED_DIGIT = "[\\s\\p{Z}().,_/:\\-–—]*\\p{Nd}";
+    private static final Pattern NETWORK_DIGITS = Pattern.compile("\\p{Nd}(?:" + GROUPED_DIGIT + "){5}");
+    private static final Pattern GROUPED_PHONE = Pattern.compile("\\p{Nd}(?:" + GROUPED_DIGIT + "){8}");
     private static final Pattern SPOKEN_DIGITS = Pattern.compile(
             "\\b(?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four|five|six|seven"
                     + "|eight|nine)(?: (?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four"
@@ -63,37 +75,47 @@ final class SensitiveData {
         return CommandParser.foldAccents(value);
     }
 
-    private static boolean matches(String original, boolean forSearch) {
+    private static boolean containsOtp(String original, String words) {
+        if (!OTP.matcher(words).find()) return false;
+        if (CODE_LABEL.matcher(words).find() || CODE_DIGITS.matcher(words).find()) return true;
+        // Accent folding turns “ở TP.HCM” into “o tp hcm”. Only ignore the preposition
+        // before a known city. Recheck for other OTP labels without altering any other filter.
+        var city = CITY_PREFIX.matcher(original);
+        return !city.find() || OTP.matcher(SEPARATORS.matcher(city.replaceAll("")).replaceAll(" ")).find();
+    }
+
+    private static boolean matches(String original, boolean forSearch, Pattern digits) {
         if (IDENTIFIER.matcher(original).find()) return true;
         String words = SEPARATORS.matcher(original).replaceAll(" ").trim();
         if (forSearch && (PRIVATE_QUERY.matcher(original).find() || original.contains("@") || words.isEmpty() || original.contains("http://") || original.contains("https://")
                 || LOCAL_DATA.matcher(words).find())) return true;
-        return CREDENTIALS.matcher(words).find() || FINANCIAL.matcher(words).find()
-                || PERSONAL.matcher(words).find() || LONG_DIGITS.matcher(original).find()
+        return containsOtp(original, words) || CREDENTIALS.matcher(words).find() || FINANCIAL.matcher(words).find()
+                || PERSONAL.matcher(words).find() || digits.matcher(original).find()
+                || (digits == LONG_DIGITS && GROUPED_PHONE.matcher(original).find())
                 || SPOKEN_DIGITS.matcher(words).find()
                 || (CODE_LABEL.matcher(words).find() && CODE_DIGITS.matcher(words).find());
     }
 
-    private static boolean containsPrivateData(CharSequence text, boolean forSearch) {
+    private static boolean containsPrivateData(CharSequence text, boolean forSearch, Pattern digits) {
         String normalized = normalize(text);
         // Zero-width characters can appear inside a word or between words.
         var format = FORMATTING.matcher(normalized);
-        if (!format.find()) return matches(normalized, forSearch);
-        return matches(format.replaceAll(""), forSearch) || matches(normalized, forSearch);
+        if (!format.find()) return matches(normalized, forSearch, digits);
+        return matches(format.replaceAll(""), forSearch, digits) || matches(normalized, forSearch, digits);
     }
 
     static boolean protectedContent(CharSequence text) {
         if (text == null || text.length() == 0) return false;
-        return text.length() > 8192 || containsPrivateData(text, false);
+        return text.length() > 8192 || containsPrivateData(text, false, LONG_DIGITS);
     }
 
     // Provider prose may span several paragraphs. User input still has the strict query limit.
     static boolean privateAnswer(String text) {
         return text == null || text.length() > 3200 ||
-                containsPrivateData(text.replace('\n', ' ').replace('\r', ' '), true);
+                containsPrivateData(text.replace('\n', ' ').replace('\r', ' '), true, LONG_DIGITS);
     }
 
     static boolean privateQuery(String text) {
-        return text == null || text.length() > 1000 || containsPrivateData(text, true);
+        return text == null || text.length() > 1000 || containsPrivateData(text, true, NETWORK_DIGITS);
     }
 }

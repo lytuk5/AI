@@ -7,6 +7,8 @@ import org.json.JSONObject;
 
 import java.net.URI;
 import java.net.URLEncoder;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -20,7 +22,7 @@ final class WebAnswers {
             String city = WeatherContext.forecastCity(text);
             if (city.isEmpty()) return QuestionResult.message(context.getString(R.string.web_city));
             String result = forecast(request, city, language, WeatherContext.dayIndex(text), locale);
-            return result == null ? QuestionResult.message(context.getString(R.string.web_city)) : QuestionResult.sourced(result);
+            return result == null ? QuestionResult.message(context.getString(R.string.web_no_forecast)) : QuestionResult.sourced(result);
         }
         String terms = WebSummary.terms(text);
         if (terms.length() > 200) return QuestionResult.message(context.getString(R.string.ai_question_too_long));
@@ -47,7 +49,8 @@ final class WebAnswers {
         if (pages == null) return null;
         var articles = new ArrayList<WebSummary.Article>();
         for (int i = 0; i < pages.length() && i < 5; i++) {
-            var page = pages.getJSONObject(i);
+            var page = pages.optJSONObject(i);
+            if (page == null) continue;
             var props = page.optJSONObject("pageprops");
             if (!(page.opt("ns") instanceof Integer ns) || ns != 0
                     || !(page.opt("pageid") instanceof Integer id) || id < 1
@@ -56,63 +59,104 @@ final class WebAnswers {
                     || !(page.opt("extract") instanceof String extract) || extract.length() > 4096
                     || INVALID_PROSE.matcher(extract).find()
                     || (props != null && props.has("disambiguation"))) continue;
-            int rank = page.optInt("index", 5);
-            if (rank > 0 && rank <= 5) articles.add(new WebSummary.Article(id, rank, title, extract));
+            Object index = page.has("index") ? page.opt("index") : 5;
+            if (index instanceof Integer rank && rank > 0 && rank <= 5)
+                articles.add(new WebSummary.Article(id, rank, title, extract));
         }
         return WebSummary.summarize(terms, language, articles);
     }
 
+    record Place(String name, double latitude, double longitude, ZoneId zone) {}
+
+    private static boolean validLabel(Object value) {
+        return value instanceof String label && !label.isBlank() && label.length() <= 120
+                && !INVALID_PROSE.matcher(label).find() && !label.contains("\n") && !label.contains("\t");
+    }
+
+    static Place selectPlace(JSONArray places, String city, boolean vi) {
+        Place best = null;
+        int bestScore = 0;
+        for (int i = 0; places != null && i < places.length() && i < 5; i++) {
+            var p = places.optJSONObject(i);
+            if (p == null || !validLabel(p.opt("name")) || !validLabel(p.opt("country"))
+                    || !(p.opt("latitude") instanceof Number lat) || !(p.opt("longitude") instanceof Number lon)
+                    || !(Math.abs(lat.doubleValue()) <= 90 && Math.abs(lon.doubleValue()) <= 180)) continue;
+            ZoneId zone = ForecastData.zone(p.opt("timezone"));
+            if (zone == null) continue;
+            String name = WebSummary.clean((String) p.opt("name"));
+            int score = ForecastData.cityScore(city, name, vi && "VN".equals(p.opt("country_code")));
+            if (score <= bestScore) continue;
+            bestScore = score;
+            if (validLabel(p.opt("admin1"))) {
+                String region = WebSummary.clean((String) p.opt("admin1"));
+                if (ForecastData.cityScore(name, region, false) == 0) name += ", " + region;
+            }
+            best = new Place(name + ", " + WebSummary.clean((String) p.opt("country")),
+                    lat.doubleValue(), lon.doubleValue(), zone);
+        }
+        return best;
+    }
+
     static String forecast(WebRequest request, String city, String language, int day,
                            Locale locale) throws Exception {
-        if (!("vi".equals(language) || "en".equals(language)) || city == null || city.length() > 60
+        if (!("vi".equals(language) || "en".equals(language)) || city == null || city.isBlank() || city.length() > 60
                 || day < 0 || day > 2 || SensitiveData.privateQuery(city)) return null;
-        var places = request.json("https://geocoding-api.open-meteo.com/v1/search?name="
-                + encode(city) + "&count=1&language=" + language, null).optJSONArray("results");
-        if (places == null || places.length() == 0) return null;
-        var place = places.getJSONObject(0);
-        if (!(place.opt("latitude") instanceof Number lat) || !(place.opt("longitude") instanceof Number lon)
-                || !(place.opt("name") instanceof String label) || INVALID_PROSE.matcher(label).find()) return null;
-        double latitude = lat.doubleValue(), longitude = lon.doubleValue();
-        if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return null;
-        String cityName = WebSummary.clean(label);
-        String country = place.opt("country") instanceof String value ? WebSummary.clean(value) : "";
-        if (INVALID_PROSE.matcher(country).find()) return null;
-        if (cityName.isEmpty() || cityName.length() > 120 || country.length() > 120) return null;
-        String name = country.isEmpty() ? cityName : cityName + ", " + country;
-        var model = request.json("https://api.open-meteo.com/v1/forecast?latitude=" + latitude
-                + "&longitude=" + longitude + "&current=temperature_2m,relative_humidity_2m"
+        boolean vi = language.equals("vi");
+        String search = ForecastData.searchName(city, vi);
+        var geocoding = request.json("https://geocoding-api.open-meteo.com/v1/search?name="
+                + encode(search) + "&count=5&language=" + language, null);
+        Place place = selectPlace(geocoding.optJSONArray("results"), search, vi);
+        if (place == null || geocoding.has("error")) return null;
+        var model = request.json("https://api.open-meteo.com/v1/forecast?latitude=" + place.latitude
+                + "&longitude=" + place.longitude + (day == 0 ? "&current=temperature_2m,relative_humidity_2m" : "")
                 + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-                + "&forecast_days=" + (day + 1) + "&timezone=auto", null);
-        var daily = model.getJSONObject("daily");
+                + "&forecast_days=" + (day + 1) + "&timezone=" + encode(place.zone.getId()), null);
+        return forecastText(model, place, day, vi, locale, Instant.now());
+    }
 
-        if (!(daily.getJSONArray("temperature_2m_min").opt(day) instanceof Number min)
-                || !(daily.getJSONArray("temperature_2m_max").opt(day) instanceof Number max)) return null;
+    static String forecastText(JSONObject model, Place place, int day, boolean vi, Locale locale, Instant now) {
+        if (day < 0 || day > 2 || model.has("error")
+                || !ForecastData.sameGrid(place.latitude, place.longitude, model.opt("latitude"), model.opt("longitude"))
+                || !place.zone.getId().equals(model.opt("timezone"))) return null;
+        var daily = model.optJSONObject("daily");
+        var units = model.optJSONObject("daily_units");
+        if (daily == null || units == null || !"°C".equals(units.opt("temperature_2m_min"))
+                || !"°C".equals(units.opt("temperature_2m_max"))) return null;
+        JSONArray days = daily.optJSONArray("time");
+        JSONArray lows = daily.optJSONArray("temperature_2m_min");
+        JSONArray highs = daily.optJSONArray("temperature_2m_max");
+        if (days == null || days.length() != day + 1 || lows == null || lows.length() != days.length()
+                || highs == null || highs.length() != days.length()
+                || !(lows.opt(day) instanceof Number min) || !(highs.opt(day) instanceof Number max)) return null;
+        for (int i = 0; i <= day; i++) {
+            if (!validForecastDate(now, place.zone, days.opt(i), i)) return null;
+        }
         double low = min.doubleValue(), high = max.doubleValue();
         if (!(low >= -100 && high <= 70 && low <= high)) return null;
-        JSONArray days = daily.getJSONArray("time");
-        if (!(days.opt(0) instanceof String first) || !(days.opt(day) instanceof String date)
-                || !validForecastDate(first, date, day)) return null;
         JSONArray chances = daily.optJSONArray("precipitation_probability_max");
-        int rain = chances == null ? -1 : percent(chances.opt(day));
-        boolean vi = language.equals("vi");
-        StringBuilder result = new StringBuilder(name).append(" (")
-                .append(date).append("). ");
+        int rain = chances != null && chances.length() == days.length()
+                && "%".equals(units.opt("precipitation_probability_max")) ? percent(chances.opt(day)) : -1;
+        StringBuilder result = new StringBuilder(place.name).append(" (").append(days.opt(day)).append("). ");
         if (day == 0) {
-            var current = model.getJSONObject("current");
-            String stamp = current.getString("time");
-            if (!stamp.startsWith(date + "T") || !stamp.substring(11).matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) return null;
+            var current = model.optJSONObject("current");
+            var currentUnits = model.optJSONObject("current_units");
+            if (current == null || currentUnits == null || !"°C".equals(currentUnits.opt("temperature_2m"))
+                    || !"%".equals(currentUnits.opt("relative_humidity_2m"))
+                    || !(current.opt("time") instanceof String stamp)
+                    || !ForecastData.freshCurrent(stamp, place.zone, now)) return null;
             String time = stamp.substring(11);
             int humidity = percent(current.opt("relative_humidity_2m"));
             if (!(current.opt("temperature_2m") instanceof Number degrees)) return null;
             double temperature = degrees.doubleValue();
             if (humidity < 0 || !(temperature >= -100 && temperature <= 70)) return null;
-            result.append(String.format(locale, vi ? "Lúc %s, %.1f°C, độ ẩm %d%%. "
-                    : "At %s, %.1f°C, humidity %d%%. ", time, temperature, humidity));
+            result.append(String.format(locale, vi ? "Lúc %s giờ địa phương, %.1f°C, độ ẩm %d%%. "
+                    : "At %s local time, %.1f°C, humidity %d%%. ", time, temperature, humidity));
         }
         result.append(String.format(locale, vi ? "Dự báo từ %.1f đến %.1f°C." : "Forecast from %.1f to %.1f°C.",
                 low, high));
         if (rain >= 0) result.append(vi ? " Xác suất mưa cao nhất trong ngày là "
                 : " Peak chance of precipitation is ").append(rain).append("%.");
+        else result.append(vi ? " Chưa có dữ liệu xác suất mưa." : " Precipitation probability is unavailable.");
         return result.append(vi ? "\n\nNguồn: " : "\n\nSource: ").append("Open-Meteo https://open-meteo.com/").toString();
     }
 
@@ -120,6 +164,10 @@ final class WebAnswers {
         if (!(value instanceof Number number)) return -1;
         double n = number.doubleValue();
         return n >= 0 && n <= 100 && n == Math.rint(n) ? (int) n : -1;
+    }
+
+    static boolean validForecastDate(Instant now, ZoneId zone, Object date, int day) {
+        return date instanceof String iso && validForecastDate(now.atZone(zone).toLocalDate().toString(), iso, day);
     }
 
     static boolean validForecastDate(String first, String date, int day) {

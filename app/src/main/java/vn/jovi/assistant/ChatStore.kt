@@ -43,7 +43,7 @@ internal class ChatStore(context: Context) {
         }
 
         fun recent(rows: List<Turn>, now: Long = System.currentTimeMillis()): List<Turn> =
-            rows.filter { it.time >= now - 7L * 24 * 3600000 }.takeLast(30)
+            rows.filter { it.time in (now - 7L * 24 * 3600000)..now }.takeLast(30)
     }
 
     fun read(prune: Boolean = true):List<Turn> {

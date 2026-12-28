@@ -1,5 +1,6 @@
 package vn.jovi.assistant;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
@@ -152,7 +153,10 @@ final class WebRequest {
                 }
                 remaining();
                 checkAccess();
-                return parse(bytes.toByteArray());
+                JSONObject reply = parse(bytes.toByteArray());
+                remaining();
+                checkAccess();
+                return reply;
             }
         } finally {
             active = null;
@@ -165,33 +169,18 @@ final class WebRequest {
         String body = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes)).toString();
         validateEnvelope(body);
-        var parser = new JSONTokener(body);
-        var object = new JSONObject(parser);
-        if (parser.nextClean() != 0) throw new HttpError(502);
-        return object;
+        try {
+            var parser = new JSONTokener(body);
+            var object = new JSONObject(parser);
+            if (parser.nextClean() != 0) throw new HttpError(502);
+            return object;
+        } catch (JSONException invalidJson) {
+            throw new HttpError(502);
+        }
     }
 
-    // Android's JSONTokener accepts comments and recursively descends without a depth limit.
-    // Provider replies are shallow objects. Bound nesting before handing data to the parser.
     static void validateEnvelope(String body) throws HttpError {
-        if (!body.trim().startsWith("{")) throw new HttpError(502);
-        boolean quoted = false, escaped = false;
-        int depth = 0;
-        for (int i = 0; i < body.length(); i++) {
-            char ch = body.charAt(i);
-            if (ch < 32 && (quoted || (ch != '\n' && ch != '\r' && ch != '\t'))) throw new HttpError(502);
-            if (quoted) {
-                if (escaped) escaped = false;
-                else if (ch == '\\') escaped = true;
-                else if (ch == '"') quoted = false;
-            } else if (ch == '"') quoted = true;
-            else if (ch == '{' || ch == '[') {
-                if (++depth > 32) throw new HttpError(502);
-            } else if (ch == '}' || ch == ']') {
-                if (--depth < 0) throw new HttpError(502);
-            } else if (ch == '/' || ch == '#' || ch == '\'' || ch == ';' || ch == '=')
-                throw new HttpError(502);
-        }
-        if (quoted || depth != 0) throw new HttpError(502);
+        if (body == null || body.length() > MAX_BYTES) throw new HttpError(502);
+        JsonEnvelope.validate(body);
     }
 }

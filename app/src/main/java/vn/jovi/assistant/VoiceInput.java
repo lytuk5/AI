@@ -40,7 +40,13 @@ final class VoiceInput {
     }
 
     void listenInPanel(Runnable ready, Consumer<String> partial, Consumer<String> result, Consumer<String> error) {
-        listen(true, ready, partial, result, error);
+        // PREFER_OFFLINE does not prevent Android's provider from using the network.
+        // Follow-ups and dictation are local even if the panel's first command was opted in.
+        listen(allowPanelProvider(appCommands, WakeAlias.systemSpeechEnabled(context)), ready, partial, result, error);
+    }
+
+    static boolean allowPanelProvider(boolean initialCommand, boolean optedIn) {
+        return initialCommand && optedIn;
     }
 
     private void listen(boolean preferAndroid, Runnable ready, Consumer<String> partial,
@@ -169,9 +175,10 @@ final class VoiceInput {
 
     private boolean canContinue(SpeechRecognizer session, Consumer<String> error) {
         if (recognizer != session) return false;
-        if (WakeService.canHearCommand(context)) return true;
+        boolean unlocked = WakeService.canHearCommand(context);
+        if (unlocked && allowPanelProvider(appCommands, WakeAlias.systemSpeechEnabled(context))) return true;
         close();
-        error.accept(context.getString(R.string.wake_unlock));
+        error.accept(context.getString(unlocked ? R.string.command_cancelled : R.string.wake_unlock));
         return false;
     }
 

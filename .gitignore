@@ -16,3 +16,7 @@ local.properties
 *.log
 *.keystore
 *.jks
+app/build-lite-arm64/
+app/build-lite-universal/
+app/build-full-arm64/
+app/build-packages/

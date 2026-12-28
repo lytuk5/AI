@@ -29,35 +29,19 @@ internal object AiPrompt {
         return if (reply.length >= 3 && reply.endsWith("..") && reply[reply.length - 3].isLetter()
             && '\n' !in reply && '`' !in reply) reply.dropLast(1) else reply
     }
-    fun hasQuestion(text: String) = text.length <= MAX_CHARS && clean(text).isNotBlank()
+    private val visibleInput = Regex("""[^\p{C}\p{Z}\p{M}]""")
+    fun hasQuestion(text: String) = text.length <= MAX_CHARS && visibleInput.containsMatchIn(clean(text))
 
-    // Small language models often promise an action or invent current weather.
-    // Match direct requests only. A question about how to perform a task remains open.
-    private val operation = Regex(
-        """^(?:(?:jovi|please|hey jovi|hãy|giúp tôi|làm ơn|can you|could you)[,\s]+)*(?:gọi (?:điện|cho)|nhắn (?:tin|cho)|gửi (?:sms|tin nhắn|email)|đặt (?:báo thức|hẹn giờ)|bật (?:wifi|đèn pin)|tắt (?:wifi|đèn pin)|mở (?:ứng dụng|youtube|facebook|zalo)|call|dial|send (?:a )?(?:text|sms|email|message)|set (?:an? )?(?:alarm|timer)|open (?:youtube|facebook|zalo)|turn (?:off|on) (?:wifi|the flashlight))(?:\s|[.!?]|$)"""
-    )
-    private val current = Regex("""\b(?:hôm nay|hiện tại|lúc này|ngày mai|bây giờ|today|right now|current|tomorrow)\b""")
-    private val weather = Regex("""\b(?:thời tiết|có mưa|nhiệt độ|weather|temperature|raining|rain)\b""")
-
-    fun capabilityReply(question: String, vi: Boolean): String? {
-        val q = clean(question).lowercase(java.util.Locale.ROOT)
-        if (operation.containsMatchIn(q)) return if (vi)
-            "Chat AI chỉ trả lời bằng văn bản. Jovi chưa thực hiện thao tác nào. Hãy quay về Trang chủ để ra lệnh."
-        else "AI chat only replies with text. No action was taken. Go back to Home to give a command."
-        if (q.length <= 100 && current.containsMatchIn(q) && weather.containsMatchIn(q)
-            && !q.startsWith("dịch ") && !q.startsWith("translate ")) return if (vi)
-            "Chat AI ngoại tuyến không có dự báo mới. Bạn có thể hỏi thời tiết trên Trang chủ khi đã bật tra cứu mạng."
-        else "Offline chat has no live forecast. You can ask about the weather on Home with online search enabled."
-        return null
-    }
+    fun capabilityReply(question: String, vi: Boolean): String? =
+        OfflineReplies.reply(clean(question), vi)
 
     fun tokens(
         history: List<AiExchange>, question: String, vi: Boolean, encode: (String) -> IntArray
     ): IntArray {
         if (!hasQuestion(question)) throw PromptLimit()
         val instruction = if (vi)
-            "Bạn là Jovi, trợ lý AI ngoại tuyến. Luôn trả lời bằng tiếng Việt, ngắn gọn và rõ ràng. Bạn chỉ trò chuyện, không thể thao tác trên điện thoại hoặc truy cập Internet. Nếu không biết, hãy nói rõ."
-        else "You are Jovi, an offline AI. Answer briefly in English. You cannot operate the phone or browse the internet. Say when you do not know."
+            "Bạn là Jovi, trợ lý AI ngoại tuyến. Trả lời ngắn gọn bằng tiếng Việt, trừ khi người dùng yêu cầu ngôn ngữ khác. Dựa vào hội thoại đã cho, hỏi lại nếu thiếu ngữ cảnh. Bạn chỉ tạo văn bản. Đừng nói đã thao tác trên điện thoại, tra mạng hay đọc dữ liệu trực tiếp. Nếu không biết, hãy nói rõ."
+        else "You are Jovi, an offline AI. Answer briefly in English unless asked for another language. Use the supplied conversation. Ask for missing context. You only generate text. Never claim to operate the phone, browse the web or know live data. Say when unsure."
         fun message(role: String, text: String) = "<|im_start|>$role\n" + clean(text) + "<|im_end|>\n"
         val prefix = message("system", instruction)
         val last = message("user",question) + NEXT

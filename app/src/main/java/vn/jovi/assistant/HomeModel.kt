@@ -57,8 +57,10 @@ class HomeModel(app:Application): AndroidViewModel(app) {
 
     fun page(value:Int) {
         if (value != 4) profileEdit = null
-        mutable.value=ui.copy(page=value)
-        if (value == 5 && ui.profile.keepHistory) load()
+        // Recheck the seven-day window before showing cached rows, even if disk access fails.
+        val reading = value == 5 && ui.profile.keepHistory
+        mutable.value = ui.copy(page = value, saved = if (reading) ChatStore.recent(ui.saved) else ui.saved)
+        if (reading) load()
     }
     fun refresh(){
         val app=getApplication<Application>()

@@ -356,9 +356,12 @@ public final class PlannerActivity extends Activity {
         query.setSelection(query.length());
         LinearLayout content = column(16);
         content.addView(query);
+        PromptSubmission submission = new PromptSubmission();
         searchDialog = new AlertDialog.Builder(this).setTitle(R.string.planner_search)
                 .setView(content).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.planner_search, (d, w) -> {
+                    // An empty query intentionally clears the active filter.
+                    if (!submission.claim(d == searchDialog)) return;
                     search = query.getText().toString().trim();
                     if (!search.isEmpty()) all = true;
                     render();
@@ -366,11 +369,8 @@ public final class PlannerActivity extends Activity {
                 }).create();
         searchDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         searchDialog.setOnDismissListener(d -> searchDialog = null);
-        query.setOnEditorActionListener((v, action, event) -> {
-            if (action != EditorInfo.IME_ACTION_SEARCH || searchDialog == null) return false;
-            return searchDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-        });
         searchDialog.show();
+        submission.bind(query, searchDialog.getButton(AlertDialog.BUTTON_POSITIVE), EditorInfo.IME_ACTION_SEARCH);
         query.requestFocus();
     }
 

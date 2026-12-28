@@ -1,5 +1,51 @@
 # Kiểm thử Jovi
 
+## Beta 11 · Bản thử nghiệm Android 3.0.0-beta.11
+
+Mã phiên bản 38, gói vn.jovi.assistant, Android 10 trở lên. Bản thử được phát triển trên nhánh tu từ f0bbf15. Mốc đối chiếu là APK Beta 9. Các số dung lượng dưới đây tính theo MB thập phân.
+
+### Chọn bộ cài
+
+| Bộ cài | Dung lượng | Cách dùng |
+| --- | --- | --- |
+| Jovi-3.0.0-beta.11-Full-debug.apk | 810,1 MB | Có sẵn Qwen3. Nên chọn nếu muốn cài một tệp và trò chuyện ngoại tuyến. Chat cần ARM64 hoặc x86-64. |
+| Jovi-3.0.0-beta.11-Lite-arm64-debug.apk | 170,1 MB | Dùng trên Android ARM64. APK nhỏ hơn 79,0% so với Beta 9 nhờ tách mô hình và chỉ đóng gói thư viện ARM64. |
+| Jovi-Qwen3-0.6B.onnx | 524,6 MB | Chỉ cần tải thêm cho bản Lite khi muốn trò chuyện tự do. Bản Full đã kèm tệp này. |
+
+Cài một trong hai APK. Cập nhật đè cần cùng chữ ký. Giữ lại bản đang dùng nếu Android báo sai chữ ký để tránh mất dữ liệu do gỡ ứng dụng. Dung lượng APK khác dung lượng đã cài. Để trống thêm khoảng 560 MB sau khi cài và sau khi chép tệp mô hình nếu dùng Lite.
+
+**Nạp mô hình trên bản Lite**. Lưu tệp .onnx vào Tải xuống. Vào **Trang chủ → Trò chuyện AI trên máy → Nạp mô hình AI → Chọn tệp**. Chờ Jovi kiểm tra và lưu bản sao riêng. Bạn có thể dùng nút bánh răng trong Chat AI để gỡ bản sao đó. Tệp gốc vẫn còn. Nếu tệp đã có đúng phiên bản, Jovi có thể dùng lại.
+
+### Thay đổi chính
+
+- Trang chủ, Hội thoại và lịch sử có bố cục mới cho bàn phím, chữ lớn và màn hình hẹp. Xử lý Enter một lần cho mỗi lần gửi. Chat AI hỗ trợ sửa câu hỏi, hủy sinh câu trả lời và bật tắt ngữ cảnh.
+- Chat phân biệt lệnh thiết bị, câu hỏi cần dữ liệu mới và câu hỏi kiến thức. Quy tắc ngoại tuyến trả lời giờ, ngày và phép tính cơ bản. Qwen3 0.6B vẫn là mô hình tạo văn bản, có thể hiểu nhầm hoặc trả lời sai.
+- Thời tiết hỗ trợ tiếng Việt có và không dấu, tiếng Anh, câu hỏi tiếp trong hai phút, ngày theo múi giờ nơi dự báo và kiểm tra độ mới. Khi thiếu dữ liệu xác suất mưa, ứng dụng báo thiếu. Các địa danh trùng tên vẫn có thể bị chọn nhầm.
+- Giọng nói xử lý mất tín hiệu micro và dừng nghe khi không còn cần. Câu xác nhận dùng bộ nhận dạng trên máy. Tách cụm “ở TP” khỏi dấu hiệu OTP và mở rộng nhận biết dữ liệu riêng tư. Bộ lọc có thể bỏ sót cách diễn đạt mới.
+- Máy chủ kiểm tra cấu trúc phản hồi và hủy kết nối khi người dùng dừng. Gói cài thử mặc định không có điểm cuối Gemini. Tra cứu mạng mặc định tắt.
+
+### Kết quả đã kiểm tra
+
+| Phạm vi | Kết quả |
+| --- | --- |
+| Android JVM | 668/668 bài đạt trong 74 lớp cho mỗi cấu hình Full, Lite ARM64 và Lite đa kiến trúc. Đây là cùng một bộ kiểm thử. |
+| Android Lint | 0 lỗi. Full còn 5 cảnh báo, Lite ARM64 còn 4. Trong đó có khuyến nghị về cách kiểm tra dung lượng trống và ghi lịch sử. |
+| Máy chủ Node.js | 36/36 bài đạt với nhà cung cấp mô phỏng. Chưa gọi Gemini thật. |
+| Open-Meteo | Nhóm dự báo kiểm tra 10 lượt tại 7 địa điểm qua JVM với dịch vụ thật. Phép thử này độc lập với luồng giao diện Android. |
+| Cập nhật trên Android 16 | Cài đè từ Beta 9 lên bản thử Beta 11 trên máy ảo API 36 x86-64. Tra cứu vẫn tắt. Chưa thử nâng cấp với kho dữ liệu thực. |
+| Kiểm thử giao diện | 5 tình huống Trang chủ và 4 tình huống Chat AI đạt trên máy ảo. Kiểm tra nút Tiếp tục, Enter, “o tp hcm”, giờ, OTP giả, chuyển tab, Maps, gọi, camera và dự báo. |
+| Lite trên máy ảo | Bản đa kiến trúc 285,5 MB. Trước khi nạp, 125 × 8 trả về 1000 và câu hỏi tự do hiện hướng dẫn. Tệp lỗi bị từ chối. Tệp đúng được nạp. Sau khi mở lại, Qwen trả lời Hà Nội. Gỡ bản sao riêng vẫn giữ tệp gốc. |
+| Full trên máy ảo | Bản Full tự chuẩn bị mô hình đóng gói và trả lời đúng cùng câu hỏi. Nút Sửa câu hỏi khôi phục đúng nội dung. |
+| Đóng gói | Hai APK dùng cùng chữ ký debug v2. Đối chiếu danh sách quyền với Beta 9. Kiểm tra tệp mô hình và tokenizer bằng SHA-256. Không đóng gói trọng số Qwen trong Lite. |
+
+**Phạm vi thử nghiệm**. Chưa kiểm tra trên điện thoại ARM64 thật, đo pin, độ bền khi nghe lâu, tốc độ trên điện thoại, giọng nói trong môi trường ồn hoặc độ chính xác AI trên tập câu hỏi rộng. Một câu trả lời đúng chỉ xác nhận mô hình chạy. Từ khi bấm gửi đến lúc kịch bản đọc được câu trả lời lần đầu, bản Lite mất khoảng 47 giây và bản Full mất khoảng 97 giây, mỗi bản chỉ đo một lần. Máy ảo chạy cùng lúc với quá trình dựng ứng dụng nên chưa thể dùng số này để suy ra tốc độ trên điện thoại. Chưa phát hành lên cửa hàng hoặc triển khai máy chủ.
+
+### Đội phát triển trong Codex
+
+Bộ mã nguồn gồm 13 cấu hình trong .codex/agents. Ba vai trò thêm trong đợt này là jovi_vietnamese, jovi_mobile_ux và jovi_performance. Các vai trò còn lại phụ trách AI trên máy, Android, thoại, tích hợp thiết bị, tra cứu, máy chủ, kiểm thử, quyền riêng tư, pháp lý và chính sách cửa hàng. Đây là cấu hình cho các phiên phát triển. Chúng không chạy nền trên điện thoại.
+
+Mở thư mục có settings.gradle và .codex trong Codex. Xem .codex/README.md để phân công. README.md có các lệnh dựng lại, qa/README.md hướng dẫn chạy kịch bản máy ảo. Tệp ZIP không kèm khóa ký, thông tin đăng nhập hay trọng số mô hình. Từng lệnh assembleDebug lưu riêng APK trong app/build-packages. Cần mạng khi dựng lần đầu.
+
 ## Beta 9 · Kết quả ngày 28/12/2026
 
 Bản Android debug 3.0.0-beta.9, mã 36, thông báo quyền riêng tư v4.

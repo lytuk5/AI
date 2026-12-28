@@ -1,5 +1,11 @@
 # Quyền riêng tư của Jovi
 
+## Beta 11 · Mô hình trên thiết bị
+
+Trên bản Lite, bạn chủ động chọn tệp mô hình bằng trình chọn tệp Android. Nếu chọn dịch vụ đám mây, ứng dụng cung cấp tệp đó có thể dùng mạng để tải tệp. Để nạp ngoại tuyến, hãy chọn bản đã lưu trong điện thoại. Jovi đọc tệp bạn chọn, xác minh kích thước và SHA-256, rồi lưu bản sao vào thư mục riêng không sao lưu. Jovi không tải tệp này lên máy chủ và không yêu cầu quyền duyệt toàn bộ bộ nhớ.
+
+Trong **Trò chuyện AI trên máy**, chạm bánh răng rồi chọn **Giải phóng dung lượng → Gỡ dữ liệu AI**. Tệp gốc bạn chọn vẫn còn trong bộ nhớ của bạn. Bản Full có thể tạo lại bản sao từ APK khi dùng tiếp. Xóa phiên chat và gỡ mô hình là hai thao tác riêng. Giờ lấy theo đồng hồ điện thoại. Các phép tính đơn giản được xử lý cục bộ.
+
 ## Beta 9 · Thu hồi quyền tra cứu
 
 Tắt tra cứu trong cài đặt sẽ ngăn yêu cầu cũ tiếp tục được dùng và ngăn hiển thị kết quả đang chờ, kể cả khi bạn bật lại ngay sau đó. Thao tác này không xóa thông tin đã gửi cho nhà cung cấp trước lúc tắt. Bộ lọc chỉ nhận biết một số mẫu dữ liệu cá nhân. Bạn nên tránh nhập thông tin nhạy cảm vào câu hỏi trực tuyến.

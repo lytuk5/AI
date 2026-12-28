@@ -1,4 +1,5 @@
 <resources>
     <string name="web_uncertain">Mình chưa tìm được câu trả lời đủ tin cậy. Bạn thử hỏi cụ thể hơn. Tin tức và giá mới nhất cần máy chủ tìm kiếm.</string>
-    <string name="web_city">Hãy nói tên thành phố, ví dụ “Thời tiết hôm nay ở Hà Nội”. Jovi có thể tra hôm nay và ngày mai.</string>
+    <string name="web_city">Bạn hỏi về một thành phố và một ngày nhé, ví dụ “Thời tiết ở Hà Nội ngày mai”. Jovi có dự báo cả ngày cho hôm nay, ngày mai hoặc ngày kia.</string>
+    <string name="web_no_forecast">Mình chưa xác minh được dự báo. Bạn kiểm tra lại tên thành phố hoặc thử lại sau nhé.</string>
 </resources>

@@ -1,5 +1,14 @@
 # Bản vá Jovi
 
+## Jovi 3.0.0 Beta 11 · mã 38
+
+- Bổ sung APK Lite ARM64, trình chọn tệp Android, kiểm tra SHA-256, theo dõi tiến độ, hủy nạp và gỡ dữ liệu AI. Tách thư mục tạo APK theo cấu hình.
+- Cập nhật bố cục Trang chủ, Hội thoại và lịch sử. Chặn gửi trùng khi bấm Enter. Tối ưu thao tác giọng nói, giải phóng micro và xác nhận cục bộ.
+- Chat AI trả lời ngày, giờ và phép tính đơn giản ngay trên máy. Nhận diện thêm lệnh không dấu và câu hỏi cần thông tin hiện thời. Giữ tối đa bốn lượt phù hợp trong ngữ cảnh của Qwen3 0.6B.
+- Cải thiện câu hỏi thời tiết Việt và Anh, xử lý ngày theo múi giờ địa phương, kiểm tra đơn vị và dữ liệu cũ. Hỗ trợ hỏi tiếp trong hai phút. Truy vấn theo buổi được hướng dẫn chuyển sang theo ngày.
+- Phân biệt địa danh “ở TP.HCM” với mã OTP. Tăng kiểm tra dữ liệu đầu vào Android và máy chủ. Giải phóng kết nối AI khi hủy hoặc máy chủ ngoài không phản hồi.
+- Lưu thêm ba cấu hình tác nhân về giao diện di động, hiệu năng và tiếng Việt cùng kịch bản kiểm thử trên máy ảo.
+
 ## Jovi 3.0.0 Beta 9 · 28/12/2026
 
 Bản thử nghiệm Android 10 trở lên, mã phiên bản 36.

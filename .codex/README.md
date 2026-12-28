@@ -4,6 +4,9 @@ Mở thư mục gốc chứa `settings.gradle` và `.codex` trong Codex. Khi d�
 
 | Thành viên | Phạm vi |
 | --- | --- |
+| [`jovi_mobile_ux`](agents/jovi_mobile_ux.toml) | Giao diện Compose, thao tác một tay, bàn phím, chữ lớn và khả năng tiếp cận. |
+| [`jovi_performance`](agents/jovi_performance.toml) | Dung lượng APK, bộ nhớ, thời gian phản hồi và giải phóng tài nguyên. |
+| [`jovi_vietnamese`](agents/jovi_vietnamese.toml) | Hiểu tiếng Việt có dấu và không dấu, câu tiếp nối và các trường hợp dễ nhầm. |
 | [`jovi_android`](agents/jovi_android.toml) | Phụ trách giao diện, quyền Android, vòng đời ứng dụng và tích hợp tính năng Jovi. |
 | [`jovi_voice`](agents/jovi_voice.toml) | Phụ trách nhận dạng giọng nói, từ khóa Jovi Jovi, xử lý tiếng Việt và hội thoại xác nhận. |
 | [`jovi_device`](agents/jovi_device.toml) | Phụ trách quyền truy cập từng ứng dụng, Trợ năng, cuộc gọi, tin nhắn và thao tác trên màn hình. |
@@ -42,3 +45,14 @@ node --test server/*.test.mjs
 Khi báo cáo, tách kết quả từ kiểm thử tự động, thao tác trên máy ảo và phép thử trên điện thoại thật. Ghi rõ dịch vụ mạng nào dùng dữ liệu giả và dịch vụ nào đã truy vấn trực tiếp.
 
 Xem [hướng dẫn cấu hình tác nhân của Codex](https://developers.openai.com/codex/subagents/).
+
+## Quy trình kiểm tra AI và ứng dụng di động từ Beta 11
+
+1. Giao jovi_vietnamese và jovi_local_ai lập bảng câu mẫu. Ghi câu nào cần trả lời ngay trên máy, câu nào cần mô hình và câu nào chỉ được tra mạng sau khi đồng ý.
+2. Giao jovi_android, jovi_mobile_ux và jovi_voice kiểm tra từ giao diện đến khi nhận phản hồi. Giao jovi_privacy và jovi_device rà các thao tác có quyền nhạy cảm.
+3. Giao jovi_research và jovi_backend kiểm tra nguồn, hủy truy vấn và mất kết nối. Giao jovi_performance so sánh APK đầy đủ và Lite, đo trên cùng thiết bị.
+4. Giao jovi_qa chạy bộ kiểm thử độc lập theo [quy trình máy ảo](../qa/README.md). Khi dự định phát hành, bổ sung hai vai trò rà soát pháp lý và chính sách cửa hàng.
+
+Ví dụ yêu cầu trong Codex
+
+> Dùng đội Jovi kiểm tra câu “Mai ở TP.HCM có mưa không” từ Trang chủ và Chat AI. Kiểm tra khi tắt mạng, khi bật tra cứu và khi đổi ý. Chạy lại trên bản Lite chưa nạp mô hình. Chỉ kết luận theo những gì đã kiểm tra.

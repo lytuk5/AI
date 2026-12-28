@@ -667,7 +667,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void offerSuggestion(AlertDialog owner, EditText editor, boolean cloud) {
-        if (prompt != owner || !owner.isShowing() || !WakeService.canHearCommand(this)) return;
+        if (!accepting || prompt != owner || !owner.isShowing() || suggestionConsent != null
+                || question != null || !WakeService.canHearCommand(this)) return;
         String draft = editor.getText().toString();
         String text = draft.trim();
         if (!cloud) {
@@ -684,7 +685,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 .setMessage(getString(R.string.ai_scope) + "\n\n"
                         + getString(R.string.ai_review, GeminiQuestion.networkLabel(), text))
                 .setPositiveButton(R.string.ai_confirm_send, (dialog, which) -> {
-                    if (prompt != owner || suggestionConsent != dialog || !owner.isShowing()
+                    if (!accepting || prompt != owner || suggestionConsent != dialog || !owner.isShowing()
+                            || !suggestionConsent.isShowing() || question != null
                             || !QuestionSettings.onlineEnabled(this) || !WakeService.canHearCommand(this)
                             || !draft.contentEquals(editor.getText())) return;
                     Button suggest = owner.getButton(AlertDialog.BUTTON_NEUTRAL);
@@ -727,7 +729,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     void input(String followUp, String initial) {
-        if (isFinishing() || isDestroyed() || systemVoicePending) return;
+        if (!accepting || isFinishing() || isDestroyed() || systemVoicePending || prompt != null) return;
         if (followUp == null) {
             conversation.startTurn();
             spoken = false;
@@ -751,13 +753,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 .setTitle(followUp == null ? getString(R.string.type_command) : AssistantProfile.name(this))
                 .setMessage(followUp)
                 .setView(confirming ? null : editor)
-                .setPositiveButton(confirming ? R.string.action_yes : R.string.run_command, (d, which) -> {
-                    speaker.stop();
-                    VoiceInput.closeActive();
-                    runCommand(confirming ? "confirm" : editor.getText().toString().trim());
-                })
-                .setNegativeButton(android.R.string.cancel, (d, which) -> d.cancel())
+                .setPositiveButton(confirming ? R.string.action_yes : R.string.run_command, null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .setOnCancelListener(d -> {
+                    if (prompt != d || !accepting) return;
                     cancelAnswer();
                     speaker.stop();
                     VoiceInput.closeActive();
@@ -781,48 +780,65 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         });
         main.removeCallbacks(expirePrompt);
         if (followUp != null) main.postDelayed(expirePrompt, conversation.promptTimeout());
-        editor.setOnEditorActionListener((v, action, event) -> {
-            if (action != EditorInfo.IME_ACTION_DONE) return false;
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-            return true;
-        });
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (!confirming && !spoken) {
             dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
             editor.requestFocus();
         }
         dialog.show();
+        // AlertDialog normally queues the click and dismissal separately. Claim the
+        // turn synchronously before dispatch can open a new confirmation dialog.
+        PromptSubmission submission = new PromptSubmission();
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> dialog.cancel());
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        positive.setFilterTouchesWhenObscured(true);
+        java.util.function.Consumer<String> send = phrase -> {
+            boolean active = accepting && !isFinishing() && !isDestroyed() && !systemVoicePending
+                    && prompt == dialog && dialog.isShowing() && suggestionConsent == null
+                    && dialog.getWindow().getDecorView().hasWindowFocus();
+            if (!submission.claim(active, phrase)) return;
+            positive.setEnabled(false);
+            main.removeCallbacks(expirePrompt);
+            prompt = null;
+            dialog.dismiss();
+            speaker.stop();
+            VoiceInput.closeActive();
+            runCommand(phrase);
+        };
+        positive.setOnClickListener(v -> send.accept(confirming ? "confirm" : editor.getText().toString().trim()));
+        Button suggest = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
         if (followUp == null) {
-            Button suggest = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
             // Install after show() so Android does not dismiss the editor on a failed match.
             suggest.setFilterTouchesWhenObscured(true);
             suggest.setOnClickListener(v -> offerSuggestion(dialog, editor, cloud));
-            suggest.setEnabled(!initial.trim().isEmpty());
+            suggest.setEnabled(!initial.isBlank());
+        }
+        if (!confirming) {
+            positive.setEnabled(!initial.isBlank());
+            submission.bind(editor, positive, EditorInfo.IME_ACTION_DONE);
             editor.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                     if (prompt != dialog || !dialog.isShowing()) return;
+                    positive.setEnabled(!s.toString().isBlank());
+                    if (followUp != null) return;
                     if (question != null) {
                         cancelAnswer();
                         dialog.setTitle(R.string.type_command);
                     }
                     editor.setError(null);
-                    suggest.setEnabled(!s.toString().trim().isEmpty());
+                    suggest.setEnabled(positive.isEnabled());
                 }
                 @Override public void afterTextChanged(android.text.Editable s) {}
             });
         }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
         if (followUp != null && spoken) {
             speaker.say(followUp, () -> {
                 if (dialog != prompt || !dialog.isShowing()) return;
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
                 voice = new VoiceInput(this, false);
-                voice.listenInPanel(() -> dialog.setTitle(R.string.listening), null, answer -> {
-                    if (dialog != prompt || !dialog.isShowing()) return;
-                    dialog.dismiss();
-                    runCommand(answer);
-                }, error -> {
+                // Keep follow-up answers on the same offline path as the in-app microphone.
+                voice.listen(() -> dialog.setTitle(R.string.listening), send, error -> {
                     if (prompt == dialog && dialog.isShowing()) dialog.setTitle(AssistantProfile.name(this));
                 });
             });

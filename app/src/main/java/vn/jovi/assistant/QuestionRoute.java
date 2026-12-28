@@ -70,7 +70,7 @@ enum QuestionRoute {
             return NONE;
         // Bare date follow-ups must not fall through to a web search after context expires.
         if (WeatherContext.followUp(command) && !WebSummary.weather(phrase)) return NONE;
-        boolean question = spoken.endsWith("?") || command.startsWith("will it rain ")
+        boolean question = spoken.endsWith("?") || WebSummary.weather(phrase) || command.startsWith("will it rain ")
                 || QUESTION_START.matcher(command).find()
                 || command.matches(".*\\b(?:thoi tiet|nhiet do|bao nhieu|la o dau|la nhu the nao|la gi vay|weather)\\b.*")
                 || QUESTION_END.matcher(command).find()

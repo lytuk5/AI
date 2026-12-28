@@ -14,7 +14,7 @@ final class MessagePrivacy {
     private static final Pattern DIRECTION = Pattern.compile("[\u202a-\u202e\u2066-\u2069]");
     private static final Pattern SHORT_CODE = Pattern.compile("(?:\\p{Nd}[\\s.\\-]*){4,5}[!?]?");
     private static final Pattern SECRET_PROMPT = Pattern.compile(
-            "\\b(?:o ?t ?p|password|pass ?code|passphrase|mat khau|ma (?:xac nhan|xac thuc|xac minh|pin|bao mat|dang nhap)"
+            "(?:^| )(?:" + SensitiveData.OTP_LABEL + "|password|pass ?code|passphrase|mat khau|ma (?:xac nhan|xac thuc|xac minh|pin|bao mat|dang nhap)"
                     + "|verification code|security code|api ?key|client secret|access token|recovery phrase|private key)"
                     + "(?: is| la)?$");
 

@@ -13,7 +13,9 @@ def downloads = [
      'https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/onnxruntime/cpu_and_mobile/cpu-int4-kld-block-128/tokenizer.json',
      '979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8'],
 ]
-def localDir = layout.buildDirectory.dir('local-ai')
+def lite = providers.gradleProperty('joviLite').getOrElse('false').toBoolean()
+if (lite) downloads = downloads.findAll { it[0] != 'assets/qwen3/model.onnx' }
+def localDir = providers.provider { layout.projectDirectory.dir('build/local-ai') }
 def prepare = tasks.register('prepareLocalAi') {
     inputs.property('pinnedFiles', downloads)
     outputs.files(downloads.collect { row -> localDir.map { it.file(row[0]) } })
@@ -49,7 +51,19 @@ def prepare = tasks.register('prepareLocalAi') {
     }
 }
 tasks.named('preBuild').configure { dependsOn(prepare) }
-android.sourceSets.main.assets.srcDir(localDir.get().dir('assets').asFile)
+// Keep the Lite assets isolated. A full build can leave a model in the shared cache.
+if (lite) {
+    def assets = layout.buildDirectory.dir('generated/lite-assets')
+    def prepareLite = tasks.register('prepareLiteAssets', Sync) {
+        dependsOn(prepare)
+        from(localDir.map { it.dir('assets') }) { include 'qwen3/tokenizer.json' }
+        into(assets)
+    }
+    tasks.named('preBuild').configure { dependsOn(prepareLite) }
+    android.sourceSets.main.assets.srcDir(assets.get().asFile)
+} else {
+    android.sourceSets.main.assets.srcDir(localDir.get().dir('assets').asFile)
+}
 dependencies {
     implementation files(localDir.map { it.file('gen0.12.2.aar') }, localDir.map { it.file('ort.aar') }).builtBy(prepare)
 }

@@ -52,7 +52,9 @@ test('refuses ambiguous, spoofed or unrenderable citations', async t => {
   const item = { finishReason: 'STOP', content: { parts: [{ text: 'OK' }] }, groundingMetadata: meta };
   const result = { candidates: [item] };
   const ask = await local(t, { fetchGemini: async () => Response.json(result) });
-  for (const uri of ['https://bad..example/', 'https://bad.example/%0a', 'https://bad.example/\u202e']) {
+  for (const uri of ['https://bad..example/', 'https://bad.example/%0a', 'https://bad.example/\u202e',
+    'https://bad.example-/', 'https://news.example/' + 'ộ'.repeat(300), 'HTTPS://news.example/',
+    'https://' + 'a'.repeat(60) + '.' + 'b'.repeat(60) + '.example/']) {
     meta.groundingChunks = [{ web: { uri } }];
     assert.equal((await (await ask('Hello')).json()).answer, '');
   }
@@ -63,4 +65,45 @@ test('refuses ambiguous, spoofed or unrenderable citations', async t => {
   assert.equal((await (await ask('Hello')).json()).sources.length, 5);
   result.candidates.push(item);
   assert.equal((await (await ask('Hello')).json()).answer, '');
+});
+
+test('grouped numbers and invisible input never reach either provider route', async t => {
+  let calls = 0;
+  const ask = await local(t, { requestsPerMinute: 1, fetchGemini: async () => {
+    calls++;
+    return Response.json({});
+  } });
+  for (const route of ['question', 'intent']) {
+    for (const input of ['090/123/4567', '090_123_4567', '090:123:4567', '０９０／１２３／４５６７',
+      '09\u200b0/123/4567', '090‑123‑4567', '٠٩٠•١٢٣•٤٥٦٧', '+84 (90) 123·4567',
+      '090−123−4567', '\u200b\ufeff', '\u2060', '\u0301']) {
+      assert.equal((await ask(input, {}, route)).status, 400);
+    }
+  }
+  assert.equal(calls, 0);
+  assert.equal((await ask('What year is it?')).status, 200);
+  assert.equal(calls, 1);
+});
+
+test('the Vietnamese city qualifier is distinct from OTP on both routes', async t => {
+  const sent = [];
+  const ask = await local(t, { fetchGemini: async (_, options) => {
+    sent.push(JSON.parse(options.body).contents[0].parts[0].text);
+    return Response.json({});
+  } });
+  const publicQueries = ['Trời có mưa ở TP.HCM không?', 'thoi tiet o tp hcm', 'Ở TP. Hồ Chí Minh',
+    'Mưa ở TP. Hà Nội?', 'Sáng nay ở TP Đà Nẵng', 'ở TP.Huế và ở TP.HCM'];
+  for (const route of ['question', 'intent']) {
+    for (const text of ['OTP', 'O T P', 'O.T.P HCM', 'O.TP HCM', 'O TP', 'OT P', 'Mã O TP HCM',
+      'O TP 1234', 'Ở TP.HCM có O.T.P', 'OTP ở TP.HCM', 'ở TP.HCM mật khẩu', 'ở TP.HCM 090/123/4567',
+      'οτρ', 'ОТР', '0TP', 'OTPA123', 'O TP HCM ٤٥٦٧', 'O TP HCM123', 'ở TP.HCM mã xác minh',
+      'O\u200bTP HCM', 'OTPAB12CD', 'о\u200bтp ١٢٣٤', 'ＯＴＰ１２３４', 'O TP HCM là 12-34']) {
+      assert.equal((await ask(text, {}, route)).status, 400, text);
+    }
+    for (const text of publicQueries) assert.equal((await ask(text, {}, route)).status, 200, text);
+  }
+  assert.deepEqual(sent, [...publicQueries, ...publicQueries]);
+  const decomposed = 'Thời tiết ở TP.\u00a0HCM?';
+  assert.equal((await ask(decomposed)).status, 200);
+  assert.equal(sent.at(-1), decomposed);
 });

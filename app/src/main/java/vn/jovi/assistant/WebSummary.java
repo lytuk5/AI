@@ -16,6 +16,7 @@ final class WebSummary {
 
     static String language(String text, Locale locale) {
         String s = fold(CommandParser.command(text));
+        if (weather(text)) return WeatherPhrase.english(s) ? "en" : "vi";
         if (s.matches("^(?:what|who|where|why|how|when|which|explain|can|tell|is|do|does|weather|forecast|look|are|will)\\b.*"))
             return "en";
         return !s.equals(CommandParser.command(text)) || locale.getLanguage().equals("vi")
@@ -24,33 +25,11 @@ final class WebSummary {
     }
 
     static boolean weather(String text) {
-        String s = fold(CommandParser.command(text));
-        if (s.matches(".*\\b(?:la gi|la nhu the nao|why|tai sao|vi sao|how does|giai thich|what is weather)\\b.*")) return false;
-        return s.matches(".*\\b(?:thoi tiet|weather|forecast|co mua khong|will it rain|may do|bao nhieu do)\\b.*")
-                || s.matches(".*\\b(?:nhiet do|temperature)\\b.*\\b(?:o|tai|in|hom nay|ngay mai|today|tomorrow)\\b.*");
+        return WeatherPhrase.matches(text);
     }
 
     static String extractCity(String text) {
-        String where = CommandParser.command(text);
-        String s = fold(where);
-        if (s.matches(".*\\b(?:hom qua|ngay kia|tuan sau|yesterday|next week|toi dang o|here|near me|o day)\\b.*")) return "";
-        var marker = Pattern.compile("\\b(?:o|tai|in|for) ").matcher(s);
-        int from = marker.find() ? marker.end() : 0;
-        for (int i = 0; i < 5 && from < s.length(); i++) {
-            var prefix = Pattern.compile("^(?:du bao thoi tiet|thoi tiet|nhiet do|hom nay|ngay mai|bay gio|"
-                    + "weather|forecast|today|tomorrow|hien tai|o|tai|in|for) ").matcher(s.substring(from));
-            if (!prefix.find()) break;
-            from += prefix.end();
-        }
-        var suffix = Pattern.compile("(?:^| )(?:thoi tiet|nhiet do|hom nay|ngay mai|bay gio|hien tai|"
-                + "troi|co mua|the nao|nhu the nao|ra sao|co nang|co lanh|co nong|may do|bao nhieu do|"
-                + "weather|forecast|today|tomorrow|now|right now|will it rain)\\b.*").matcher(s.substring(from));
-        int to = suffix.find() ? from + suffix.start() : s.length();
-        if (to <= from) return "";
-        String city = where.substring(from, to).trim();
-        if (fold(city).matches("(?:tp\\.? ?hcm|hcm|sai gon)")) return "Hồ Chí Minh";
-        if (fold(city).matches("(?:what is the|what.s the|will it|how is the|how.s the|khong)")) return "";
-        return city.matches("[\\p{L} .'-]{2,60}") ? city : "";
+        return WeatherContext.forecastCity(text);
     }
 
     private static final Pattern LEAD = Pattern.compile("^(?:cho (?:toi|minh) biet|giai thich|tra cuu|tra tren mang|"

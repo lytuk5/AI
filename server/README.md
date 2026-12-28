@@ -1,6 +1,6 @@
 # Máy chủ hỏi đáp và phân loại câu lệnh Jovi
 
-## Giao thức Beta 9
+## Giao thức HTTP
 
 Gửi POST với `Content-Type: application/json` và nội dung UTF-8. Mỗi yêu cầu chỉ có một trường mang tên viết đúng như trong bảng.
 
@@ -10,6 +10,8 @@ Gửi POST với `Content-Type: application/json` và nội dung UTF-8. Mỗi y�
 | `/v1/intent` | `{"text":"Mấy giờ rồi?"}` | 240 đơn vị UTF-16 |
 
 Tên trường trùng, trường thừa, ký tự điều khiển hoặc dữ liệu nhạy cảm bị bộ lọc phát hiện sẽ nhận HTTP 400 trước khi gọi Google. Các yêu cầu có `Origin` hoặc `Sec-Fetch-Site` nhận HTTP 403. Nếu client gửi `Expect: 100-continue`, máy chủ trả HTTP 417. Giới hạn phần đầu HTTP là 8 KiB và mỗi kết nối phục vụ tối đa 100 yêu cầu.
+
+Cả hai tuyến đều kiểm tra dữ liệu riêng tư trước khi tính hạn mức. Câu “Trời có mưa ở TP.HCM không?” được giữ nguyên khi chuyển tiếp. Bộ lọc vẫn chặn câu có thêm mã OTP, kể cả khi viết cách chữ hoặc dùng ký tự trông giống chữ Latin. Những dãy từ sáu chữ số trở lên, kể cả khi tách bằng dấu gạch, dấu chấm, dấu hai chấm hoặc gạch chéo, cũng bị chặn. Một số ngày tháng viết liền bằng số có thể bị từ chối.
 
 Bộ lọc trình duyệt không xác thực danh tính. Khi triển khai, đặt API sau cổng HTTPS xác thực người dùng và áp dụng hạn mức riêng. Cổng phải loại bỏ thông tin xác thực nội bộ do phía ngoài tự gửi trước khi thêm thông tin xác thực của cổng. Chỉ cho cổng truy cập dịch vụ nội bộ. Không lưu nội dung câu hỏi hay khóa trong nhật ký.
 
@@ -66,7 +68,7 @@ Khi thiếu căn cứ, bị bộ lọc chặn hoặc vượt giới hạn, máy 
 | 503 | Thiếu khóa trên máy chủ hoặc nhà cung cấp tạm thời không sẵn sàng |
 | 504 | Quá thời gian chờ của proxy hoặc nhà cung cấp |
 
-Không tự thử lại. Hỏi đáp mặc định chờ tối đa 20 giây. Khi người dùng ngắt kết nối, proxy yêu cầu hủy tác vụ có thể đang chạy. Thao tác này không bảo đảm Google bỏ qua chi phí hoặc xóa dữ liệu đã nhận.
+Máy chủ không tự thử lại. Thời gian chờ mặc định là 20 giây cho hỏi đáp và 4,5 giây cho phân loại, tính cả thời gian đọc phản hồi. Khi hết giờ hoặc điện thoại ngắt kết nối, máy chủ hủy luồng đọc và giải phóng lượt xử lý. Thao tác này không bảo đảm Google bỏ qua chi phí hoặc xóa dữ liệu đã nhận.
 
 ## Điều kiện sử dụng dịch vụ ngoài
 

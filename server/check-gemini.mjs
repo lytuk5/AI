@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { defaultModel, readProviderJson, validateProvider } from './jovi-ai.mjs';
+import { defaultModel, discardBody, readProviderJson, validateProvider } from './jovi-ai.mjs';
 
 // Offline by default. --models only asks the fixed Google API for model
 // metadata. It never creates a generation, sends a prompt, or starts a server.
@@ -18,15 +18,16 @@ export async function checkGemini(env, { online = false, request = fetch } = {})
   if (!online) return 'CONFIGURED_OFFLINE';
   for (const id of new Set([model, intentModel])) {
     try {
+      const signal = AbortSignal.timeout(6000);
       const result = await request('https://generativelanguage.googleapis.com/v1beta/models/' + id, {
         method: 'GET', headers: { 'x-goog-api-key': apiKey.trim() },
-        signal: AbortSignal.timeout(6000), redirect: 'error',
+        signal, redirect: 'error',
       });
       if (result.status !== 200) {
-        await result.body?.cancel();
+        discardBody(result.body);
         return 'METADATA_HTTP_' + result.status;
       }
-      const body = await readProviderJson(result);
+      const body = await readProviderJson(result, signal);
       if (body?.name !== 'models/' + id || !Array.isArray(body.supportedGenerationMethods)
           || !body.supportedGenerationMethods.includes('generateContent')) return 'GENERATE_CONTENT_UNCONFIRMED';
     } catch {

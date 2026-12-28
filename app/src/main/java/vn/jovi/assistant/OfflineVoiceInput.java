@@ -48,6 +48,7 @@ final class OfflineVoiceInput {
     private final Consumer<String> error;
     private volatile boolean cancelled;
     private volatile boolean stopRequested;
+    private boolean started;
     private boolean recordingStarted;
     // A non-null sink keeps listening across Vosk endpoints. Only the UI thread publishes text.
     private Consumer<String> segments;
@@ -77,6 +78,8 @@ final class OfflineVoiceInput {
     }
 
     void start() {
+        if (started || cancelled) return;
+        started = true;
         WakeService.pauseForCommand();
         WakeService.whenMicrophoneReleased(handler, () -> !cancelled, () -> {
             if (!WakeService.canHearCommand(context)) {
@@ -101,11 +104,11 @@ final class OfflineVoiceInput {
     void cancel() {
         if (cancelled) return;
         cancelled = true;
-        if (!recordingStarted) WakeService.resumeWake();
+        if (started && !recordingStarted) WakeService.resumeWake();
     }
 
     void stop() {
-        if (cancelled) return;
+        if (!started || cancelled || stopRequested) return;
         stopRequested = true;
         if (!recordingStarted) finish("", noSpeechMessage());
     }
@@ -137,7 +140,8 @@ final class OfflineVoiceInput {
             Thread.currentThread().interrupt();
         } catch (Exception | LinkageError failure) {
             message = busyMessage();
-            if (segments == null) Log.w("Jovi", "Offline speech recognition failed", failure);
+            // A malformed result exception can include the transcript.
+            if (segments == null) Log.w("Jovi", "Offline speech recognition failed: " + failure.getClass().getSimpleName());
         }
         String phrase = text;
         int errorMessage = message;
@@ -179,17 +183,17 @@ final class OfflineVoiceInput {
                 int count = mic.read(samples, 0, samples.length, AudioRecord.READ_NON_BLOCKING);
                 if (count < 0) throw new IllegalStateException("AudioRecord read: " + count);
                 if (count == 0) {
-                    if (segments != null && SystemClock.elapsedRealtime() - lastRead >= 4000)
+                    if (WakeStream.stalled(lastRead, SystemClock.elapsedRealtime()))
                         throw new IllegalStateException("Microphone stalled");
                     Thread.sleep(20);
                     continue;
                 }
+                lastRead = SystemClock.elapsedRealtime();
                 if (segments == null) {
                     long energy = 0;
                     for (int i = 0; i < count; i++) energy += samples[i] * samples[i];
                     HomeUi.meter((float) Math.sqrt(energy / (double) count) / 4000f);
                 } else {
-                    lastRead = SystemClock.elapsedRealtime();
                     segmentSamples += count;
                 }
                 if (appOpener != null && appOpener.acceptWaveForm(samples, count)) {
@@ -212,7 +216,12 @@ final class OfflineVoiceInput {
                         if (trial.detected(segment)) return text;
                         continue;
                     }
-                    if (!text.isEmpty()) return chooseResult(text, appOpener, openResult);
+                    if (!text.isEmpty()) {
+                        mic.stop();
+                        return chooseResult(text, appOpener, openResult);
+                    }
+                    // An empty endpoint must not lend its app name to the next utterance.
+                    openResult = null;
                 }
                 long now = SystemClock.elapsedRealtime();
                 if (partial != null && now - lastPreview >= 250) {
@@ -228,10 +237,8 @@ final class OfflineVoiceInput {
             }
             if (cancelled || trial != null) return "";
             // Release audio capture before the potentially expensive last decode.
-            if (segments != null) {
-                mic.stop();
-                if (segmentSamples == 0 || !WakeService.canHearCommand(context)) return "";
-            }
+            mic.stop();
+            if ((segments != null && segmentSamples == 0) || !WakeService.canHearCommand(context)) return "";
             String text = new JSONObject(recognizer.getFinalResult()).optString("text").trim();
             return chooseResult(text, appOpener, openResult);
         } finally {
@@ -264,7 +271,7 @@ final class OfflineVoiceInput {
         double total = 0;
         for (int i = 0; i < details.length(); i++) {
             double confidence = details.getJSONObject(i).optDouble("conf", 0);
-            if (confidence < 0.6) return text;
+            if (!(confidence >= 0.6 && confidence <= 1)) return text;
             total += confidence;
         }
         return total / details.length() >= 0.8 ? candidate : text;

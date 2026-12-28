@@ -1,6 +1,40 @@
-# Jovi 3.0.0-beta.9
+# Jovi 3.0.0-beta.11
 
-**Cài thử trên Android 10 trở lên.** Dùng Jovi-3.0.0-beta.9-debug.apk (khoảng 810 MB). Chat AI cần thiết bị 64 bit và dung lượng trống để chuẩn bị mô hình. Chọn **Trang chủ → Trò chuyện AI trên máy**. Mã nguồn dùng JDK 21, Android SDK 36.1 và Node.js 22 trở lên. Gradle tải mô hình khi biên dịch lần đầu, cần mạng. Xem [phân công đội AI, di động và pháp lý](.codex/README.md).
+Ứng dụng trợ lý Android 10 trở lên, mã phiên bản 38. Dùng **Trang chủ** để ra lệnh và **Trò chuyện AI trên máy** để hỏi đáp bằng văn bản. Chat AI không tự gọi điện, gửi tin nhắn hoặc điều khiển điện thoại. Các bộ cài thử nghiệm dùng chữ ký debug. Chỉ chọn một bản.
+
+| Bản | Khi nào nên chọn | Chuẩn bị lần đầu |
+| --- | --- | --- |
+| Full | Muốn cài một APK có sẵn Qwen3, dùng máy ARM64 hoặc x86-64 để chat | Để trống thêm khoảng 560 MB sau khi cài. Jovi chuẩn bị AI khi có câu hỏi cần mô hình. |
+| Lite ARM64 | Điện thoại Android ARM64, muốn cài gói nhẹ khoảng 170 MB | Giờ, ngày, phép tính cơ bản và lệnh Trang chủ có thể dùng trước khi nạp AI. Trò chuyện tự do cần thêm tệp Qwen3. |
+
+**Nạp AI cho Lite**. Chép Jovi-Qwen3-0.6B.onnx vào Tải xuống. Mở **Trò chuyện AI trên máy → Nạp mô hình AI → Chọn tệp**. Chọn tệp 525 MB và đợi thông báo mô hình đã có trên máy. Chừa thêm khoảng 560 MB cho bản sao riêng. Nút bánh răng trong Chat AI cho phép gỡ bản sao này. Jovi giữ nguyên tệp gốc. Nếu máy đã có bản sao đúng từ lần cài trước thì không cần nạp lại. Tệp khác phiên bản sẽ bị từ chối.
+
+**Cập nhật**. Cài đè khi cùng mã gói và chữ ký. Không gỡ bản cũ nếu chưa sao lưu dữ liệu quan trọng. Không cài đồng thời Full và Lite. Ứng dụng không yêu cầu quyền quản lý toàn bộ tệp để chọn mô hình.
+
+### Dựng Beta 11 trên Windows
+
+Dùng JDK 21, Android SDK 36.1, Build Tools 36.0.0 và Node.js 22 trở lên. Cần Internet lần đầu để lấy thư viện, dữ liệu nhận giọng nói và tệp AI. Bản Lite chỉ lấy tokenizer và thư viện AI cần thiết ở bước dựng. Các lệnh chạy tại thư mục có settings.gradle.
+
+~~~powershell
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+.\gradlew.bat -PjoviLite=true -PjoviArm64=true :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+.\gradlew.bat -PjoviLite=true :app:assembleDebug
+node --test "server/*.test.mjs"
+~~~
+
+Mỗi lệnh assembleDebug lưu riêng một bản APK trong **app/build-packages**. Dùng các tệp này khi chuyển đổi cấu hình vì Gradle có thể dọn tệp tạm của lệnh trước.
+
+| Thư mục con | Gói |
+| --- | --- |
+| FullUniversal | Bản đầy đủ kèm Qwen3 |
+| LiteArm64 | Bản gọn cho điện thoại ARM64 |
+| LiteUniversal | Bản gọn dùng được trên máy ảo x86-64 |
+
+Để tự lấy tệp mô hình tương ứng, dựng bản Full và chép app/build/local-ai/assets/qwen3/model.onnx thành Jovi-Qwen3-0.6B.onnx. Mã nguồn không kèm trọng số. Bản mặc định không cấu hình máy chủ Gemini, tra cứu mạng cần người dùng bật.
+
+Xem [đội phát triển](.codex/README.md), [kết quả kiểm thử](KIEM-THU.md), [thử giao diện](qa/README.md), [quyền riêng tư](QUYEN-RIENG-TU.md) và [lịch sử thay đổi](CHANGELOG.md).
+
+## Ghi chú các bản trước
 
 ## Beta 9 · Bảo mật và API
 
