@@ -17,6 +17,11 @@ final class NaturalPhrases {
     private static final Pattern END = Pattern.compile(
             "(?:,? (?:cho|giup|dum|gium) " + PERSON + ")?(?:,? (?:di|nha|voi|please|duoc khong|for me)|(?<!nhac) nhe|, nhe)?$");
 
+    private static final Pattern LIGHT_REQUEST = Pattern.compile(
+            "(?:(?:jovi[, ]+)?oi[, ]+)?(?:toi qua[, ]+(?:mo|bat) (?:cai )?den(?: pin)?(?: len)?(?: (?:giup|gium|cho|ho) " + PERSON + ")?"
+            + "|cho " + PERSON + " (?:mot )?(?:chut|it|ti|xiu) anh sang)"
+            + "(?:,? (?:di|nhe|nha|voi|duoc khong))?");
+
     private static final Pattern MUSIC = Pattern.compile(
             "(?:mo " + SITE + "(?:,? (?:roi|va))?,? )?"
             + "(?:" + PERSON + " (?:muon|thich) nghe|(?:mo |bat |phat )?cho " + PERSON + " nghe|"
@@ -61,6 +66,22 @@ final class NaturalPhrases {
 
     private static final Pattern VOLUME_SHORT = Pattern.compile(
             "(?:loa dang o muc nao|am luong may|muc am luong|tieng loa|am luong dang o muc nao)");
+    private static final Pattern STATUS = Pattern.compile(
+            "(?:(?:xem|coi|kiem tra|doc)(?: (?:ho|giup|dum|gium) " + PERSON + ")?"
+            + "|cho " + PERSON + " (?:xem|biet|coi)) (?:thu )?"
+            + "(?:muc |phan tram )?(pin(?: may| dien thoai)?|am luong|tieng loa|gio|ngay thang)(?: hien tai| bay gio)?");
+
+    private static final Pattern HINT_ADDRESS = Pattern.compile("^(?:oi|ban oi|cau oi|please)[, ]+");
+
+    // Only CommandSession's fresh-request branch consumes this result. A hint never gets
+    // rewritten into a command or a search, even when the reply includes a voice example.
+    static ContextHint suggestion(String phrase) {
+        if (phrase == null || phrase.length() > 160) return null;
+        String raw = CommandParser.command(phrase);
+        String folded = HINT_ADDRESS.matcher(CommandParser.foldAccents(raw)).replaceFirst("");
+        var hint = ContextHint.match(raw, END.matcher(folded).replaceFirst(""));
+        return hint == null || SensitiveData.privateQuery(phrase) ? null : hint;
+    }
 
     static String rewrite(String phrase) {
         if (phrase == null || phrase.length() > 500) return phrase;
@@ -70,8 +91,21 @@ final class NaturalPhrases {
         if (command.contains("mo ") && MapRequest.destination(phrase) != null) return phrase;
         String local = SpokenQuestions.match(command);
         if (local != null) return local;
+        // A request like “mở đèn pin giúp mình” names a device action, not an app.
+        // Resolve only complete requests. The normal torch confirmation still applies.
+        if (LIGHT_REQUEST.matcher(command).matches())
+            return "bật đèn pin";
+        String action = SpokenActions.match(raw, phrase.indexOf('?') >= 0);
+        if (action != null) return action.equals(raw) ? phrase : action;
         command = COURTESY.matcher(command).replaceFirst("");
         command = END.matcher(command).replaceFirst("");
+        var status = STATUS.matcher(command);
+        if (status.matches()) return switch (status.group(1)) {
+            case "gio" -> "mấy giờ rồi";
+            case "ngay thang" -> "hôm nay là thứ mấy";
+            case "tieng loa", "am luong" -> "âm lượng hiện tại";
+            default -> "pin còn bao nhiêu";
+        };
         if (LOWER_VOLUME.matcher(command).matches())
             return "giảm âm lượng";
         if (RAISE_VOLUME.matcher(command).matches())
@@ -87,8 +121,11 @@ final class NaturalPhrases {
         if (BATTERY.matcher(command).matches()) return "pin còn bao nhiêu";
         if (VOLUME.matcher(command).matches()) return "âm lượng hiện tại";
         switch (command) {
-            case "xem gio", "xem giup minh may gio roi":
+            case "xem gio", "xem giup minh may gio roi", "dong ho chi may gio", "gio hien tai",
+                    "bay gio la bao nhieu gio", "gio la bao nhieu", "may gio roi ta":
                 return "mấy giờ rồi";
+            case "ngay thang hom nay", "hom nay la ngay may thang may", "ngay hom nay la ngay bao nhieu":
+                return "hôm nay là thứ mấy";
             case "ban giup duoc gi", "huong dan cach dung", "co nhung lenh nao":
                 return "trợ giúp";
         }

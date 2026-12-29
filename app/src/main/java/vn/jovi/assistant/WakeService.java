@@ -10,24 +10,28 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioRecord;
-import android.media.MediaRecorder;
 import android.os.*;
 import android.util.Log;
 
-import org.json.JSONObject;
 import org.vosk.Model;
-import org.vosk.Recognizer;
 
 public final class WakeService extends Service {
     private static final String CHANNEL = "jovi_wake";
     private static final int ID = 18;
-    private static final int SAMPLE_RATE = 16000;
+    static final String ACTION_COMMAND = "vn.jovi.assistant.WAKE_COMMAND";
+    private static final String EXTRA_TOKEN = "wake_request_token";
+    private static final String RESPONSE_CHANNEL = "jovi_wake_response";
+    private static final int RESPONSE_ID = 20;
+    private final WakeRequest request = new WakeRequest();
+    private static final int SAMPLE_RATE = WakeAudio.RATE;
     private static final int ACCESS_CHECK_MS = 5000;
     private static final String STOP = "vn.jovi.assistant.STOP_WAKE";
+    private static final String RETRY = "vn.jovi.assistant.RETRY_WAKE";
     private static final String REQUESTED = "requested";
     private static final String SCREEN_OFF = "screen_off_wake";
-    private volatile String aliasName = "";
+    private volatile WakeAlias activeAlias;
     private static volatile WakeService current;
     private static volatile int commandSessions;
     // Distinguish audio recorded before a short intervening command from a new wake-up.
@@ -38,6 +42,42 @@ public final class WakeService extends Service {
     private final Object standby = new Object();
     private volatile boolean running;
     private volatile Thread listener;
+    // Only set on the UI thread, during synchronous creation of the first wake panel.
+    private MicHandoff openingPanel;
+    // An intervening lock, opt-out or configuration change invalidates every
+    // buffered question even if the phone has already been unlocked again.
+    private volatile long captureBoundary;
+
+    static boolean openingQuestion() {
+        WakeService service = current;
+        return service != null && service.running && service.openingPanel != null
+                && service.openingPanel.isQuestion();
+    }
+
+    static short[] takePanelQuestion() {
+        WakeService service = current;
+        if (service == null || !service.running || service.openingPanel == null
+                || commandSessions != 1 || offlineWorker || !service.authorized()
+                || !WakeQuery.enabled(service)) return null;
+        return service.openingPanel.takeQuestion();
+    }
+
+    static VoiceRecorder takePanelMicrophone() {
+        WakeService service = current;
+        if (service == null || !service.running || service.openingPanel == null
+                || commandSessions != 1 || offlineWorker || !service.authorized()
+                || !canHearCommand(service)) return null;
+        return service.openingPanel.take();
+    }
+    private volatile BackgroundWake.Input input = BackgroundWake.Input.PREPARING;
+    private volatile boolean muted;
+    private volatile boolean callActive;
+
+    private boolean privacyBlocked() { return muted || callActive; }
+
+    private final WakeInterruptions interruptions = new WakeInterruptions(this::checkInput);
+    private int displayedStatus;
+    private final Runnable updateNotice = this::refreshNotification;
     private volatile long pausedUntil;
     private volatile boolean listenWithScreenOff;
     private SharedPreferences preferences;
@@ -45,16 +85,28 @@ public final class WakeService extends Service {
     private boolean screenReceiverRegistered;
     private final BroadcastReceiver screenChange = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (running && !authorized()) stopListening();
+            if (!running) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                commandGeneration++;
+                clearResponse();
+                captureBoundary++;
+            } else if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && WakeQuery.requested(context)) {
+                captureBoundary++;
+            }
+            if (!authorized()) stopListening();
             else {
+                refreshPrivacy();
                 updateCpuLock();
                 signalListener();
+                scheduleNotification();
             }
         }
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (prefs, key) -> {
+        captureBoundary++;
+        signalListener();
         if (running && !requested(this)) stopListening();
-        else if (WakeAlias.KEY.equals(key)) aliasName = WakeAlias.selected(this);
+        else if (WakeAlias.KEY.equals(key) || prefs == speechSettings()) refreshAlias();
         else if (SCREEN_OFF.equals(key)) refreshScreenOffMode();
     };
     private final Runnable checkAccess = new Runnable() {
@@ -62,9 +114,23 @@ public final class WakeService extends Service {
             if (!running) return;
             if (!authorized()) stopListening();
             else {
-                aliasName = WakeAlias.selected(WakeService.this);
+                refreshAlias();
+                refreshPrivacy();
+                // Reconcile missed screen broadcasts, including wake lock release.
+                updateCpuLock();
+                refreshNotification();
                 handler.postDelayed(this, ACCESS_CHECK_MS);
             }
+        }
+    };
+
+    // Android 10 and 11 lack audio mode callbacks. Keep a lightweight fallback
+    // on those devices and if the audio server declined callback registration.
+    private final Runnable checkMode = new Runnable() {
+        @Override public void run() {
+            if (!running || current != WakeService.this) return;
+            if (refreshPrivacy()) scheduleNotification();
+            handler.postDelayed(this, 1000);
         }
     };
 
@@ -73,9 +139,17 @@ public final class WakeService extends Service {
         return service != null && service.running;
     }
 
+    static boolean missingInput() {
+        WakeService service = current;
+        return service != null && service.running && commandSessions == 0
+                && (service.privacyBlocked() || service.input.interrupted());
+    }
+
     private static SharedPreferences settings(Context context) {
         return context.getSharedPreferences("wake_settings", Context.MODE_PRIVATE);
     }
+
+    private SharedPreferences speechSettings() { return getSharedPreferences("speech_pack", MODE_PRIVATE); }
 
     static boolean requested(Context context) { return settings(context).getBoolean(REQUESTED, false); }
 
@@ -90,7 +164,7 @@ public final class WakeService extends Service {
 
     static boolean hasAccess(Context context) {
         return context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                && notificationsAllowed(context) && TikTokService.configured(context);
+                && notificationsAllowed(context);
     }
 
     private boolean authorized() {
@@ -107,6 +181,65 @@ public final class WakeService extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
     }
 
+    // With no permitted overlay, Android requires a user action to bring an Activity forward.
+    // The exported Activity must not accept the action string alone as permission to record.
+    static boolean consumeCommand(Intent intent) {
+        WakeService service = current;
+        if (service == null || intent == null || !ACTION_COMMAND.equals(intent.getAction())
+                || !service.request.consume(intent.getStringExtra(EXTRA_TOKEN),
+                        SystemClock.elapsedRealtime(), commandGeneration)) return false;
+        service.clearResponse();
+        return service.running && !service.privacyBlocked() && service.authorized() && canHearCommand(service)
+                && commandSessions == 0;
+    }
+
+    private void clearResponse() {
+        request.clear();
+        getSystemService(NotificationManager.class).cancel(RESPONSE_ID);
+    }
+
+    static void offerCommand() {
+        WakeService service = current;
+        if (service == null || !service.running || service.privacyBlocked() || !service.authorized() || commandSessions != 0
+                || (!canHearCommand(service) && !service.listenWithScreenOff)) return;
+        service.notifyCommand();
+    }
+
+    private void notifyCommand() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        try {
+            manager.createNotificationChannel(new NotificationChannel(RESPONSE_CHANNEL,
+                    getString(R.string.wake_request_channel), NotificationManager.IMPORTANCE_HIGH));
+            // Never bypass a muted response channel. The visible service notification
+            // remains available to return to the app.
+            NotificationChannel channel = manager.getNotificationChannel(RESPONSE_CHANNEL);
+            if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+            var intent = new Intent(this, MainActivity.class).setAction(ACTION_COMMAND)
+                    .putExtra(EXTRA_TOKEN, request.issue(SystemClock.elapsedRealtime(), commandGeneration))
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent tap = PendingIntent.getActivity(this, RESPONSE_ID, intent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_ONE_SHOT);
+            String text = getString(R.string.wake_request_text);
+            manager.notify(RESPONSE_ID, new Notification.Builder(this, RESPONSE_CHANNEL)
+                    .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                    .setContentTitle(getString(R.string.wake_request_title))
+                    .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(tap).setTimeoutAfter(WakeRequest.LIFETIME_MS)
+                    .setAutoCancel(true).build());
+        } catch (SecurityException revoked) {
+            request.clear();
+            if (!authorized()) stopListening();
+        }
+    }
+
+    private void refreshAlias() {
+        WakeAlias next = WakeAlias.current(this);
+        if (next.sameAs(activeAlias)) return;
+        activeAlias = next;
+        clearResponse();
+        signalListener();
+    }
+
     static boolean screenOffEnabled(Context context) { return settings(context).getBoolean(SCREEN_OFF, false); }
 
     static void setScreenOffEnabled(Context context, boolean enabled) {
@@ -119,6 +252,8 @@ public final class WakeService extends Service {
 
     // Screen-off consent covers the local wake phrase only, never a spoken command.
     static boolean canHearCommand(Context context) {
+        WakeService service = current;
+        if (service != null && service.running && service.privacyBlocked()) return false;
         if (!PolicyConsent.accepted(context)) return false;
         PowerManager power = context.getSystemService(PowerManager.class);
         KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
@@ -128,13 +263,65 @@ public final class WakeService extends Service {
     static void pauseForCommand() {
         commandGeneration++;
         commandSessions++;
+        WakeService service = current;
+        if (service != null) {
+            service.signalListener();
+            service.scheduleNotification();
+        }
     }
 
-    static void resumeWake() {
+    static long turn() { return commandGeneration; }
+
+    static boolean claimUnlock(long issued, long expectedTurn, boolean restored) {
+        WakeService service = current;
+        if (service == null || !service.running || service.privacyBlocked() || !WakeUnlockActivity.stillAllowed(service)
+                || !BackgroundWake.freshLaunch(SystemClock.elapsedRealtime(), issued, expectedTurn,
+                        commandGeneration, commandSessions, restored)) return false;
+        pauseForCommand();
+        return true;
+    }
+
+    static void afterUnlock(long expectedTurn, long deadline) {
+        WakeService service = current;
+        long until = BackgroundWake.unlockHoldUntil(SystemClock.elapsedRealtime(), deadline,
+                expectedTurn, commandGeneration);
+        resumeWake(until);
+        if (until == 0 || service == null || !service.running) return;
+        // Both keyguard and the active accessibility window can lag dismissal.
+        // Re-check eligibility before showing anything, never retry an opened panel.
+        service.handler.postDelayed(new Runnable() {
+            private int attempts;
+            @Override public void run() {
+                long now = SystemClock.elapsedRealtime();
+                if (service != current || service.privacyBlocked() || expectedTurn != commandGeneration
+                        || commandSessions != 0 || !WakeUnlockActivity.stillAllowed(service)
+                        || !WakeUnlockActivity.isFresh(now, deadline)) return;
+                if (now >= until || service.pausedUntil != until) {
+                    offerCommand();
+                    return;
+                }
+                try {
+                    boolean ready = canHearCommand(service) && TikTokService.canShowAssistant();
+                    if (!ready && BackgroundWake.retryUnlock(now, until, ++attempts)) {
+                        service.handler.postDelayed(this, BackgroundWake.UNLOCK_RECHECK_MS);
+                        return;
+                    }
+                    if (!ready || !TikTokService.showWakePanel()) offerCommand();
+                } catch (RuntimeException unavailable) {
+                    offerCommand();
+                }
+            }
+        }, BackgroundWake.UNLOCK_SETTLE_MS);
+    }
+
+    static void resumeWake() { resumeWake(0); }
+
+    private static void resumeWake(long until) {
         WakeService service = current;
         if (commandSessions > 0 && --commandSessions == 0 && service != null) {
-            service.pausedUntil = 0;
+            service.pausedUntil = until;
             service.signalListener();
+            service.scheduleNotification();
         }
     }
 
@@ -147,7 +334,7 @@ public final class WakeService extends Service {
     private void awaitListening() throws InterruptedException {
         synchronized (standby) {
             while (listening()) {
-                long delay = standbyDelay(!listenWithScreenOff && !canHearCommand(this),
+                long delay = standbyDelay(privacyBlocked() || (!listenWithScreenOff && !canHearCommand(this)),
                         commandSessions, pausedUntil - SystemClock.elapsedRealtime());
                 if (delay == 0) return;
                 standby.wait(delay);
@@ -184,6 +371,7 @@ public final class WakeService extends Service {
         super.onCreate();
         preferences = settings(this);
         preferences.registerOnSharedPreferenceChangeListener(settingsChanged);
+        speechSettings().registerOnSharedPreferenceChangeListener(settingsChanged);
     }
 
     // An earlier thread can still be decoding when Android restarts this service instance.
@@ -192,12 +380,20 @@ public final class WakeService extends Service {
     }
 
     private void haltListener() {
+        if (running && current == this) commandGeneration++;
         running = false;
+        if (current == this) {
+            clearResponse();
+            CommandDecoders.clear();
+        }
         Thread old = listener;
         listener = null;
         if (old != null) old.interrupt(); // Includes a microphone retry wait of up to 15 s.
         handler.removeCallbacks(checkAccess);
+        handler.removeCallbacks(checkMode);
+        handler.removeCallbacks(updateNotice);
         if (screenReceiverRegistered) {
+            interruptions.stop(getApplication());
             unregisterReceiver(screenChange);
             screenReceiverRegistered = false;
         }
@@ -218,19 +414,32 @@ public final class WakeService extends Service {
             WakeBootReceiver.clear(this);
             return START_NOT_STICKY;
         }
+        if (intent != null && RETRY.equals(intent.getAction()) && !running) {
+            // A stale notification must never restart a stopped microphone.
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         // A null intent is a system restart. Never treat a restart as fresh consent.
         if (!authorized()) {
             stopListening();
             return START_NOT_STICKY;
         }
-        if (running) return START_STICKY;
+        if (running) {
+            checkInput(false);
+            return START_STICKY;
+        }
         AppAccess.watch(this);
         createChannel(this);
         PendingIntent open = openApp(this);
         cpuLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jovi:Hotword");
         cpuLock.setReferenceCounted(false);
         listenWithScreenOff = screenOffEnabled(this);
-        Notification notification = notification(open, listenWithScreenOff);
+        input = BackgroundWake.Input.PREPARING;
+        AudioManager audioManager = getSystemService(AudioManager.class);
+        muted = audioManager.isMicrophoneMute();
+        callActive = BackgroundWake.callMode(audioManager.getMode());
+        displayedStatus = notificationStatus();
+        Notification notification = notification(open, displayedStatus);
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -245,7 +454,7 @@ public final class WakeService extends Service {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
-        aliasName = WakeAlias.selected(this);
+        refreshAlias();
         pausedUntil = 0;
         running = true;
         current = this;
@@ -254,23 +463,101 @@ public final class WakeService extends Service {
         var screens = new IntentFilter(Intent.ACTION_SCREEN_ON);
         screens.addAction(Intent.ACTION_SCREEN_OFF);
         screens.addAction(Intent.ACTION_USER_PRESENT);
+        screens.addAction(AudioManager.ACTION_MICROPHONE_MUTE_CHANGED);
         screens.addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED);
         screens.addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenChange, screens, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screenChange, screens);
         screenReceiverRegistered = true;
+        interruptions.start(getApplication(), handler);
+        if (!interruptions.hasModeCallback()) handler.postDelayed(checkMode, 1000);
+        refreshPrivacy();
         updateCpuLock();
         listener = new Thread(this::listen, "Jovi wake word");
         listener.start();
         return START_STICKY;
     }
 
-    private Notification notification(PendingIntent open, boolean screenOff) {
+    // Main thread. The permission and lock checks in capture() still apply after every wakeup.
+    private void checkInput(boolean sourceRemoved) {
+        if (!running || current != this) return;
+        if (!authorized()) {
+            stopListening();
+            return;
+        }
+        if (!refreshPrivacy() && BackgroundWake.reopen(input, sourceRemoved)) captureBoundary++;
+        signalListener();
+        scheduleNotification();
+    }
+
+    private boolean refreshPrivacy() {
+        AudioManager manager = getSystemService(AudioManager.class);
+        boolean next = manager.isMicrophoneMute();
+        boolean call = BackgroundWake.callMode(manager.getMode());
+        if (next == muted && call == callActive) return false;
+        muted = next;
+        callActive = call;
+        // Invalidate even a completed wake that is still in the UI queue.
+        commandGeneration++;
+        pausedUntil = 0;
+        captureBoundary++;
+        clearResponse();
+        updateCpuLock();
+        signalListener();
+        return true;
+    }
+
+    private void updateInputStatus(BackgroundWake.Input next) {
+        if (input == next || !listening()) return;
+        input = next;
+        if (BuildConfig.DEBUG) Log.d("JoviWake", "input=" + next);
+        scheduleNotification();
+    }
+
+    private void scheduleNotification() {
+        // Rapid recorder hand-offs should not flood Android with notifications.
+        handler.removeCallbacks(updateNotice);
+        handler.postDelayed(updateNotice, 180);
+    }
+
+    private int notificationStatus() {
+        if (muted) return R.string.wake_service_muted;
+        if (callActive) return R.string.wake_service_busy;
+        if (!listenWithScreenOff && !canHearCommand(this)) return R.string.wake_service_locked;
+        if (commandSessions > 0) return R.string.wake_service_command;
+        return switch (input) {
+            case PREPARING -> R.string.wake_service_preparing;
+            case NO_SIGNAL -> R.string.wake_no_signal;
+            case SILENCED -> R.string.wake_service_busy;
+            case RETRYING -> R.string.wake_service_retry;
+            case LISTENING -> listenWithScreenOff ? R.string.wake_screen_off_notification : R.string.wake_waiting;
+        };
+    }
+
+    private void refreshNotification() {
+        if (!running || current != this) return;
+        int status = notificationStatus();
+        if (status == displayedStatus) return;
+        if (!authorized()) {
+            stopListening();
+            return;
+        }
+        try {
+            getSystemService(NotificationManager.class).notify(ID, notification(openApp(this), status));
+            displayedStatus = status;
+        } catch (SecurityException revoked) {
+            stopListening();
+        }
+    }
+
+    private Notification notification(PendingIntent open, int statusId) {
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, WakeService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        String status = getString(statusId);
         Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText(getString(screenOff ? R.string.wake_screen_off_notification : R.string.wake_waiting))
+                .setContentText(status)
+                .setStyle(new Notification.BigTextStyle().bigText(status))
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
@@ -281,46 +568,51 @@ public final class WakeService extends Service {
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
+        if (statusId == R.string.wake_service_retry || statusId == R.string.wake_no_signal) {
+            PendingIntent retry = PendingIntent.getService(this, 2,
+                    new Intent(this, WakeService.class).setAction(RETRY), PendingIntent.FLAG_IMMUTABLE);
+            builder.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(
+                    this, android.R.drawable.ic_btn_speak_now), getString(R.string.wake_service_retry_action), retry).build());
+        }
         return builder.build();
     }
 
     private void refreshScreenOffMode() {
         if (!running || cpuLock == null) return;
         listenWithScreenOff = screenOffEnabled(this);
+        if (!listenWithScreenOff) {
+            commandGeneration++;
+            clearResponse();
+        }
         updateCpuLock();
         signalListener();
-        if (!notificationsAllowed(this)) {
-            stopListening();
-            return;
-        }
-        try {
-            getSystemService(NotificationManager.class).notify(ID, notification(openApp(this), listenWithScreenOff));
-        } catch (SecurityException revoked) {
-            stopListening();
-        }
+        refreshNotification();
     }
 
     // The lock follows the screen-off period and is also released when the service stops.
     @android.annotation.SuppressLint("WakelockTimeout")
     private void updateCpuLock() {
         if (!running || cpuLock == null) return;
-        boolean hold = listenWithScreenOff && !getSystemService(PowerManager.class).isInteractive();
+        boolean hold = BackgroundWake.holdCpu(listenWithScreenOff,
+                getSystemService(PowerManager.class).isInteractive(), privacyBlocked());
         if (hold && !cpuLock.isHeld()) cpuLock.acquire();
         if (!hold && cpuLock.isHeld()) cpuLock.release();
     }
 
     private void listen() {
         Thread owner = Thread.currentThread();
-        try (Model model = new Model(SpeechModel.directory(this, "jovi-wake-v1", "wake-model.zip",
-                "vosk-model-small-en-us-0.15", this::listening).getAbsolutePath())) {
+        try {
             while (listening()) {
                 awaitListening();
                 if (!listening()) return;
-                String activeName = aliasName;
-                WakeAlias alias = new WakeAlias(activeName);
-                try (Recognizer recognizer = new Recognizer(model, SAMPLE_RATE, alias.grammar())) {
-                    recognizer.setWords(true);
-                    capture(recognizer, alias, activeName);
+                WakeAlias alias = activeAlias;
+                VoicePack pack = alias.pack();
+                // Let the command decoder warm up in parallel with the wake model.
+                // No audio is read by this worker, and idle models expire on their own.
+                if (listening() && canHearCommand(this)) CommandDecoders.prepare(this);
+                var directory = SpeechModel.directory(this, pack.cache, pack.asset, pack.folder, this::listening);
+                try (Model model = new Model(directory.getAbsolutePath())) {
+                    capture(model, alias);
                 }
             }
 
@@ -337,115 +629,251 @@ public final class WakeService extends Service {
         }
     }
 
+    private boolean stillCapturing(WakeAlias alias, long generation, long boundary) {
+        return listening() && !privacyBlocked() && alias == activeAlias && commandSessions == 0
+                && commandGeneration == generation && captureBoundary == boundary
+                && pausedUntil <= SystemClock.elapsedRealtime();
+    }
+
+    private void waitForRetry(int delay, WakeAlias alias, long generation, long boundary)
+            throws InterruptedException {
+        synchronized (standby) {
+            if (stillCapturing(alias, generation, boundary)) standby.wait(delay);
+        }
+    }
+
     @android.annotation.SuppressLint("MissingPermission")
-    private void capture(Recognizer recognizer, WakeAlias alias, String activeName) throws Exception {
-        int size = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT);
-        if (size <= 0) throw new IllegalStateException("Unsupported wake microphone format: " + size);
-        short[] audio = new short[1600];
-        int retryDelay = 250;
+    private void capture(Model model, WakeAlias alias) throws Exception {
+        short[] audio = new short[WakeAudio.MAX_READ];
+        int retryDelay = BackgroundWake.FIRST_RETRY_MS;
+        int bufferBytes = 0;
         Thread owner = Thread.currentThread();
         var stream = new WakeStream(SAMPLE_RATE);
-        while (listening() && activeName.equals(aliasName)) {
+        while (listening() && alias == activeAlias) {
             awaitListening();
-            if (!listening() || !activeName.equals(aliasName)) return;
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                throw new SecurityException("Microphone permission revoked");
-            }
+            if (!listening() || alias != activeAlias) return;
+            if (!authorized()) throw new SecurityException("Wake listening permission revoked");
             long generation = commandGeneration;
-            long detectedAt = -1;
-            boolean retryCapture = false;
-            AudioRecord mic = null;
+            long boundary = captureBoundary;
+            if (bufferBytes == 0) {
+                int size = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT);
+                if (size == AudioRecord.ERROR_BAD_VALUE) throw new IllegalStateException("Unsupported wake microphone format");
+                if (size <= 0) {
+                    // The audio server may be restarting during a route change.
+                    updateInputStatus(BackgroundWake.Input.RETRYING);
+                    waitForRetry(retryDelay, alias, generation, boundary);
+                    retryDelay = BackgroundWake.retryDelay(nextRetryDelay(retryDelay), false,
+                            !stillCapturing(alias, generation, boundary));
+                    continue;
+                }
+                // Up to two seconds of scheduling slack. Each read is at most 100 ms.
+                bufferBytes = Math.max(size, 2 * SAMPLE_RATE * Short.BYTES);
+            }
+            boolean questions = alias.pack() == VoicePack.VI && WakeQuery.enabled(this);
+            boolean retryCapture;
+            boolean streamRetry = false;
+            VoiceRecorder mic = null;
             if (!capturing.compareAndSet(false, true)) {
                 Thread.sleep(100);
                 continue;
             }
-            try {
-                // Publish capture before checking whether a command has claimed the mic.
-                if (!listening() || commandSessions > 0 || commandGeneration != generation
+            try (var detector = new WakeDetector(model, alias, questions)) {
+                if (!stillCapturing(alias, generation, boundary)
                         || (!listenWithScreenOff && !canHearCommand(this))) continue;
-                mic = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
-                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(size, 6400));
-                recognizer.reset();
-                if (!listening() || commandSessions != 0 || generation != commandGeneration
-                        || (!listenWithScreenOff && !canHearCommand(this))) continue;
-                retryCapture = !startCapture(mic);
+                // A device may temporarily reject one source during a call or
+                // a Bluetooth route change. Retry on the alternate source.
+                try {
+                    mic = VoiceRecorder.Devices.acquire(stream.useSpeechSource(), bufferBytes);
+                    if (!stillCapturing(alias, generation, boundary)
+                            || ((!listenWithScreenOff || questions) && !canHearCommand(this))) continue;
+                    retryCapture = !startCapture(mic);
+                } catch (IllegalStateException | IllegalArgumentException unavailable) {
+                    retryCapture = true;
+                }
+                if (retryCapture) {
+                    stream.failedCapture();
+                    updateInputStatus(BackgroundWake.Input.RETRYING);
+                }
                 stream.newCapture();
+                if (BuildConfig.DEBUG) Log.d("JoviWake", "captureStarted=" + !retryCapture);
                 long lastRead = SystemClock.elapsedRealtime();
-                while (!retryCapture && listening() && activeName.equals(aliasName) && commandSessions == 0
-                        && generation == commandGeneration && pausedUntil <= SystemClock.elapsedRealtime()
-                        && (listenWithScreenOff || canHearCommand(this))) {
-                    int count = mic.read(audio, 0, audio.length, AudioRecord.READ_NON_BLOCKING);
-                    if (count == AudioRecord.ERROR_DEAD_OBJECT || count == AudioRecord.ERROR_INVALID_OPERATION
-                            || (count == 0 && WakeStream.stalled(lastRead, SystemClock.elapsedRealtime()))) {
+                long nextSilenceCheck = 0;
+                boolean silenced = false;
+                boolean checkUnlock = !questions && listenWithScreenOff && alias.pack() == VoicePack.VI
+                        && WakeQuery.requested(this);
+                while (!retryCapture && stillCapturing(alias, generation, boundary)) {
+                    int count;
+                    try {
+                        count = mic.read(audio, 0, audio.length, AudioRecord.READ_NON_BLOCKING);
+                    } catch (IllegalStateException disconnected) {
+                        count = AudioRecord.ERROR_DEAD_OBJECT;
+                    }
+                    long now = SystemClock.elapsedRealtime();
+                    if (BackgroundWake.lostStream(count, lastRead, now)) {
+                        stream.failedCapture();
+                        updateInputStatus(BackgroundWake.Input.RETRYING);
                         retryCapture = true;
                         break;
                     }
-                    if (count < 0) throw new IllegalStateException("AudioRecord read: " + count);
                     if (count == 0) {
-                        // 60 ms fits the 100 ms read buffer and 200+ ms recorder buffer.
-                        Thread.sleep(60);
+                        waitForRetry(BackgroundWake.pollDelay(detector.inPhrase(), silenced),
+                                alias, generation, boundary);
                         continue;
                     }
-                    lastRead = SystemClock.elapsedRealtime();
-                    var frame = stream.accept(audio, count);
-                    if (frame == WakeStream.Frame.SILENT) continue;
+                    // Empty reads do not need keyguard IPC. Verify every actual
+                    // packet before feeding even one sample to a wake decoder.
+                    if (!stillCapturing(alias, generation, boundary)
+                            || ((!listenWithScreenOff || questions) && !canHearCommand(this))) break;
+                    lastRead = now;
+                    if (lastRead >= nextSilenceCheck) {
+                        // Do not repurpose samples queued while the phone was locked.
+                        if (checkUnlock && WakeQuery.enabled(this)) break;
+                        boolean clientSilenced;
+                        try {
+                            clientSilenced = mic.silenced();
+                        } catch (IllegalStateException disconnected) {
+                            stream.failedCapture();
+                            updateInputStatus(BackgroundWake.Input.RETRYING);
+                            retryCapture = true;
+                            break;
+                        }
+                        if (clientSilenced != silenced) {
+                            detector.reset();
+                            stream.newCapture();
+                        }
+                        silenced = clientSilenced;
+                        nextSilenceCheck = lastRead + (silenced ? 100 : 400);
+                    }
+                    var frame = stream.accept(audio, count, silenced);
+                    updateInputStatus(BackgroundWake.input(silenced, stream.missingInput()));
                     if (frame == WakeStream.Frame.RETRY) {
+                        if (BuildConfig.DEBUG) Log.d("JoviWake", "No input, retry. silenced=" + silenced);
+                        retryCapture = true;
+                        streamRetry = true;
+                        break;
+                    }
+                    if (silenced || frame == WakeStream.Frame.SILENT) continue;
+                    if (!stream.missingInput()) retryDelay = BackgroundWake.FIRST_RETRY_MS;
+                    MicHandoff handoff = detector.accept(audio, count, mic);
+                    if (handoff == null) continue;
+                    // Another recorder can take the microphone while the last
+                    // packet is being decoded. Discard the whole interrupted turn.
+                    try {
+                        if (mic.silenced()) {
+                            handoff.decline();
+                            updateInputStatus(BackgroundWake.Input.SILENCED);
+                            retryCapture = streamRetry = true;
+                            break;
+                        }
+                    } catch (IllegalStateException disconnected) {
+                        handoff.decline();
+                        stream.failedCapture();
+                        updateInputStatus(BackgroundWake.Input.RETRYING);
                         retryCapture = true;
                         break;
                     }
-                    retryDelay = 250;
-                    if (recognizer.acceptWaveForm(audio, count)
-                            && alias.detected(new JSONObject(recognizer.getResult()))) {
-                        if (!listening()) return;
-                        detectedAt = SystemClock.elapsedRealtime();
-                        pausedUntil = detectedAt + 16000;
+                    if (!stillCapturing(alias, generation, boundary)
+                            || (handoff.isQuestion() && !WakeQuery.enabled(this))) {
+                        handoff.decline();
                         break;
                     }
+                    // Include native decoding time in the freshness budget.
+                    // A stale phrase must not appear fresh after a CPU stall.
+                    long detected = lastRead;
+                    pausedUntil = detected + 16000;
+                    // A completed question never needs a live recorder.
+                    if (handoff.isQuestion()) {
+                        VoiceRecorder completed = mic;
+                        mic = null;
+                        try {
+                            completed.release();
+                        } catch (RuntimeException failure) {
+                            handoff.decline();
+                            throw failure;
+                        }
+                    }
+                    if (handler.post(() -> present(owner, detected, generation, boundary, alias, handoff))) {
+                        if (handoff.awaitTaken(1100)) mic = null;
+                    } else {
+                        handoff.decline();
+                        pausedUntil = 0;
+                    }
+                    break;
                 }
             } finally {
+                stream.clearHistory();
+                java.util.Arrays.fill(audio, (short) 0);
                 try {
                     if (mic != null) mic.release();
+                } catch (IllegalStateException disconnected) {
+                    // The audio service may have already torn down a dead input.
+                    updateInputStatus(BackgroundWake.Input.RETRYING);
+                    retryCapture = true;
                 } finally {
                     capturing.set(false);
                 }
             }
             if (listening() && retryCapture) {
-                // Calls and other recorders can hold the microphone for several minutes.
-                // Back off while the visible service remains authorized, then try again.
-                Thread.sleep(retryDelay);
-                retryDelay = nextRetryDelay(retryDelay);
+                if (!streamRetry) bufferBytes = 0;
+                retryDelay = BackgroundWake.retryDelay(retryDelay, streamRetry, false);
+                waitForRetry(retryDelay, alias, generation, boundary);
+                retryDelay = BackgroundWake.retryDelay(nextRetryDelay(retryDelay), streamRetry,
+                        !stillCapturing(alias, generation, boundary));
             }
-            if (listening() && detectedAt >= 0) {
-                long detected = detectedAt;
-                handler.post(() -> {
-                    if (!running || listener != owner) return;
-                    if (!authorized()) {
-                        stopListening();
-                        return;
-                    }
-                    if (!currentDetection(detected, SystemClock.elapsedRealtime(), generation,
-                            commandGeneration, commandSessions) || !activeName.equals(WakeAlias.selected(this))) {
+        }
+    }
+
+    private void present(Thread owner, long detected, long generation, long boundary, WakeAlias alias, MicHandoff handoff) {
+        try {
+            if (!running || listener != owner) return;
+            if (!authorized()) {
+                stopListening();
+                return;
+            }
+            if (refreshPrivacy()) scheduleNotification();
+            if (privacyBlocked() || !currentDetection(detected, SystemClock.elapsedRealtime(), generation,
+                    commandGeneration, commandSessions) || alias != activeAlias
+                    || boundary != captureBoundary || !alias.sameAs(WakeAlias.current(this))
+                    || (handoff.isQuestion() && (!WakeQuery.enabled(this) || !handoff.hasQuestion()))) {
+                pausedUntil = 0;
+                signalListener();
+                return;
+            }
+            Log.i("Jovi", "Wake phrase detected");
+            if (canHearCommand(this)) CommandDecoders.prepare(this);
+            clearResponse();
+            try {
+                boolean unlocked = canHearCommand(this);
+                if (unlocked) openingPanel = handoff;
+                boolean shown = unlocked ? TikTokService.showWakePanel()
+                        : listenWithScreenOff && TikTokService.openLockscreenWake();
+                if (!shown || (unlocked && commandSessions == 0)) {
+                    pausedUntil = detected + 1500;
+                    offerCommand();
+                } else if (!unlocked) {
+                    // A background start can be denied without throwing. Only a
+                    // real Activity claim increments commandGeneration.
+                    long fallback = SystemClock.elapsedRealtime() + BackgroundWake.UNLOCK_LAUNCH_MS;
+                    pausedUntil = fallback;
+                    handler.postDelayed(() -> {
+                        if (!running || listener != owner || pausedUntil != fallback || !listenWithScreenOff
+                                || generation != commandGeneration || commandSessions != 0) return;
                         pausedUntil = 0;
                         signalListener();
-                        return;
-                    }
-                    Log.i("Jovi", "Wake phrase detected");
-                    try {
-                        if (canHearCommand(this)) {
-                            if (!TikTokService.showWakePanel()) pausedUntil = 0;
-                        } else if (!listenWithScreenOff || !TikTokService.openLockscreenWake()) {
-                            pausedUntil = 0;
-                        }
-                    } catch (RuntimeException error) {
-                        Log.w("Jovi", "Could not show wake screen", error);
-                        pausedUntil = 0;
-                    } finally {
-                        signalListener();
-                    }
-                });
+                        offerCommand();
+                    }, BackgroundWake.UNLOCK_LAUNCH_MS);
+                }
+            } catch (RuntimeException error) {
+                Log.w("Jovi", "Could not show wake screen", error);
+                pausedUntil = 0;
+                offerCommand();
+            } finally {
+                openingPanel = null;
+                signalListener();
             }
+        } finally {
+            handoff.decline();
         }
     }
 
@@ -458,7 +886,7 @@ public final class WakeService extends Service {
         return Math.min(Math.max(250, delay), 7500) * 2;
     }
 
-    private static boolean startCapture(AudioRecord mic) {
+    private static boolean startCapture(VoiceRecorder mic) {
         if (mic.getState() != AudioRecord.STATE_INITIALIZED) return false;
         try {
             mic.startRecording();
@@ -469,18 +897,14 @@ public final class WakeService extends Service {
     }
 
     static boolean isWakePhrase(String value) {
-        if (value == null) return false;
-        return switch (value) {
-            case "jovi jovi", "jovie jovie", "joe vee joe vee", "joe v joe v",
-                 "joey joey", "joby joby" -> true;
-            default -> false;
-        };
+        return WakeAlias.isDefault(value);
     }
 
     @Override public void onDestroy() {
         haltListener();
         AppAccess.unwatch(this);
         if (preferences != null) preferences.unregisterOnSharedPreferenceChangeListener(settingsChanged);
+        speechSettings().unregisterOnSharedPreferenceChangeListener(settingsChanged);
         if (current == this) {
             current = null;
             TikTokService.dismissWakePanel();

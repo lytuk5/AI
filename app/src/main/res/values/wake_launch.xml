@@ -1,0 +1,4 @@
+<resources>
+    <string name="one_breath_with_apps">Wake and request in one breath · Experimental</string>
+    <string name="one_breath_details_with_apps">Try “Jovi ơi, pin còn bao nhiêu?” or “Jovi ơi, mở Zalo”. While unlocked, Jovi processes speech after the wake name on this device for time, date, battery and selected approved apps. You must confirm separately before an app opens. Requires Accessibility and Vietnamese on a 64-bit phone. Turn off system speech for the panel.</string>
+</resources>

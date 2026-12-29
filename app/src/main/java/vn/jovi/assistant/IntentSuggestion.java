@@ -19,7 +19,8 @@ final class IntentSuggestion {
     static boolean allowed(String text) {
         if (text == null || text.trim().isEmpty() || text.length() > 240 || SensitiveData.privateQuery(text)
                 || !text.matches("[\\p{L}\\p{M} .,!?'’-]+")) return false;
-        if (MusicMemory.parse(text) != null || Recall.query(text) != null) return false;
+        if (PersonalMemory.parse(text) != null || NaturalPhrases.suggestion(text) != null
+                || Recall.query(text) != null) return false;
         String phrase = CommandParser.command(text);
         String folded = CommandParser.foldAccents(phrase);
         if (ShortDialogue.incomplete(folded) || folded.matches(".*\\b(?:khong muon|dung co|thoi bo|do not|never|don['’]t|hoac|or)\\b.*"))

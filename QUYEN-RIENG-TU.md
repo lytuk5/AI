@@ -1,5 +1,35 @@
 # Quyền riêng tư của Jovi
 
+## Beta 25 · Sở thích và mic
+
+Ghi nhớ sở thích mặc định tắt. Khi bật, Jovi chỉ lưu thể loại nhạc, mức âm lượng được xác nhận và ngày lưu trên thiết bị. Có thể xem, sửa hoặc xóa từng mục trong phần cá nhân hóa. Tắt ghi nhớ sẽ xóa cả hai mục. Nếu đã có thể loại từ bản cũ, Jovi tạm ngưng dùng cho đến khi người dùng bật lại tính năng. Việc quên sở thích không thay đổi âm lượng hiện tại.
+
+Biểu đồ mic dùng mức tín hiệu trong phiên nghe. Việc sửa yêu cầu bằng giọng trong khung nổi cần người dùng bật các tùy chọn liên quan. Khi Android báo mic đang bị dùng cho cuộc gọi, Jovi tạm dừng việc nghe nền. Không cần quyền đọc lịch sử cuộc gọi cho việc này.
+
+## Beta 18 · Micro trong khung nổi và lệnh ứng dụng
+
+Khi bật **Gọi và nói lệnh trong một câu**, Jovi xử lý phần âm thanh sau câu gọi trên máy. Tùy chọn này cho phép hỏi giờ, ngày, pin và đề nghị mở Zalo, YouTube, Facebook, Messenger, WhatsApp, TikTok, Google Maps, Spotify, Instagram, Telegram hoặc ChatGPT. Jovi kiểm tra ứng dụng và quyền tương ứng, sau đó yêu cầu xác nhận riêng. Câu gọi không được dùng làm lời xác nhận.
+
+Tùy chọn **Nói “Dừng lại” khi Jovi đang đọc** mặc định tắt. Khi bật, Jovi có thể mở mic trong tối đa 12 giây đầu lúc đọc câu trả lời trong khung nổi. Bộ nhận dạng cục bộ này chỉ phát tín hiệu dừng đọc và không nhận xác nhận, không lưu lời nghe được vào lịch sử hoặc chuyển qua luồng thực thi lệnh. Jovi không mở bộ nghe dừng trong lúc chờ xác nhận. Chạm **Ngắt và nói câu khác** sẽ bỏ yêu cầu đang chờ và mở lượt mới.
+
+Jovi lưu số hiệu kịch bản yêu thích và các lựa chọn của mẫu trên thiết bị. Thao tác này không lưu điểm đến, không tự khởi chạy kịch bản và không thay cho việc cấp quyền. Bỏ đánh dấu giữ lại thiết lập của mẫu. Bộ lọc thông tin nhạy cảm có thể bỏ sót, hãy tránh đọc mật khẩu, mã xác thực và nội dung riêng tư khi mic bật.
+
+## Tùy chọn giọng nói
+
+Khi bật nghe nền, Jovi xử lý âm thanh ngắn trên thiết bị để tìm câu gọi. Tùy chọn **Gọi và nói lệnh trong một câu** mặc định tắt. Khi bật và đủ điều kiện, bộ nghe giữ tạm tối đa 12 giây trong RAM để tách phần câu hỏi sau câu gọi. Jovi trả lời tại chỗ về giờ, ngày hoặc pin và có thể đề nghị mở ứng dụng theo danh sách trên. Khóa máy, tắt tùy chọn hoặc đổi tên gọi sẽ ngắt việc sử dụng đoạn âm thanh đang chờ.
+
+**Hỏi tiếp rảnh tay trong khung nổi** cho phép nghe thêm tối đa hai lượt sau khi trả lời về pin, âm lượng, giờ hoặc ngày. Có thể nói “dừng” trong lúc nghe hoặc đóng khung. Các đoạn âm thanh dùng cho nhận dạng tích hợp không được lưu thành tệp.
+
+**Sửa câu nghe nhầm** lưu trên thiết bị tối đa 32 câu chữ đã được bạn chọn cùng chủ đề cần trả lời. Jovi không lưu bản ghi âm để học giọng. Tắt sử dụng vẫn giữ danh sách. Vào mục này để quên một câu hoặc xóa toàn bộ. Không dùng câu chứa thông tin riêng tư. Khi khóa cài đặt, mở khóa trước khi sửa danh sách.
+
+## Micro và nghe nền
+
+Nếu bạn bật Trợ năng của Jovi, dịch vụ có thể đọc và thao tác trên màn hình. Khi điện thoại mở khóa và nhận ra câu gọi, Jovi có thể mở khung nổi và tiếp tục dùng micro đang hoạt động để nhận lệnh. Bộ nhận dạng tích hợp dùng các đoạn âm thanh ngắn trong bộ nhớ để kiểm tra câu nói. Bạn có thể tắt Trợ năng trong Cài đặt Android và dùng thông báo để ra lệnh.
+
+Khi bật nghe nền, Jovi dùng micro để phát hiện câu gọi trên thiết bị. Nếu không dùng khung nổi, chạm thông báo phản hồi trong 30 giây để nói lệnh. Khi điện thoại khóa, cần mở khóa trước khi ra lệnh. Dùng **Tắt nghe nền** trên thông báo để dừng.
+
+Bộ nhận dạng tiếng Việt tích hợp xử lý âm thanh trên thiết bị. Nếu bạn chọn mic Android có thể dùng mạng hoặc cho phép dịch vụ đó trong khung nổi, dịch vụ nhận dạng của nhà cung cấp có thể xử lý âm thanh qua mạng. Việc tra cứu trực tuyến có lựa chọn riêng.
+
 ## Beta 11 · Mô hình trên thiết bị
 
 Trên bản Lite, bạn chủ động chọn tệp mô hình bằng trình chọn tệp Android. Nếu chọn dịch vụ đám mây, ứng dụng cung cấp tệp đó có thể dùng mạng để tải tệp. Để nạp ngoại tuyến, hãy chọn bản đã lưu trong điện thoại. Jovi đọc tệp bạn chọn, xác minh kích thước và SHA-256, rồi lưu bản sao vào thư mục riêng không sao lưu. Jovi không tải tệp này lên máy chủ và không yêu cầu quyền duyệt toàn bộ bộ nhớ.
@@ -14,7 +44,7 @@ Tắt tra cứu trong cài đặt sẽ ngăn yêu cầu cũ tiếp tục đượ
 
 Tra cứu mạng mặc định tắt. Ứng dụng xin lại lựa chọn nếu thay đổi thông báo hoặc dịch vụ. Bản tiêu chuẩn gửi từ khóa công khai tới Wikipedia hoặc tên địa điểm và tọa độ tra được tới Open-Meteo khi bật tra cứu. Bản cấu hình Gemini dùng máy chủ riêng để chuyển câu hỏi tới Google Gemini và Google Search. Gợi ý lệnh cần đồng ý gửi văn bản từng lần. Hãy tránh gửi thông tin cá nhân vì bộ lọc có thể bỏ sót. Xem [thông tin xử lý của Google](https://ai.google.dev/gemini-api/terms) và [hướng dẫn máy chủ](server/README.md) trước khi bật bản tùy chỉnh. Jovi không ghi kết quả Gemini mới vào lịch sử hỏi đáp.
 
-Khung nổi mặc định dùng Vosk trên máy. Nếu bạn bật nhận dạng Android trong **Câu đánh thức và giọng nói**, nhà cung cấp có thể nhận âm thanh lệnh đầu của mỗi lượt qua mạng. Các lượt xác nhận tiếp theo dùng nhận dạng trên máy.
+Khung nổi mặc định nhận dạng trên máy. Nếu bạn bật nhận dạng Android trong **Câu đánh thức và giọng nói**, nhà cung cấp có thể nhận âm thanh lệnh đầu của mỗi lượt qua mạng. Các lượt xác nhận tiếp theo dùng nhận dạng trên máy.
 
 Khi mở ảnh hoặc PDF để nhận chữ, Jovi hỏi trước khi dùng ML Kit. Ảnh chụp tạm có thể còn lại khi ứng dụng bị ngắt đột ngột. Phần Học dọn bản tạm quá 24 giờ khi mở lại. Dừng dịch có thể không dừng lượt tải mô hình đã bắt đầu. Xem thêm các thông tin bên dưới.
 

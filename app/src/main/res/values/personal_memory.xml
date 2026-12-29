@@ -1,0 +1,34 @@
+<resources>
+    <string name="pm_title">Remember preferences</string>
+    <string name="pm_hint">Save a favorite music genre and a media volume level on this device. Only choices you confirm and their save dates are kept.</string>
+    <string name="pm_enable_prompt">Allow Jovi to remember your preferences on this device? You can edit them here. Turning this off deletes both choices.</string>
+    <string name="pm_disable_prompt">Turn off preferences and delete the saved genre, volume level and dates?</string>
+    <string name="pm_clear_prompt">Delete all saved music and volume preferences?</string>
+    <string name="pm_forget_volume">Forget your saved volume level? This leaves the current volume unchanged.</string>
+    <string name="pm_save_volume">Remember %1$d%% as your media volume? This leaves the current volume unchanged.</string>
+    <string name="pm_volume">Saved media volume is %1$d%%.</string>
+    <string name="pm_empty">No saved preferences yet.</string>
+    <string name="pm_saved">Preference saved on this device.</string>
+    <string name="pm_forgotten">Preference data deleted.</string>
+    <string name="pm_nothing">There is nothing to delete.</string>
+    <string name="pm_no_volume">No saved volume yet. Try “Remember my volume at 35 percent”.</string>
+    <string name="pm_no_yesterday">That preference was not saved yesterday. Ask for your saved volume or favorite music instead.</string>
+    <string name="pm_clarify">Which preference do you mean? Say “Set volume like yesterday” or “Play music like yesterday”.</string>
+    <string name="pm_invalid">I can only remember a media volume from 0 to 100 percent and a listed music genre. Try “Remember I like jazz”.</string>
+    <string name="pm_off">Preferences are off. Tap the pencil on Home, then turn on Remember preferences.</string>
+    <string name="pm_old">Previously saved genre is inactive. If you turn on preferences, this genre will be available again.</string>
+    <string name="pm_examples">Try “Set my saved volume” or “Play my favorite music”. “Like yesterday” only works for a choice saved yesterday.</string>
+    <string name="pm_edit_volume">Choose media volume</string>
+    <string name="pm_level">Volume (%)</string>
+    <string name="pm_choose">Choose genre</string>
+    <string name="pm_music">Favorite music</string>
+    <string name="pm_forget_music">Forget music</string>
+    <string name="pm_delete_volume">Forget volume</string>
+    <string name="pm_clear">Clear preferences</string>
+    <string name="pm_confirm">Confirm</string>
+    <string name="pm_cancel">Cancel</string>
+    <string name="pm_range">Enter a whole number from 0 to 100.</string>
+    <string name="pm_save_hint">Only the preset is saved. Your volume will stay the same.</string>
+    <string name="pm_genre">Saved genre is %1$s.</string>
+    <string name="pm_date">Saved on %1$s</string>
+</resources>

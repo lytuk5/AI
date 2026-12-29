@@ -11,19 +11,57 @@ final class ClockInput {
             "^(?:(?:dat |hen )?bao thuc|set (?:an )?alarm)(?: (?:luc|at|for))?\\b");
     private static final Pattern TIMER = Pattern.compile(
             "^(?:(?:dat )?hen gio|dem nguoc|(?:set|start) (?:a )?timer)(?: (?:trong|for))?\\b");
-    private static final String UNIT = "(?:khong|mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin)";
-    private static final String SPOKEN = "(?:(?:(?:hai|ba|bon|nam|sau|bay|tam|chin) )?"
-            + "muoi(?: " + UNIT + ")?|khong|mot|hai|ba|bon|nam|sau|bay|tam|chin)";
-    private static final String TIME_NUMBER = "(?:[0-9]{1,2}|" + SPOKEN + ")";
+    private static final String TIME_NUMBER = "(?:[0-9]{1,2}|" + SpokenNumber.UNDER_100 + ")";
     private static final Pattern TIME = Pattern.compile(
             "(" + TIME_NUMBER + ")(?::([0-9]{2})|h([0-9]{1,2})?| gio(?: (ruoi|" + TIME_NUMBER + ")(?: phut)?)?)?"
                     + "(?: ?(sang|trua|chieu|toi|dem|a\\.?m|p\\.?m))?");
     private static final String DATE = "(?:ngay mai|mai|hom nay|tomorrow|today)";
     private static final Pattern DATE_FIRST = Pattern.compile(
-            "^(?:(sang|trua|chieu|toi|dem) )?(" + DATE + ") (?:luc |at )?");
+            "^(?:(sang|trua|chieu|toi|dem) )?(" + DATE + "),? (?:luc |at )?");
     private static final Pattern DATE_LAST = Pattern.compile(" (" + DATE + ")$");
     private static final Pattern DURATION = Pattern.compile(
-            "([0-9]{1,5}|" + SPOKEN + ") (gio|tieng|phut|giay|hours?|minutes?|seconds?)(?: (?:va |and )?|$)");
+            "([0-9]{1,5}|" + SpokenNumber.UNDER_100 + ") (gio|tieng|phut|giay|hours?|minutes?|seconds?)(?: (?:va |and )?|$)");
+
+    // Convert only an entire wake-up request. In particular “gọi tôi dậy” is not a
+    // contact lookup, and “gọi Mai” or “nhắc tôi gọi mẹ” must never be an alarm.
+    private static final String WHEN = "(?:(?:sang|trua|chieu|toi|dem) )?(?:ngay mai|mai|hom nay)";
+    private static final String WAKE_ME = "(?:goi " + SpokenActions.ME + " day|danh thuc " + SpokenActions.ME + ")";
+    private static final String WAKE_VERB = "(?:nho |hay )?(?:" + WAKE_ME
+            + "|(?:dat|hen) bao thuc(?: " + SpokenActions.HELP + ")?)";
+    private static final String WAKE_END = SpokenActions.SUFFIX + "(?:,? a)?";
+    private static final Pattern WHEN_FIRST = Pattern.compile(SpokenActions.PREFIX
+            + "(?:vao )?(?:luc )?(.+?),? " + WAKE_VERB + WAKE_END);
+    private static final Pattern WHEN_LAST = Pattern.compile(SpokenActions.PREFIX
+            + "(?:(" + WHEN + "),? )?" + WAKE_VERB + "(?: vao)?(?: luc)? (.+?)" + WAKE_END);
+    private static final Pattern NEED_TIME = Pattern.compile(SpokenActions.PREFIX + "(?:nho )?" + WAKE_ME + WAKE_END);
+    private static final Pattern HOUR = Pattern.compile("\\b(?:[0-9]{1,2}(?:h[0-9]{0,2}|:[0-9]{2})?|gio)\\b");
+    private static final Pattern NEGATIVE = Pattern.compile("\\b(?:dung|khong|huy|thoi|khoi)\\b");
+
+    private static final Pattern CALL_TO_WAKE = Pattern.compile("^goi " + SpokenActions.ME + " day\\b");
+
+    static boolean wakeUpRequest(String phrase) {
+        return CALL_TO_WAKE.matcher(CommandParser.foldAccents(CommandParser.command(phrase))).find();
+    }
+
+    static String spokenAlarm(String raw, String folded) {
+        if (!folded.contains(" day") && !folded.contains("thuc")) return null;
+        if (NEED_TIME.matcher(folded).matches()) return "đặt báo thức";
+        String when;
+        var first = WHEN_FIRST.matcher(folded);
+        if (first.matches()) {
+            when = raw.substring(first.start(1), first.end(1));
+        } else {
+            var last = WHEN_LAST.matcher(folded);
+            if (!last.matches()) return null;
+            String day = last.group(1) == null ? "" : raw.substring(last.start(1), last.end(1)) + " ";
+            when = day + raw.substring(last.start(2), last.end(2));
+        }
+        // Keep the original diacritics so “bây giờ” cannot become “bảy giờ”.
+        String time = CommandParser.foldAccents(when);
+        if (!HOUR.matcher(time).find() || NEGATIVE.matcher(time).find() || when.contains("tôi")) return null;
+        String alarm = "đặt báo thức " + when;
+        return requestedAlarm(alarm) == null ? null : alarm;
+    }
 
     enum Day { NEXT, TODAY, TOMORROW }
 
@@ -109,18 +147,20 @@ final class ClockInput {
         if (first.find()) {
             day = day(first.group(2));
             rest = rest.substring(first.end());
-            if (first.group(1) != null) rest += " " + first.group(1);
+            if (first.group(1) != null && !rest.endsWith(" " + first.group(1))) rest += " " + first.group(1);
         } else if (last.find()) {
             day = day(last.group(1));
             rest = rest.substring(0, last.start());
         }
+        // A trailing “không” is a question, not an instruction to set midnight.
+        if (rest.equals("khong") || rest.endsWith(" khong")) return null;
         var time = TIME.matcher(rest);
         if (!time.matches()) return null;
-        int hour = number(time.group(1));
+        int hour = SpokenNumber.parse(time.group(1));
         int minute = 0;
         for (int group = 2; group <= 4; group++) {
             String value = time.group(group);
-            if (value != null) minute = value.equals("ruoi") ? 30 : number(value);
+            if (value != null) minute = value.equals("ruoi") ? 30 : SpokenNumber.parse(value);
         }
         if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
         String period = time.group(5);
@@ -154,7 +194,7 @@ final class ClockInput {
         int total = 0, previousUnit = 86400, offset = 0;
         while (offset < duration.length()) {
             if (!part.region(offset, duration.length()).lookingAt()) return 0;
-            int count = number(part.group(1));
+            int count = SpokenNumber.parse(part.group(1));
             int unit = switch (part.group(2)) {
                 case "gio", "tieng", "hour", "hours" -> 3600;
                 case "phut", "minute", "minutes" -> 60;
@@ -167,30 +207,5 @@ final class ClockInput {
             offset = part.end();
         }
         return total;
-    }
-
-    private static int number(String text) {
-        if (Character.isDigit(text.charAt(0))) return Integer.parseInt(text);
-        var words = text.split(" ");
-        if (words.length == 1 && !text.equals("muoi")) return digit(text);
-        int tens = words[0].equals("muoi") ? 1 : digit(words[0]);
-        int ones = words[words.length - 1].equals("muoi") ? 0 : digit(words[words.length - 1]);
-        return ones < 0 ? -1 : tens * 10 + ones;
-    }
-
-    private static int digit(String word) {
-        return switch (word) {
-            case "khong" -> 0;
-            case "mot" -> 1;
-            case "hai" -> 2;
-            case "ba" -> 3;
-            case "bon", "tu" -> 4;
-            case "nam", "lam" -> 5;
-            case "sau" -> 6;
-            case "bay" -> 7;
-            case "tam" -> 8;
-            case "chin" -> 9;
-            default -> -1;
-        };
     }
 }

@@ -5,10 +5,17 @@ import java.util.regex.Pattern;
 /** Only typed actions are persisted. A destination always belongs to the current review. */
 record AutomationPlan(boolean battery, int volume, int brightness, int media, boolean directions) {
     static final int CUSTOM = 5;
+    static final int FAVORITE = 6;
+
+    static int favorite(Object stored) {
+        return stored instanceof Integer id && id >= 0 && id <= CUSTOM ? id : -1;
+    }
     private static final Pattern PREFIX = Pattern.compile(
             "^(?:(?:mo|bat|chay|kich hoat|open|start|run) )?(?:kich ban|che do|routine|mode) ");
     static int select(String phrase) {
         String name = CommandParser.foldAccents(CommandParser.command(phrase));
+        if (name.matches("(?:(?:mo|chay|bat|xem|kich hoat) )?(?:kich ban|che do) (?:yeu thich|quen thuoc|thuong dung)(?: cua (?:toi|minh))?"
+                + "|(?:(?:open|show|run) )?(?:my )?favou?rite routine")) return FAVORITE;
         if (name.matches("(?:(?:mo|quan ly|tao) )?(?:tu dong hoa|kich ban)|(?:open |manage )?(?:automation|routines)"))
             return CUSTOM;
         if (name.equals("bat dau hoc") || name.equals("bat dau hoc bai")) return 0;
@@ -39,6 +46,25 @@ record AutomationPlan(boolean battery, int volume, int brightness, int media, bo
             case 4 -> new AutomationPlan(true, 50, -1, 0, true);
             default -> new AutomationPlan(false, -1, -1, 0, false);
         };
+    }
+
+    java.util.List<DeviceInput> steps(String destination) {
+        var steps = new java.util.ArrayList<DeviceInput>();
+        if (battery) steps.add(new DeviceInput(DeviceInput.Kind.BATTERY, -1));
+        if (volume >= 0) steps.add(new DeviceInput(DeviceInput.Kind.VOLUME_SET, volume));
+        if (brightness >= 0) steps.add(new DeviceInput(DeviceInput.Kind.BRIGHTNESS_SET, brightness));
+        if (media != 0) {
+            DeviceInput.Kind kind = switch (media) {
+                case 1 -> DeviceInput.Kind.PLAY;
+                case 2 -> DeviceInput.Kind.PAUSE;
+                case 3 -> DeviceInput.Kind.NEXT;
+                case 4 -> DeviceInput.Kind.PREVIOUS;
+                default -> throw new IllegalArgumentException();
+            };
+            steps.add(new DeviceInput(kind, -1));
+        }
+        if (directions) steps.add(new DeviceInput(DeviceInput.Kind.DIRECTIONS, -1, destination));
+        return steps;
     }
 
     String encode() {

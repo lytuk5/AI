@@ -132,7 +132,8 @@ final class AppPolicy {
             PackageManager manager = context.getPackageManager();
             var installed = manager.getPackageInfo(packageName, 0);
             var app = installed.applicationInfo;
-            if (app == null || !app.enabled || !AppAccess.allowed(context, installed)) return null;
+            if (app == null || !app.enabled || (app.flags & ApplicationInfo.FLAG_SUSPENDED) != 0
+                    || !AppAccess.allowed(context, installed)) return null;
             var icons = manager.queryIntentActivities(new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName), 0);
             return financial(manager, app, icons) ? null : app;

@@ -76,7 +76,7 @@ final class Communication {
     static boolean handles(String phrase) {
         String command = CommandParser.command(phrase);
         return !ANSWER_CALL.matcher(CommandParser.foldAccents(command)).find()
-                && (CALL.matcher(command).matches() || REPLY.matcher(command).find()
+                && (!ClockInput.wakeUpRequest(phrase) && CALL.matcher(command).matches() || REPLY.matcher(command).find()
                     || isEmptyReply(command) || MessageDraft.parse(phrase) != null);
     }
 
@@ -86,9 +86,18 @@ final class Communication {
     }
 
     static boolean confirms(boolean sending, String command) {
-        String folded = CommandParser.foldAccents(command);
-        return sending ? folded.equals("gui di") || command.equals("send it")
-                : folded.equals("goi di") || command.equals("call now");
+        // Folding all accents turns “gởi đi” (send it) into “gọi đi” (call now).
+        // Still accept unaccented recognition, but never reinterpret a different verb.
+        return switch (command) {
+            case "gửi đi", "gui di", "gui đi", "gửi di", "send it" -> sending;
+            case "gọi đi", "goi di", "goi đi", "gọi di", "call now" -> !sending;
+            default -> false;
+        };
+    }
+
+    static boolean confirmsSms(String command) {
+        return confirms(true, command) || command.equals("gửi sms") || command.equals("gui sms")
+                || command.equals("send sms");
     }
 
     static boolean isEmptyReply(String command) {
@@ -333,7 +342,7 @@ final class Communication {
             String response = CommandParser.command(answer);
             if (MessageDraft.confirmsDraft(response)) {
                 openDraft(context, channel, app, contact, body, feedback);
-            } else if (plan != null && contact != null && MessageDraft.confirmsSend(response)) {
+            } else if (plan != null && contact != null && confirmsSms(response)) {
                 feedback.accept(context.getString(MessageSms.send(context, app, plan, contact.number(), body)
                         ? R.string.sms_submitted : R.string.sms_failed));
             } else {

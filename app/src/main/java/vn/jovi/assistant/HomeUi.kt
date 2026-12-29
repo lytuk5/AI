@@ -1,14 +1,17 @@
 package vn.jovi.assistant
 
 import android.widget.LinearLayout
-import androidx.core.content.edit
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardActions
@@ -20,9 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -33,17 +34,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.math.*
 
 private val titleWeight=FontWeight.SemiBold
 private val corners=RoundedCornerShape(18.dp)
 private val LocalVi=staticCompositionLocalOf { false }
 @Composable internal fun l(vi:String,en:String)=if(LocalVi.current) vi else en
 private val palette @Composable get()=MaterialTheme.colorScheme
-private val sample=mutableFloatStateOf(0f)
 
 object HomeUi {
-    @JvmStatic fun meter(level:Float){sample.floatValue=level.coerceIn(0f,1f)}
+    @JvmStatic fun meter(level:Float) = HomeMic.meter(level)
     @JvmStatic fun mount(a:MainActivity,m:HomeModel,settings:LinearLayout){
         a.enableEdgeToEdge()
         a.setContent {
@@ -78,62 +77,95 @@ object HomeUi {
     }
 }
 
+@Composable private fun TabIcon(index: Int, description: String?) {
+    when (index) {
+        0 -> Icon(Icons.Default.Home, description)
+        1 -> Icon(painterResource(R.drawable.widget_chat), description)
+        2 -> Icon(painterResource(R.drawable.widget_tools), description)
+        else -> Icon(Icons.Default.Settings, description)
+    }
+}
+
+@Composable
+private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layout: HomeNavigation) {
+    val selectedColor = palette.primary
+    val secondary = palette.onSurfaceVariant
+    val indicator = palette.primaryContainer
+    if (layout.rail) {
+        NavigationRail(containerColor = palette.surface) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                titles.forEachIndexed { i, title ->
+                    NavigationRailItem(selected = selected == i, onClick = { a.go(i) },
+                        icon = { TabIcon(i, if (layout.labels) null else title) },
+                        label = if (!layout.labels) null else { { Text(title, textAlign = TextAlign.Center) } },
+                        colors = NavigationRailItemDefaults.colors(indicatorColor = indicator,
+                            selectedIconColor = selectedColor, selectedTextColor = selectedColor,
+                            unselectedIconColor = secondary, unselectedTextColor = secondary))
+                }
+            }
+        }
+    } else {
+        NavigationBar(containerColor = palette.surface, tonalElevation = 0.dp) {
+            titles.forEachIndexed { i, title ->
+                NavigationBarItem(selected = selected == i, onClick = { a.go(i) },
+                    icon = { TabIcon(i, if (layout.labels) null else title) },
+                    label = if (!layout.labels) null else { {
+                        Text(title, textAlign = TextAlign.Center,
+                            fontWeight = if (selected == i) titleWeight else FontWeight.Medium)
+                    } },
+                    colors = NavigationBarItemDefaults.colors(indicatorColor = indicator,
+                        selectedIconColor = selectedColor, selectedTextColor = selectedColor,
+                        unselectedIconColor = secondary, unselectedTextColor = secondary))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun Shell(a:MainActivity,m:HomeModel,s:HomeState,settings:LinearLayout){
     val p=s.profile
     val titles=listOf(l("Trang chủ","Home"),l("Hội thoại","Chat"),l("Tiện ích","Tools"),l("Cài đặt","Settings"))
     val typing = s.page == 1 && WindowInsets.isImeVisible
-    val currentTab = if (s.page == 5) 1 else s.page
-    val editing=!p.ready || s.page==4
+    val editing = !p.ready || s.page == 4
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    val layout = HomeNavigation.forWindow(window.width / density.density, window.height / density.density, density.fontScale)
+    val tabs = !editing && s.page != 6 && !typing
     BackHandler(p.ready && s.page!=0) {
         if(s.page==4) m.page(3) else if(s.page==6) {a.stopTurn();a.go(2)} else a.go(0)
     }
-    Scaffold(containerColor=palette.background,contentColor=palette.onSurface,
-        bottomBar={
-            if(!editing && s.page!=6 && !typing) NavigationBar(containerColor=palette.surface,tonalElevation=0.dp) {
-                titles.forEachIndexed { i,title ->
-                    val active = currentTab == i
-                    NavigationBarItem(selected=active,onClick={a.go(i)},
-                        icon={
-                            when (i) {
-                                0 -> Icon(Icons.Default.Home,null)
-                                1 -> Icon(painterResource(R.drawable.widget_chat),null)
-                                2 -> Icon(painterResource(R.drawable.widget_tools),null)
-                                else -> Icon(Icons.Default.Settings,null)
+    Row(Modifier.fillMaxSize().background(palette.background)) {
+        if (tabs && layout.rail) HomeTabs(a, titles, s.tab, layout)
+        Scaffold(Modifier.weight(1f), containerColor = palette.background, contentColor = palette.onSurface,
+            bottomBar = { if (tabs && !layout.rail) HomeTabs(a, titles, s.tab, layout) }
+        ) { inset ->
+            BoxWithConstraints(Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset).imePadding(),
+                contentAlignment = Alignment.TopCenter) {
+                val narrow = maxWidth / density.fontScale < 320.dp
+                val short = maxHeight < 320.dp
+                val showHeader = !typing || maxHeight > 340.dp
+                val limit = if (!editing && (s.page == 0 || s.page == 2)) 1040.dp else 680.dp
+                Column(Modifier.widthIn(max = limit).fillMaxSize().padding(horizontal = if (narrow) 12.dp else 16.dp)) {
+                    if (s.error) Text(l("Không cập nhật được lịch sử trên máy.", "Local history could not be updated."), color = palette.error)
+                    if (editing) ProfileScreen(a,m,p)
+                    else {
+                        val settingsScroll = if (s.page == 3) rememberScrollState() else null
+                        if (showHeader) {
+                            val title = when (s.page) {
+                                0 -> p.assistant
+                                6 -> l("Lái xe","Driving")
+                                else -> titles[s.tab]
                             }
-                        },
-                        label={ Text(title,textAlign=TextAlign.Center,fontWeight=if(active) titleWeight else FontWeight.Medium) },
-                        colors=NavigationBarItemDefaults.colors(indicatorColor=palette.primaryContainer,
-                            selectedIconColor=palette.primary,selectedTextColor=palette.primary,
-                            unselectedIconColor=palette.onSurfaceVariant,unselectedTextColor=palette.onSurfaceVariant))
-                }
-            }
-        }) { inset ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(inset).consumeWindowInsets(inset).imePadding(),contentAlignment=Alignment.TopCenter) {
-            val narrow = maxWidth / LocalDensity.current.fontScale < 320.dp
-            val showHeader = !typing || maxHeight > 340.dp
-            Column(Modifier.widthIn(max=650.dp).fillMaxSize().padding(horizontal=16.dp)){
-                if(s.error) Text(l("Không cập nhật được lịch sử trên máy.","Local history could not be updated."),color=palette.error)
-                if(editing) ProfileScreen(a,m,p)
-                else {
-                    if (showHeader) {
-                        val title = when (s.page) {
-                            0 -> p.assistant
-                            6 -> l("Lái xe","Driving")
-                            else -> titles[currentTab]
+                            PageHeader(a,m,s,title,titles[3],narrow,short) {
+                                if (settingsScroll != null) SettingsJumpMenu(settings, settingsScroll, narrow)
+                            }
                         }
-                        PageHeader(a,m,s,title,titles[3],narrow)
-                    }
-                    when(s.page){
-                        0 -> Dashboard(a,s)
-                        1,5 -> Chat(a,m,s)
-                        2 -> Tools(a)
-                        6 -> Driving(a,s)
-                        3 -> Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                            Text(l("Tùy chỉnh trợ lý, giọng nói và quyền truy cập.","Personalize your assistant, speech and permissions."),color=palette.onSurfaceVariant)
-                            AndroidView(factory={ (settings.parent as? android.view.ViewGroup)?.removeView(settings);settings },modifier=Modifier.fillMaxWidth())
-                            Text("Jovi AI  ·  "+BuildConfig.VERSION_NAME,color=palette.onSurfaceVariant,fontSize=13.sp)
-                            Spacer(Modifier.height(12.dp))
+                        when (s.page) {
+                            0 -> Dashboard(a,s)
+                            1,5 -> Chat(a,m,s)
+                            2 -> Tools(a)
+                            6 -> Driving(a,s)
+                            3 -> SettingsPage(a, settings, requireNotNull(settingsScroll))
                         }
                     }
                 }
@@ -143,29 +175,56 @@ object HomeUi {
     if(p.ready && s.page==5) History(a,m,s)
 }
 
-@Composable private fun PageHeader(a:MainActivity,m:HomeModel,s:HomeState,title:String,settingsLabel:String,narrow:Boolean) {
+@Composable private fun SettingsPage(a:MainActivity,settings:LinearLayout,scroll:ScrollState) {
+    val colors = palette
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        AndroidView(
+            factory={
+                (settings.parent as? android.view.ViewGroup)?.removeView(settings)
+                settings
+            },
+            modifier=Modifier.fillMaxWidth(),
+            update={
+                a.themeSettings(colors.surface.toArgb(),colors.onSurface.toArgb(),
+                    colors.onSurfaceVariant.toArgb(),colors.primary.toArgb(),colors.primaryContainer.toArgb())
+            }
+        )
+        Text("Jovi AI  ·  "+BuildConfig.VERSION_NAME,modifier=Modifier.align(Alignment.CenterHorizontally),
+            color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable private fun PageHeader(a:MainActivity,m:HomeModel,s:HomeState,title:String,settingsLabel:String,
+                                   narrow:Boolean,short:Boolean, trailing: @Composable () -> Unit) {
     val chat = s.page == 1 || s.page == 5
     val online = if(s.online) l("Tra cứu mạng bật","Online search on") else l("Tra cứu mạng tắt","Online search off")
-    Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-        if (!chat) {
+    Row(Modifier.fillMaxWidth().padding(vertical=if(short) 2.dp else 10.dp),verticalAlignment=Alignment.CenterVertically) {
+        if (!chat && !narrow && !short) {
             Avatar(s.profile.avatar)
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,
-                modifier=Modifier.semantics { heading() },maxLines=2,overflow=TextOverflow.Ellipsis)
-            Row(verticalAlignment=Alignment.CenterVertically) {
+                modifier=Modifier.semantics { heading() },maxLines=if(short) 1 else 2,overflow=TextOverflow.Ellipsis)
+            if (!short || chat) Row(verticalAlignment=Alignment.CenterVertically) {
                 val dot = if(s.online) palette.primary else palette.onSurfaceVariant
                 Box(Modifier.size(7.dp).background(dot,CircleShape))
                 Text(online,Modifier.padding(start=6.dp),style=MaterialTheme.typography.bodySmall,color=palette.onSurfaceVariant)
             }
         }
-        if(chat && !narrow) ChatActions(a,m)
-        if(s.page!=3 && s.page!=6) {
+        if (s.page==0) {
+            IconButton(onClick={a.editAssistantName()}) {
+                Icon(Icons.Default.Edit,l("Đổi tên trợ lý","Rename assistant"),tint=palette.primary)
+            }
+        }
+        trailing()
+        if(chat && (!narrow || short)) ChatActions(a,m)
+        if(s.page!=3 && s.page!=6 && (!narrow || chat)) {
             IconButton(onClick={a.go(3)}){Icon(Icons.Default.Settings,settingsLabel,tint=palette.onSurfaceVariant)}
         }
     }
-    if(chat && narrow) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+    if(chat && narrow && !short) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
         ChatActions(a,m)
     }
 }
@@ -185,126 +244,151 @@ object HomeUi {
     }
 }
 
-@Composable private fun voiceState(mode:String) = when(mode) {
+@Composable internal fun voiceState(mode:String) = when(mode) {
+    "preparing" -> l("Đang chuẩn bị mic","Preparing microphone")
     "speaking" -> l("Đang đọc","Speaking")
     "listening" -> l("Đang nghe","Listening")
     else -> l("Đang xử lý","Thinking")
 }
 
-@Composable private fun Orb(s:HomeState,diameter:Dp=180.dp,action:()->Unit) {
-    val busy = s.mode != "idle"
-    val tint = palette.primary
-    val shade = if(tint.luminance()>.4f) tint else lerp(tint,Color.White,.23f)
-    val ink = palette.onPrimary
-    val label = if(busy) l("Dừng","Stop") else l("Chạm để nói","Tap to speak")
-    val cycle = if (busy && !s.profile.reduceMotion) {
-        rememberInfiniteTransition(label="voice").animateFloat(0f,2f * PI.toFloat(),
-            infiniteRepeatable(tween(1550,easing=LinearEasing)),label="wave")
-    } else null
-    Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter) {
-        Canvas(Modifier.fillMaxWidth().height(diameter)) {
-            // Two quiet contours frame the voice control without animating the idle screen.
-            val w = size.width
-            val h = size.height
-            for (sign in listOf(-1f,1f)) {
-                val curve = Path().apply {
-                    moveTo(0f,h*.5f)
-                    cubicTo(w*.18f,h*(.5f-.28f*sign),w*.25f,h*(.5f+.32f*sign),w*.5f,h*.5f)
-                    cubicTo(w*.75f,h*(.5f-.32f*sign),w*.82f,h*(.5f+.28f*sign),w,h*.5f)
-                }
-                drawPath(curve,tint.copy(alpha=.16f),style=Stroke(1.dp.toPx()))
+@Composable private fun WakeStatus(a:MainActivity,s:HomeState) {
+    val warning = s.wakeStatus==R.string.wake_no_signal || s.wakeStatus==R.string.wake_needs_access
+    val caption = when(s.wakeStatus){
+        R.string.wake_no_signal -> l("Mất tín hiệu","No input")
+        R.string.wake_needs_access -> l("Thiếu quyền","Permissions needed")
+        R.string.wake_paused -> l("Nghe nền tạm dừng","Wake paused")
+        R.string.wake_panel_ready -> l("Nghe nền bật","Wake on")
+        R.string.wake_notification_ready -> l("Qua thông báo","Via notification")
+        else -> l("Nghe nền tắt","Wake off")
+    }
+    val tint = if (warning) palette.error else palette.primary
+    val action = l("Mở cài đặt đánh thức","Open wake settings")
+    Surface(shape=corners,color=if(warning) palette.errorContainer else palette.primaryContainer,
+        modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).clip(corners)
+            .clickable(role=Role.Button,onClickLabel=action){a.go(3)}) {
+        Row(Modifier.padding(horizontal=14.dp,vertical=12.dp),
+            horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+            Icon(if(warning) Icons.Default.Warning else Icons.Default.Settings,null,
+                modifier=Modifier.size(21.dp),tint=tint)
+            Column(Modifier.weight(1f)) {
+                Text(caption, style = MaterialTheme.typography.titleSmall, fontWeight = titleWeight,
+                    color = if (warning) palette.onErrorContainer else palette.onSurface)
+                Text("Mic · " + s.language, style = MaterialTheme.typography.bodySmall,
+                    color = if (warning) palette.onErrorContainer else palette.onSurfaceVariant)
             }
-        }
-        Column(Modifier.clip(RoundedCornerShape(36.dp)).clickable(role=Role.Button,onClick=action)
-            .semantics { contentDescription=label },horizontalAlignment=Alignment.CenterHorizontally) {
-            Canvas(Modifier.size(diameter)) {
-                // Meter changes invalidate drawing only.
-                val phase = cycle?.value ?: 0f
-                val level = if(cycle != null && s.mode=="listening") sample.floatValue else 0f
-                val r = size.minDimension/2
-                drawCircle(tint.copy(alpha=.07f),r*(.94f+.025f*sin(phase)+.03f*level))
-                drawCircle(tint.copy(alpha=.13f),r*.82f)
-                drawCircle(Brush.radialGradient(listOf(shade,lerp(tint,Color(0xff0b2334),.45f)),
-                    center=Offset(r*.6f,r*.4f),radius=1.38f*r),radius=r*.70f)
-                if(s.mode=="thinking") {
-                    drawArc(tint,phase*180f/PI.toFloat(),104f,false,Offset(r*.18f,r*.18f),
-                        androidx.compose.ui.geometry.Size(1.64f*r,1.64f*r),style=Stroke(r*.035f,cap=StrokeCap.Round))
-                }
-                for (i in -3..3) {
-                    val x=r+i*r*.135f
-                    val amp=(.34f-.084f*abs(i))*(.76f+.22f*cos(phase+i*2.1f)+.6f*level)
-                    drawLine(ink,Offset(x,r-amp*r),Offset(x,r+amp*r),r*.060f,StrokeCap.Round)
-                }
-            }
-            Text(label,Modifier.clearAndSetSemantics {},color=tint,fontWeight=titleWeight,
-                style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center)
+            Icon(Icons.AutoMirrored.Filled.ArrowForward,null,tint=tint,modifier=Modifier.size(18.dp))
         }
     }
 }
 
 @Composable private fun Dashboard(a:MainActivity,s:HomeState) {
     val scale = LocalDensity.current.fontScale
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val compact = maxHeight < 620.dp || scale > 1.3f
-        val oneColumn = maxWidth / scale < (if(LocalVi.current) 265.dp else 304.dp)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=if(compact) 4.dp else 12.dp),
-            horizontalAlignment=Alignment.CenterHorizontally) {
-            Text(s.profile.greeting(LocalVi.current),style=MaterialTheme.typography.headlineMedium,
-                fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,modifier=Modifier.semantics { heading() })
-            val hint = when {
-                s.status.isNotBlank() && s.mode!="speaking" && s.status!=s.turns.lastOrNull()?.answer -> s.status
-                s.mode!="idle" -> voiceState(s.mode)
-                else -> l("Hôm nay bạn cần gì?","What can I help with?")
+        val split = maxWidth >= 600.dp && maxWidth / scale >= 580.dp
+        val actionWidth = if (split) (maxWidth - 24.dp) / 2 else maxWidth
+        val oneColumn = actionWidth / scale < (if (LocalVi.current) 265.dp else 304.dp)
+        val diameter = when {
+            maxHeight < 340.dp -> 112.dp
+            compact -> 126.dp
+            split -> 186.dp
+            else -> 160.dp
+        }
+        val scroll = rememberScrollState()
+        val body = Modifier.verticalScroll(scroll).padding(vertical = if (compact) 4.dp else 12.dp)
+        if (split) {
+            Row(body.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Box(Modifier.weight(1f)) { VoiceControls(a, s, compact, diameter) }
+                Box(Modifier.weight(1f)) { HomeActions(a, oneColumn) }
             }
-            Text(hint,color=palette.onSurfaceVariant,textAlign=TextAlign.Center,
-                modifier=Modifier.padding(top=3.dp,bottom=8.dp).semantics { liveRegion=LiveRegionMode.Polite })
-            Orb(s,if(compact) 126.dp else 160.dp) {
-                if(s.mode!="idle") a.stopTurn() else a.startListeningWithPermission()
+        } else {
+            Column(body.widthIn(max = 660.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                VoiceControls(a, s, compact, diameter)
+                HomeActions(a, oneColumn)
             }
-            Spacer(Modifier.height(if(compact) 12.dp else 20.dp))
-            Surface(onClick={a.input(null,"")},shape=corners,modifier=Modifier.fillMaxWidth(),
-                border=BorderStroke(1.dp,palette.outlineVariant)) {
-                Row(Modifier.padding(horizontal=16.dp,vertical=15.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.widget_type),null,tint=palette.primary)
-                    Text(l("Nhập lệnh hoặc câu hỏi","Type a command or question"),
-                        Modifier.weight(1f).padding(horizontal=12.dp),color=palette.onSurfaceVariant)
-                    Icon(Icons.AutoMirrored.Filled.Send,null,tint=palette.primary,modifier=Modifier.size(20.dp))
-                }
+        }
+    }
+}
+
+@Composable private fun VoiceControls(a: MainActivity, s: HomeState, compact: Boolean, diameter: Dp) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val busy = s.busy
+        val headingText = if (busy) voiceState(s.mode) else s.profile.greeting(LocalVi.current)
+        Text(headingText,style=if(compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+            fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,
+            modifier=Modifier.semantics { heading(); liveRegion=LiveRegionMode.Polite })
+        val hint = when {
+            s.mode=="preparing" -> l("Chờ tín hiệu rồi nói nhé.","Wait for the cue to speak.")
+            s.mode=="speaking" -> ""
+            s.mode=="listening" && s.status==a.getString(R.string.listening) ->
+                l("Nói lệnh của bạn.","Say your command.")
+            s.status.isNotBlank() && s.status!=s.turns.lastOrNull()?.answer -> s.status
+            busy -> ""
+            s.wakeStatus==R.string.wake_inactive -> l("Hôm nay bạn cần gì?","What can I help with?")
+            s.wakeStatus==R.string.wake_needs_access -> l("Chạm bên dưới để kiểm tra quyền mic và thông báo.","Tap below to check mic and notification permissions.")
+            else -> a.wakeLabel(s.wakeStatus,s.wakeName)
+        }
+        if (hint.isNotBlank()) Text(hint,color=palette.onSurfaceVariant,textAlign=TextAlign.Center,
+            style=MaterialTheme.typography.bodyLarge,
+            maxLines=if(s.mode=="listening") 3 else Int.MAX_VALUE, overflow=TextOverflow.Ellipsis,
+            modifier=Modifier.padding(top=4.dp,bottom=6.dp).semantics {
+                // Do not interrupt dictation by reading every partial recognition aloud.
+                if (!busy) liveRegion=LiveRegionMode.Polite
+            })
+        Orb(s, diameter) {
+            if(busy) a.stopTurn() else a.startListeningWithPermission()
+        }
+        if (!busy) {
+            Spacer(Modifier.height(10.dp))
+            WakeStatus(a,s)
+        }
+    }
+}
+
+@Composable private fun HomeActions(a: MainActivity, oneColumn: Boolean) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(onClick={a.input(null,"")},shape=corners,modifier=Modifier.fillMaxWidth(),
+            border=BorderStroke(1.dp,palette.outlineVariant)) {
+            Row(Modifier.padding(horizontal=16.dp,vertical=15.dp),verticalAlignment=Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.widget_type),null,tint=palette.primary)
+                Text(l("Nhập lệnh hoặc câu hỏi","Type a command or question"),
+                    Modifier.weight(1f).padding(horizontal=12.dp),color=palette.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.Send,null,tint=palette.primary,modifier=Modifier.size(20.dp))
             }
-            Button(onClick={a.openAiChat()},shape=corners,
-                modifier=Modifier.fillMaxWidth().padding(top=10.dp).heightIn(min=52.dp)) {
-                Icon(painterResource(R.drawable.policy_bot),null)
-                Spacer(Modifier.width(10.dp))
-                Text(l("Trò chuyện AI trên máy","On-device AI chat"),style=MaterialTheme.typography.titleMedium,
-                    fontWeight=titleWeight,textAlign=TextAlign.Center)
-            }
-            Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text(l("Thao tác nhanh","Quick actions"),Modifier.weight(1f).semantics { heading() },
-                    fontWeight=titleWeight,style=MaterialTheme.typography.titleMedium)
-                TextButton(onClick={a.go(2)}){Text(l("Xem thêm","More"))}
-            }
-            val labels = listOf(l("Sổ tay","Planner"),l("Tài liệu","Documents"),l("Kịch bản","Routines"),l("Sức khỏe","Health"))
-            val icons = listOf(Icons.Default.DateRange,Icons.Default.Search,Icons.Default.PlayArrow,Icons.Default.Favorite)
-            val toolIds = listOf(0,1,2,4)
-            for (group in toolIds.indices.chunked(if(oneColumn) 1 else 2)) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom=10.dp),
-                    horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    for (i in group) Surface(onClick={a.openTool(toolIds[i])},shape=corners,
-                        modifier=Modifier.weight(1f).fillMaxHeight()) {
-                        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Icon(icons[i],null,tint=palette.primary,
-                                modifier=Modifier.background(palette.primaryContainer,CircleShape).padding(7.dp).size(20.dp))
-                            Text(labels[i],Modifier.padding(start=10.dp),fontWeight=titleWeight,
-                                style=MaterialTheme.typography.bodyMedium)
-                        }
+        }
+        Button(onClick={a.openAiChat()},shape=corners,
+            modifier=Modifier.fillMaxWidth().padding(top=10.dp).heightIn(min=52.dp)) {
+            Icon(painterResource(R.drawable.policy_bot),null)
+            Spacer(Modifier.width(10.dp))
+            Text(l("Trò chuyện AI trên máy","On-device AI chat"),style=MaterialTheme.typography.titleMedium,
+                fontWeight=titleWeight,textAlign=TextAlign.Center)
+        }
+        Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(l("Thao tác nhanh","Quick actions"),Modifier.weight(1f).semantics { heading() },
+                fontWeight=titleWeight,style=MaterialTheme.typography.titleMedium)
+            TextButton(onClick={a.go(2)}){Text(l("Xem thêm","More"))}
+        }
+        val labels = listOf(l("Sổ tay","Planner"),l("Tài liệu","Documents"),l("Kịch bản","Routines"),l("Sức khỏe","Health"))
+        val icons = listOf(Icons.Default.DateRange,Icons.Default.Search,Icons.Default.PlayArrow,Icons.Default.Favorite)
+        val toolIds = listOf(0,1,2,4)
+        for (group in toolIds.indices.chunked(if(oneColumn) 1 else 2)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom=10.dp),
+                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                for (i in group) Surface(onClick={a.openTool(toolIds[i])},shape=corners,
+                    modifier=Modifier.weight(1f).fillMaxHeight()) {
+                    Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Icon(icons[i],null,tint=palette.primary,
+                            modifier=Modifier.background(palette.primaryContainer,CircleShape).padding(7.dp).size(20.dp))
+                        Text(labels[i],Modifier.padding(start=10.dp),fontWeight=titleWeight,
+                            style=MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
-            TextButton(onClick={a.startSystemVoice()}) {
-                Icon(painterResource(R.drawable.ic_ai_mic),null,Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(l("Dùng mic Android","Use Android mic")+"  ·  "+s.language,textAlign=TextAlign.Center)
-            }
+        }
+        TextButton(onClick={a.startSystemVoice()}) {
+            Icon(painterResource(R.drawable.ic_ai_mic),null,Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(l("Dùng mic Android · Có thể dùng mạng","Use Android mic · May use network"),textAlign=TextAlign.Center)
         }
     }
 }
@@ -324,12 +408,16 @@ object HomeUi {
         l("Thông báo","Notifications") to l("Đọc tin nhắn đã cho phép","Read permitted messages"),
         l("Lái xe","Driving") to l("Nút nói lớn, chuẩn bị đường đi trước khi lái","Large voice button and route setup before departure")
     )
-    LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=18.dp)){
-        item {
-            ToolRow(a,8,l("Tóm tắt trò chuyện","Conversation summary"),
-                l("Nghe trực tiếp, chọn tin nhắn hoặc dán đoạn chat","Listen live, pick messages or paste a chat"))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = if (maxWidth / LocalDensity.current.fontScale >= 600.dp) 2 else 1
+        LazyVerticalGrid(columns = GridCells.Fixed(columns), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+            item {
+                ToolRow(a,8,l("Tóm tắt trò chuyện","Conversation summary"),
+                    l("Nghe trực tiếp, chọn tin nhắn hoặc dán đoạn chat","Listen live, pick messages or paste a chat"))
+            }
+            gridItemsIndexed(tools) { i, (name, hint) -> ToolRow(a, i, name, hint) }
         }
-        itemsIndexed(tools){i,(name,hint)-> ToolRow(a,i,name,hint) }
     }
 }
 
@@ -401,7 +489,7 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun Chat(a:MainActivity,m:HomeModel,s:HomeState) {
     val scroll=rememberLazyListState()
-    val busy=s.mode!="idle"
+    val busy=s.busy
     val list=s.turns
     val showStatus=!busy && s.status.isNotBlank() && list.none { it.answer==s.status }
     val hasTranscript=s.transcript.isNotBlank()
@@ -433,7 +521,7 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
                     val music=MusicMemory.parse(current)?.mode()
                     if(current.isEmpty()) emptyList() else when {
                         music==MusicMemory.Mode.SAVE || music==MusicMemory.Mode.READ ->
-                            if(MusicMemory.read(a)!=null) listOf("Bật nhạc yêu thích" to "Play my favorite music","Quên nhạc yêu thích" to "Forget my favorite music") else emptyList()
+                            if(PersonalMemory.enabled(a) && MusicMemory.read(a)!=null) listOf("Bật nhạc yêu thích" to "Play my favorite music","Quên nhạc yêu thích" to "Forget my favorite music") else emptyList()
                         DeviceInput.isBattery(current) -> listOf("Còn âm lượng?" to "What about volume?", "Pin còn bao nhiêu?" to "Battery level")
                         QuestionRoute.classify(current)==QuestionRoute.TIME -> listOf("Còn ngày?" to "What about the date?")
                         else -> emptyList()
@@ -449,7 +537,7 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
             if(hasTranscript) item { Text(s.transcript,fontWeight=titleWeight) }
             if(showStatus) item { Status(s.status) }
         }
-        LaunchedEffect(list.lastOrNull(),s.transcript,s.status,showStatus){
+        LaunchedEffect(list.lastOrNull(),s.transcript,s.status.takeIf { showStatus }){
             val last = list.lastIndex + (if(hasTranscript) 1 else 0) + (if(showStatus) 1 else 0)
             if(last >= 0) scroll.scrollToItem(last)
         }
@@ -457,12 +545,16 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    val progress = if(s.mode!="speaking" && s.status.isNotBlank()) s.status else voiceState(s.mode)
-                    Text(progress,color=palette.primary,fontWeight=titleWeight,
-                        modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
-                    if(!s.profile.reduceMotion) {
-                        if(s.mode=="listening") LinearProgressIndicator(progress={sample.floatValue},modifier=Modifier.fillMaxWidth())
-                        else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    val listening = s.mode == "listening"
+                    val progress = if (s.mode != "speaking" && s.status.isNotBlank()) s.status else voiceState(s.mode)
+                    Text(progress, color = palette.primary, fontWeight = titleWeight,
+                        maxLines = if (listening) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics {
+                            // Avoid speaking each partial transcript back into a live microphone.
+                            if (!listening) liveRegion = LiveRegionMode.Polite
+                        })
+                    if (voiceMotionAllowed(s.profile.reduceMotion)) {
+                        if (listening) ChatMicTrace() else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 }
                 OutlinedButton(onClick={a.stopTurn()}) { Text(l("Dừng","Stop")) }
@@ -483,7 +575,7 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
             val input=typed
             kotlinx.coroutines.delay(320)
             val proposal=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                if (MusicMemory.parse(input)!=null || Recall.query(input)!=null ||
+                if (PersonalMemory.parse(input)!=null || NaturalPhrases.suggestion(input)!=null || Recall.query(input)!=null ||
                     !IntentSuggestion.allowed(input) || QuestionRoute.classify(input)!=QuestionRoute.NONE ||
                     DeviceCommands.handles(input) || NaturalPhrases.rewrite(input)!=input) null
                 else LocalSuggestion.match(input,vi)
@@ -562,49 +654,22 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
     }
 }
 
-@Composable private fun MusicPreference(a:MainActivity) {
-    var selected by remember { mutableStateOf(MusicMemory.read(a)) }
-    var open by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<MusicMemory.Genre?>(null) }
-    var changing by remember { mutableStateOf(false) }
-    val vi = LocalVi.current
-    Surface(shape=corners,color=palette.surfaceVariant,modifier=Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(l("Nhạc yêu thích","Favorite music"),fontWeight=titleWeight)
-            Text(selected?.let {a.getString(R.string.pref_current,it.label(vi))}
-                ?:l("Chưa lưu. Xác nhận ở đây sẽ lưu ngay trên máy để dùng lệnh “Bật nhạc yêu thích”.","Confirm a genre to save it here and use “Play my favorite music”."),
-                style=MaterialTheme.typography.bodyMedium)
-            Row {
-                Box(Modifier.weight(1f)){
-                    TextButton(onClick={open=true}) {Text(l("Chọn thể loại","Choose genre"))}
-                    DropdownMenu(expanded=open,onDismissRequest={open=false},modifier=Modifier.heightIn(max=300.dp)){
-                        MusicMemory.Genre.values().forEach { genre ->
-                            DropdownMenuItem(text={Text(genre.label(vi))},onClick={open=false;pending=genre;changing=true})
-                        }
-                    }
-                }
-                if(selected!=null) TextButton(onClick={pending=null;changing=true}){Text(l("Quên","Forget"))}
-            }
-        }
-    }
-    if(changing) AlertDialog(onDismissRequest={changing=false},title={Text(l("Nhạc yêu thích","Favorite music"))},
-        text={Text(pending?.let {a.getString(R.string.pref_ask,it.label(vi))} ?: a.getString(R.string.pref_forget))},
-        confirmButton={TextButton(onClick={MusicMemory.set(a,pending);selected=pending;changing=false}) {
-            Text(l("Xác nhận","Confirm"))}},
-        dismissButton={TextButton(onClick={changing=false}) {Text(l("Hủy","Cancel"))}})
-}
-
 @Composable private fun ProfileScreen(a:MainActivity,m:HomeModel,initial:AssistantProfile){
     var draft by m::profileDraft
     var confirm by remember {mutableStateOf(false)}
     val invalidName=remember(draft.assistant) { AssistantProfile.clean(draft.assistant).isBlank() }
     val invalidOwner=remember(draft.owner) { draft.owner.isNotBlank() && AssistantProfile.clean(draft.owner).isBlank() }
     val first=!initial.ready
+    val cleanName=AssistantProfile.clean(draft.assistant)
+    val supported=WakeAlias.supports(cleanName)
+    var useName by rememberSaveable(cleanName.lowercase()) {
+        mutableStateOf(supported && initial.assistant.equals(cleanName,true) && WakeAlias.selected(a).isNotEmpty())
+    }
     fun save(profile:AssistantProfile){
-        if (!initial.assistant.equals(AssistantProfile.clean(profile.assistant), ignoreCase = true)) {
-            a.getSharedPreferences("wake_settings", 0).edit { remove(WakeAlias.KEY) }
-        }
+        val enableWakeName = useName && supported && profile==draft
         m.save(profile)
+        WakeAlias.setEnabled(a,enableWakeName)
+        a.updateWakeOptions()
         m.page(if(first)0 else 3)
         a.handleShortcut()
     }
@@ -615,15 +680,22 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
             TextButton(onClick={if(first)save(initial) else m.page(3)}){Text(if(first)l("Bỏ qua","Skip") else l("Hủy","Cancel"))}
         }
         Text(if(first)l("Bạn muốn gọi mình là gì?","What should you call me?") else l("Cá nhân hóa","Make it yours"),fontSize=27.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold)
-        Text(l("Tên hiển thị được lưu trên máy. Bạn có thể thử tên đánh thức riêng trong Cài đặt.","Your display name stays on this device. Test a custom wake name in Settings."),color=palette.onSurfaceVariant)
+        Text(l("Tên được lưu trên máy. Bạn có thể đổi lại bằng nút bút chì ở Trang chủ.","Saved on your device. Use the pencil on Home to rename me later."),color=palette.onSurfaceVariant)
         OutlinedTextField(draft.assistant,{draft=draft.copy(assistant=it.take(32))},Modifier.fillMaxWidth(),singleLine=true,isError=invalidName,label={Text(l("Tên trợ lý","Assistant name"))})
-        val supported=WakeAlias.supports(draft.assistant)
+        if (supported) {
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(
+                value=useName,role=Role.Switch,onValueChange={useName=it}
+            ),verticalAlignment=Alignment.CenterVertically) {
+                Text(l("Dùng câu gọi “$cleanName ơi”","Use “Hey $cleanName”"),Modifier.weight(1f))
+                Switch(useName,onCheckedChange=null)
+            }
+        }
         if(!invalidName) Text(when {
-            draft.assistant.trim().equals("Jovi",true) -> l("Câu gọi mặc định là “Jovi Jovi”.","The default wake phrase is “Jovi Jovi”.")
-            supported -> l("Có thể bật “Hey "+draft.assistant.trim()+"” trong Cài đặt.","Enable “Hey "+draft.assistant.trim()+"” in Settings.")
-            else -> l("Tên này chỉ dùng để hiển thị. Để gọi bằng giọng nói, dùng “Jovi Jovi”.","This name is for display only. Use “Jovi Jovi” to wake the assistant.")
+            cleanName.equals("Jovi",true) -> l("Có thể gọi “Jovi ơi”, “Hey Jovi” hoặc “Jovi Jovi”.","Say “Hey Jovi”, “Jovi ơi” or “Jovi Jovi”.")
+            supported && useName -> l("Sau khi lưu, bật nghe nền trong Cài đặt để gọi “$cleanName ơi” hoặc “Hey $cleanName”.","Save and turn on background listening in Settings to say “Hey $cleanName”.")
+            supported -> l("Bật tùy chọn trên để dùng tên này khi nghe nền.","Turn on the option above to use this wake name.")
+            else -> l("Tên này dùng để hiển thị. Bạn vẫn gọi được “Jovi ơi” hoặc chọn một tên hỗ trợ bên dưới.","This is a display name. Say “Hey Jovi” or choose a supported name below.")
         },style=MaterialTheme.typography.bodySmall,color=palette.onSurfaceVariant)
-        if (!first) MusicPreference(a)
         var menu by remember {mutableStateOf(false)}
         Box {
             TextButton(onClick={menu=true}){Text(l("Chọn tên hỗ trợ đánh thức","Choose a supported wake name"))}
@@ -639,6 +711,13 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
             Text(draft.introduce(LocalVi.current),Modifier.padding(16.dp),color=palette.onSurface)
         }
         if(first) Button(onClick={save(draft)},enabled=!invalidName&&!invalidOwner,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)){Text(l("Bắt đầu","Get started"))}
+        if (!first) {
+            Button(onClick={if(initial.keepHistory && !draft.keepHistory)confirm=true else save(draft)},
+                enabled=!invalidName&&!invalidOwner,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)){
+                Text(l("Lưu tên trợ lý","Save assistant name"))
+            }
+            PersonalMemoryCard(a)
+        }
         if(LocalVi.current) Choices("Xưng hô",listOf("Mình – Bạn","Tớ – Cậu","Em – Anh chị","Tôi – Bạn"),draft.style){draft=draft.copy(style=it)}
         Choices(l("Giao diện","Appearance"),listOf(l("Hệ thống","System"),l("Sáng","Light"),l("Tối","Dark")),draft.theme){draft=draft.copy(theme=it)}
         Choices(l("Màu chủ đạo","Accent"),listOf(l("Ngọc bích","Jade"),l("Tím","Violet"),l("Xanh biển","Ocean")),draft.accent){draft=draft.copy(accent=it)}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="panel_local_offer">Ask up to 2 more questions on this device</string>
+    <string name="panel_local_topics">Battery, volume, time or date. Say “stop” to close.</string>
+    <string name="panel_local_listening">Local question %1$d of %2$d · Say “Stop” to close.</string>
+    <string name="panel_local_end">Stop listening for questions</string>
+    <string name="panel_local_ended">Follow-up microphone off.</string>
+    <string name="panel_local_unhandled">No action taken. For a different request, tap “Speak again”.</string>
+    <string name="panel_prompt_reply">Answer by voice</string>
+    <string name="panel_prompt_ready">Listening for your reply…</string>
+    <string name="panel_heard">I heard “%1$s”</string>
+    <string name="panel_corrected">I heard “%1$s”. Using your correction “%2$s”.</string>
+</resources>

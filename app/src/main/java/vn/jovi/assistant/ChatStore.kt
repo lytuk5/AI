@@ -1,5 +1,6 @@
 package vn.jovi.assistant
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -25,13 +26,21 @@ internal class ChatStore(context: Context) {
             generateKey()
         }
     }
-    // Check the commit result so the UI can report a failed deletion.
+    // KTX edit(commit = true) discards commit's result. Surface disk errors to the caller,
+    // including a failed request to delete history.
+    @SuppressLint("UseKtx")
+    private fun persist(encoded: String?) {
+        val editor = prefs.edit()
+        if (encoded == null) editor.remove("archive") else editor.putString("archive", encoded)
+        check(editor.commit())
+    }
+
     fun clear() {
-        if (prefs.contains("archive")) check(prefs.edit().remove("archive").commit())
+        if (prefs.contains("archive")) persist(null)
     }
 
     fun update(transform: (List<Turn>) -> List<Turn>): List<Turn> {
-        val next = recent(transform(read(prune = false)))
+        val next = archiveRows(transform(read(prune = false)))
         write(next)
         return next
     }
@@ -42,18 +51,39 @@ internal class ChatStore(context: Context) {
             it.time == target.time && it.question == target.question && it.answer == target.answer
         }
 
+        private const val MAX_ROWS = 30
+        // 30 questions and replies, up to 7,000 UTF-16 code units per pair.
+        // Allow even six-byte JSON escapes plus Base64 and GCM overhead.
+        private const val MAX_ENCODED_CHARS = 2 * 1024 * 1024
+
+        private fun eligible(rows: List<Turn>, now: Long): Sequence<Turn> {
+            val window = (now - 7L * 24 * 3600000)..now
+            return rows.asReversed().asSequence().filter { it.time in window }
+        }
+
         fun recent(rows: List<Turn>, now: Long = System.currentTimeMillis()): List<Turn> =
-            rows.filter { it.time in (now - 7L * 24 * 3600000)..now }.takeLast(30)
+            eligible(rows, now).take(MAX_ROWS).toList().asReversed()
+
+        // Filter before the row cap. An ineligible new reply must not evict a public one.
+        fun archiveRows(rows: List<Turn>, now: Long = System.currentTimeMillis()): List<Turn> =
+            eligible(rows, now).filter { QuestionResult.publicHistory(it.question, it.answer) }
+                .take(MAX_ROWS).toList().asReversed()
     }
 
-    fun read(prune: Boolean = true):List<Turn> {
+    fun read(prune: Boolean = true): List<Turn> {
         val raw = prefs.getString("archive",null) ?: return emptyList()
+        check(raw.length in 1..MAX_ENCODED_CHARS)
         val bytes = Base64.decode(raw, Base64.NO_WRAP)
+        check(bytes.size >= 12 + 16)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes,0,12))
-        val rows = JSONArray(String(cipher.doFinal(bytes,12,bytes.size-12),Charsets.UTF_8))
-
-        return recent(List(rows.length()) {
+        val cleartext = cipher.doFinal(bytes, 12, bytes.size - 12)
+        val rows = try {
+            JSONArray(String(cleartext, Charsets.UTF_8))
+        } finally {
+            cleartext.fill(0)
+        }
+        return archiveRows(List(rows.length()) {
             val row = rows.getJSONArray(it)
             Turn(row.getString(0),row.getString(1),row.getLong(2))
         }).also {
@@ -63,12 +93,16 @@ internal class ChatStore(context: Context) {
     private fun write(entries:List<Turn>) {
         if(entries.isEmpty()) return clear()
         val data = JSONArray()
-        entries.takeLast(30).forEach { data.put(JSONArray().put(it.question).put(it.answer).put(it.time)) }
+        entries.takeLast(MAX_ROWS).forEach { data.put(JSONArray().put(it.question).put(it.answer).put(it.time)) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key())
         check(cipher.iv.size == 12)
-        val bytes = cipher.iv + cipher.doFinal(data.toString().toByteArray())
-        // Keep the Boolean result of commit() to report failed writes.
-        check(prefs.edit().putString("archive",Base64.encodeToString(bytes, Base64.NO_WRAP)).commit())
+        val cleartext = data.toString().toByteArray(Charsets.UTF_8)
+        val encrypted = try {
+            cipher.doFinal(cleartext)
+        } finally {
+            cleartext.fill(0)
+        }
+        persist(Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP))
     }
 }

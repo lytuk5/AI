@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wake_service_retry_action">Retry microphone</string>
+    <string name="wake_service_preparing">Preparing to listen for the wake phrase…</string>
+    <string name="wake_service_muted">Microphone access is off. Jovi will resume when you turn it on.</string>
+    <string name="wake_service_busy">Android has paused microphone input. Jovi will resume when it is available.</string>
+    <string name="wake_service_retry">Microphone disconnected or unavailable. Jovi is reconnecting.</string>
+    <string name="wake_service_locked">Listening paused. Unlock your phone to resume.</string>
+    <string name="wake_service_command">Jovi will listen for the wake phrase again after this turn.</string>
+</resources>

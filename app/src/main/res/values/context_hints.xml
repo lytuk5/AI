@@ -1,0 +1,13 @@
+<resources>
+    <string name="hint_bedtime">It’s %1$s. Say “Open bedtime routine” to review media volume and your alarm before running it.</string>
+    <plurals name="hint_study">
+        <item quantity="one">Try a short focus session. Say “Set a timer for %1$d minute” or “Open study mode” to review sound and brightness.</item>
+        <item quantity="other">Try a focus session. Say “Set a timer for %1$d minutes” or “Open study mode” to review sound and brightness.</item>
+    </plurals>
+    <string name="hint_tomorrow">Tomorrow is %1$s.</string>
+    <string name="hint_agenda">Tomorrow is %1$s. To see tasks saved on this device, say “Open planner” and tap “%2$s”.</string>
+    <string name="hint_heat_none">Android reports no thermal throttling. If the phone feels hot, pause demanding apps and let it cool out of direct sunlight.</string>
+    <string name="hint_heat">Android is limiting performance due to heat. Pause demanding apps and let the phone cool in a shaded, ventilated place.</string>
+    <string name="hint_heat_high">Android reports severe heat. Stop using the phone, follow any system warnings and let it cool in a shaded, ventilated place.</string>
+    <string name="hint_heat_unknown">Thermal status is unavailable. If the phone feels hot, pause demanding apps and let it cool in a shaded, ventilated place.</string>
+</resources>

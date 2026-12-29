@@ -1,5 +1,188 @@
 # Kiểm thử Jovi
 
+## Jovi 3.0.0 Beta 25 · mã 52
+
+APK Lite đa kiến trúc qua 927/927 kiểm thử đơn vị và kiểm tra cấu hình riêng tư của manifest phát hành. Máy chủ qua 38 bài thử cục bộ. Các trình kiểm tra Android có 34 bài thử Python. Kết quả kiểm tra nhận dạng khi chạy riêng trên máy tính không đại diện cho độ trễ của điện thoại.
+
+Trong lượt đầu trên bản tích hợp đang phát triển, khi Gradle còn biên dịch, nhóm gọi rồi nói lệnh đạt 6/6, độ trễ 2,191 đến 3,718 giây. Bản này chưa chứa các sửa đổi cuối cùng cho nhận dạng tiếng Việt. Dùng báo cáo của bản đã ký để đối chiếu kết quả bàn giao.
+
+## Kết quả kiểm thử Jovi 3.0.0 Beta 18 · mã 45
+
+### Giọng nói trên máy ảo Android 16
+
+Lượt đo cuối dùng đúng APK Lite đa kiến trúc bên dưới. Đã đối chiếu SHA-256 của ứng dụng cài trên máy ảo với tệp bàn giao. Lượt này bắt đầu sau khi Gradle dựng xong cả ba gói. Hai lượt trước dùng bản đang phát triển, có cùng mã phiên bản. Giữ nguyên cả các lần bị bỏ sót.
+
+| Lượt đo | Gọi rồi nói lệnh | Đúng trong 2 giây | Gọi liền câu hỏi | Đúng trong 2 giây | Bật nhầm | Chép đúng câu |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| Trước khi chỉnh thời gian chờ | 6/6 · 2,064–2,184 giây | 0/6 | 5/5 · 1,577–1,878 giây | 5/5 | 0/10 | 22/25 |
+| Khi đang dựng APK | 6/6 · 1,801–1,998 giây | 6/6 | 4/5 · 2,275–2,674 giây | 0/5 | 0/10 | 22/25 |
+| APK bàn giao | 6/6 · 1,831–1,973 giây | 6/6 | 5/5 · 1,615–1,925 giây | 5/5 | 0/10 | 22/25 |
+
+**Cách đọc số liệu**
+
+- Đo từ khối âm thanh cuối có tiếng đến khi thấy loại trả lời khớp trong khung. Thời gian chỉ tính các câu đúng, lấy mẫu màn hình khoảng 110 ms một lần. Độ trễ từng câu đúng trên APK bàn giao là 1973, 1918, 1901, 1891, 1864, 1831 ms khi chờ khung và 1797, 1702, 1615, 1925, 1657 ms khi gọi liền. Phép thử không kiểm tra giá trị ngày, giờ hoặc pin có chính xác hay thời gian đọc hết câu.
+- Sau khi bật nghe nền, đưa Jovi về nền bằng nút Home. Kiểm tra Launcher đang ở phía trước và bật Trợ năng của Jovi trên máy ảo. Bốn lượt dùng tên Jovi, hai lượt dùng tên Luna. Khung nổi tự xuất hiện 6/6 lần. Có 0 lần bật nhầm trên 10 mẫu đối chứng. Không phát hiện hai lượt thu mic chồng nhau trong các nhóm thử gọi.
+- Gọi liền câu dùng 7 mẫu ghép. Điểm đúng tính trên 5 câu hỏi giờ, ngày và pin. Hai câu còn lại nằm ngoài phạm vi điều khiển của chế độ này. Cả hai đều yêu cầu nói lại. Chế độ này mặc định tắt. Khi đang dựng APK, một câu bị bỏ sót và bốn câu đúng đều mất hơn 2 giây. Các lượt cho thấy độ trễ thay đổi theo điều kiện thử.
+- Trong 25 câu tiếng Việt kiểm tra riêng ở bộ nhận dạng, 22 câu trùng văn bản sau chuẩn hóa, 3 câu bị rút gọn, 0 câu trống. Các mã chưa trùng là 3, 7, 12. Phép thử này dừng ở phần chép lời. Không tính câu rút gọn là đúng.
+- Tín hiệu được cấp từ các tệp âm thanh mẫu vào luồng thu trên máy ảo x86-64. Không sử dụng giọng thật qua micro điện thoại. Đã khôi phục thiết lập Trợ năng và gỡ APK kiểm thử. Không suy rộng kết quả này thành tỷ lệ nhận giọng thực tế.
+
+### Kiểm tra giao diện và hành động
+
+- Trang chủ gửi bằng nút và phím Enter, chuyển qua lại giữa các trang và ẩn mã OTP mẫu. Chat AI đã qua bốn tình huống về Maps, gọi điện, camera và thời tiết khi tắt tra cứu mạng. Các phép thử này dùng bản Lite trong quá trình phát triển.
+- Đã thử lại cả 5 câu nhập không dấu trên APK Lite bàn giao. “Nhạc lớn quá” và “Nhỏ tiếng xuống một chút” đề nghị giảm âm lượng, “Màn hình tối quá” đề nghị tăng độ sáng. Cả ba đều chờ xác nhận. “Xem pin rồi cho mình biết giờ” trả về đủ hai thông tin.
+- “Mai 7 giờ nhớ gọi tôi dậy” hiện lời xác nhận kèm ngày và giờ. Khi Android chỉ nhận lần 7 giờ gần nhất, Jovi đề nghị mở Đồng hồ để đặt đúng ngày. Phép thử dừng trước khi thay đổi thiết bị hoặc đặt báo thức.
+- Bộ kiểm thử đơn vị kiểm tra cách hiểu yêu cầu mở Zalo, từ chối câu mơ hồ, xử lý ngữ cảnh YouTube, thay đổi lựa chọn, ngắt lời, thứ tự bước và quyền riêng tư. Chưa kiểm chứng bằng giọng thật với Zalo hay YouTube đang chạy.
+
+### Dựng gói
+
+Ba cấu hình đều qua 851 kiểm thử đơn vị, không bỏ qua bài nào. Đã qua 36 kiểm thử máy chủ, 8 kiểm thử công cụ giọng nói và kiểm tra cấu hình quyền riêng tư của bản phát hành. Android Lint không báo lỗi. Sáu cảnh báo mỗi cấu hình gồm hai gợi ý về dung lượng lưu trữ, hai gợi ý dùng tiện ích Kotlin, một chuỗi chưa dùng và một gợi ý định dạng số nhiều tiếng Anh.
+
+| Tệp | Dung lượng | So với Beta 14 |
+| --- | ---: | ---: |
+| Jovi-Lite-ARM64-3.0.0-beta.18.apk | 231,64 MB | +0,039 MB |
+| Jovi-Lite-3.0.0-beta.18.apk | 335,39 MB | +0,038 MB |
+| Jovi-Full-3.0.0-beta.18.apk | 859,98 MB | +0,039 MB |
+
+Cả ba tệp đã qua kiểm tra chữ ký APK và cùng dùng khóa debug. Dung lượng tăng nhẹ so với Beta 14. Bản này chưa ký phát hành lên cửa hàng.
+
+### SHA-256 của các APK
+
+~~~text
+711a5372f3716a1626b6331714165311f3303b4cd28c3dd9de8d8ec7f09c8016  Jovi-Lite-ARM64-3.0.0-beta.18.apk
+a82ffdde2c81279d0d2f5954d916610387143ff33022381af668321af22296e2  Jovi-Lite-3.0.0-beta.18.apk
+21109d3348e1f91b21813f65be1ab47ca4a1d555f0d625416d528741bbfeb644  Jovi-Full-3.0.0-beta.18.apk
+~~~
+
+### Phần cần kiểm chứng trước bản chính thức
+
+Ưu tiên thử mic vật lý với giọng vùng miền, nói nhỏ, ngắt quãng, tiếng ồn và tiếng vọng. Kiểm tra đánh thức từ ứng dụng khác, màn hình khóa và khi Android hạn chế chạy nền. Đo pin, RAM, nhiệt độ và độ trễ trên cả máy tầm trung và máy ít bộ nhớ. Chưa có đủ dữ liệu để cam kết mọi câu đều phản hồi trong 2 giây hoặc mức tiêu thụ pin giảm.
+
+Cách chạy lại được ghi trong [hướng dẫn kiểm thử giọng nói](qa/voice18/README.md).
+
+## Lưu trữ các lần thử từ Beta 14 trở về trước
+
+**Kế hoạch cũ tại thời điểm thử Beta 14.** Mốc cần kiểm tra trên điện thoại là gọi thành công ít nhất 95% và đa số câu cơ bản có kết quả trong 2,5 giây sau khi nói xong. Mẫu thử máy ảo bên dưới chưa đủ để kết luận hai mục tiêu này đã đạt trên máy thật.
+
+| Mốc | Đã có trong bản cài | Phần còn cần làm hoặc kiểm chứng |
+| --- | --- | --- |
+| Beta 14 | Giữ âm đầu, kiểm tra tín hiệu mic, nghe nền, chọn khoảng chờ, thử và đổi tên | Giọng người thật, tên Mây, câu gọi liền câu hỏi, phòng ồn và màn hình tắt |
+| Beta 15 | Hỏi tiếp tối đa hai lượt trong khung nổi và nối tối đa ba yêu cầu cục bộ | Ngắt lời bằng giọng khi đang phát âm thanh và chuỗi thao tác qua nhiều ứng dụng |
+| Beta 16 | Cho phép lưu cách sửa câu, chọn giọng và tốc độ đọc trên máy | Cá nhân hóa theo sở thích và hội thoại nhiều bước với ứng dụng khác cần kiểm chứng riêng |
+| Beta 17 | Giảm dung lượng, thay đổi thời gian giữ mô hình theo bộ nhớ trống, kiểm tra cấu hình quyền riêng tư | Đo pin, RAM, nhiệt độ và rà soát trên máy cấu hình thấp |
+| 3.0 chính thức | Có bộ kiểm thử và danh sách kiểm tra phát hành | Chưa ký phát hành, chưa thử trên nhiều điện thoại, chưa đưa lên cửa hàng |
+
+Không dùng kết quả nhận dạng giọng nói thay cho xác thực danh tính. Hãy xem lại nội dung và người nhận trước khi xác nhận thao tác nhạy cảm.
+
+### Kiểm tra đóng gói phát hành
+
+Đã dựng thử Android App Bundle cho Lite đa kiến trúc, kiểm tra cấu hình quyền riêng tư và đọc lại toàn bộ gói để kiểm tra tính toàn vẹn. Gói AAB này chưa ký và chỉ nằm trong thư mục dựng của dự án. Các APK trong hướng dẫn vẫn là bản cài thử có chữ ký debug. Để phát hành cần dùng khóa tải lên do chủ ứng dụng quản lý và kiểm tra cập nhật từ bản đã phát hành. Không đưa khóa hoặc mật khẩu vào mã nguồn.
+
+## Beta 14 · Thử giọng nói ngày 29/12/2026
+
+**Cách gọi ổn định nhất trong lần thử này** là gọi tên, đợi khung hiện “Đang nghe…” rồi mới nói lệnh. Trên bản Lite đa kiến trúc, cả 6 lượt đều tự mở khung và trả lời đúng. Sau khi nói hết lệnh, thời gian đến khi thấy câu trả lời là 2,05–2,20 giây. Khoảng này không tính lúc gọi tên, thời gian chờ mở khung, thời gian đọc thành tiếng hoặc xác nhận thay đổi trên điện thoại.
+
+### Thử từ màn hình chính Android
+
+Máy ảo Android 16 x86-64 đã mở khóa, tên trợ lý Luna, nghe nền và Trợ năng đang bật. Phát âm thanh tổng hợp qua đường thu của Android. Ứng dụng tự nhận từ khóa khi đang ở màn hình chính của hệ điều hành. Không mở khung bằng lệnh kiểm thử. Các câu lệnh sau đây không yêu cầu truy cập mạng.
+
+| Câu gọi | Lệnh sau khi khung mở | Từ cuối câu đến kết quả |
+| --- | --- | ---: |
+| Jovi ơi | Bây giờ là mấy giờ? | 2,199 s |
+| Jovi Jovi | Hôm nay là thứ mấy? | 2,058 s |
+| Giô vi ơi | Bạn tên là gì? | 2,050 s |
+| Giô vi giô vi | Cho mình hỏi hôm nay là ngày bao nhiêu? | 2,150 s |
+| Lu na ơi | Điện thoại còn bao nhiêu phần trăm pin? | 2,067 s |
+| Lu na lu na | Hôm nay là thứ mấy? | 2,054 s |
+
+Cả 10 câu đối chứng đều không làm bật khung. Không ghi nhận hai bộ thu mở đồng thời trong hai lượt thử này. Khi chạy một bản dựng trước đó đồng thời với biên dịch, khung vẫn mở 6/6 lần nhưng chỉ trả lời đúng 5/6, mất 2,51–3,06 giây với các câu đúng. Tốc độ phụ thuộc tải máy và thời gian khởi động mô hình.
+
+### Các phép thử độc lập
+
+- **12 mẫu câu gọi qua bộ nhận dạng**. Đạt 10/12. “Mây ơi” và “Mây Mây” bị bỏ sót. “Hê Mây” được nhận. Không có kích hoạt nhầm trong 10 mẫu đối chứng. Đây là phép thử riêng với tên và cách phát âm khác nhau.
+- **25 câu tiếng Việt**. Khớp 22/25 sau chuẩn hóa. Ba câu rút gọn là “bật đèn pin giúp mình với” thành “bật đèn pin”, “tắt đèn pin đi” thành “tắt đèn pin” và “điện thoại còn bao nhiêu phần trăm pin” thành “pin còn bao nhiêu”. Kiểm tra văn bản cho thấy cả ba còn giữ ý chính. Phép thử này không xác nhận thao tác thật trên phần cứng.
+- **Gọi và hỏi cùng câu**. Khung mở 6/7 lần. Mẫu âm thanh được ghép từ câu gọi và câu hỏi tổng hợp. Trong 5 câu thuộc nhóm giờ, ngày và pin, Jovi trả lời đúng 4 câu và bỏ sót câu hỏi pin. Hai câu còn lại là “bật đèn pin giúp mình với” và “bạn tên là gì”. Cả hai đều ngoài phạm vi hỗ trợ và Jovi đã yêu cầu gọi lại. Tùy chọn mặc định tắt.
+- **Giao diện**. Đã thử Trang chủ bằng nút và phím Enter, chế độ ngoại tuyến, lịch sử tắt, mã OTP giả và Chat AI với tên trợ lý đã đổi. Chat AI không báo đã mở ứng dụng hoặc gọi điện.
+- **Biên dịch và kiểm thử**. Ba cấu hình đều qua 780 kiểm thử đơn vị mỗi cấu hình, không bỏ qua ca nào. Máy chủ qua 36 kiểm thử. Android Lint còn 4 cảnh báo và 0 lỗi mỗi cấu hình. Hai cảnh báo liên quan đến ước tính dung lượng trống, hai cảnh báo gợi ý dùng tiện ích Kotlin cho SharedPreferences. Kiểm tra quyền riêng tư của bản kê khai phát hành đã qua. APK thử nghiệm dùng chữ ký debug trùng với Beta 13 tương ứng. Đã đối chiếu SHA-256 của bản sao và tệp vừa dựng.
+
+### Dung lượng APK
+
+| Cấu hình | Beta 13 | Beta 14 | Giảm |
+| --- | ---: | ---: | ---: |
+| Lite-ARM64 | 256,4 MB | 231,6 MB | 24,8 MB |
+| Lite | 391,9 MB | 335,4 MB | 56,6 MB |
+| Full | 916,5 MB | 859,9 MB | 56,6 MB |
+
+### Những gì cần kiểm chứng tiếp
+
+Chưa đo bằng giọng người thật, micro vật lý, giọng vùng miền, tiếng ồn đường phố hoặc máy tắt màn hình kéo dài. Chưa có căn cứ để khẳng định tỷ lệ đánh thức 95% trên điện thoại. Cần đo pin, RAM, nhiệt độ và độ trễ trên các máy cấu hình khác nhau. Các phép thử giao diện và âm thanh chỉ chạy trên bản Lite đa kiến trúc. Chưa chạy APK Lite ARM64 và Full trên điện thoại.
+
+Để thử trên điện thoại, giữ nguyên khoảng cách nói và gọi 10 lần khi ở màn hình chính, 10 lần khi mở ứng dụng khác. Ghi riêng số lần mở khung, số câu được chép đúng, số câu trả lời đúng và thời gian sau khi nói xong. Thử thêm câu không có tên trợ lý để phát hiện kích hoạt nhầm. Khi cần kiểm tra bảo mật, dùng dữ liệu giả và hủy trước khi thực hiện thao tác thật.
+
+### SHA-256 các tệp cài Beta 14
+
+~~~text
+7934fa8020ea06808f992151f4c035f601fe3aa2a1d8a653f44b299e36d89348  Jovi-Lite-ARM64-3.0.0-beta.14.apk
+d46620ee2646ae80f9ac60d61f5355bdde08af4e67c7c2856d9f21a9e213eb16  Jovi-Lite-3.0.0-beta.14.apk
+7fee1ad42b6692f587130d2ef49b1073a111475250823964a0b01ab074745f18  Jovi-Full-3.0.0-beta.14.apk
+~~~
+
+## Beta 13 · Gọi ngoài ứng dụng và nhận lệnh tiếng Việt
+
+Thử bản Lite đa kiến trúc trên Android 16 x86-64, ở màn hình chính Android, máy mở khóa, tên trợ lý Luna. Đã bật nghe nền và Trợ năng. Các lượt thử tự động dùng giọng tổng hợp. Cần kiểm tra thêm bằng giọng của bạn trên điện thoại thật.
+
+### Khi cấp âm thanh ổn định thay cho micro
+
+Ứng dụng tự nhận câu gọi, mở khung nổi, nhận lệnh và trả lời đúng **8/8 lượt**. Không gọi trực tiếp hàm mở khung nổi. Cả 10 câu đối chứng đều không kích hoạt. Không có trường hợp hai bộ thu cùng mở. Thời gian từ cuối câu lệnh đến khi hiện câu trả lời từ 2,06 đến 2,42 giây, trung vị 2,14 giây. Kết quả này không đo phần cứng micro.
+
+| Câu gọi | Câu nói tiếp theo | Kết quả | Giây sau cuối câu |
+| --- | --- | --- | ---: |
+| Jovi ơi | Bây giờ là mấy giờ | Đúng giờ trên máy | 2,42 |
+| Jovi Jovi | Hôm nay là thứ mấy | Thứ Ba | 2,18 |
+| Giô vi ơi | Bạn tên là gì | Luna | 2,12 |
+| Giô vi giô vi | Cho mình hỏi hôm nay là ngày bao nhiêu | 29/12/2026 | 2,15 |
+| Lu na ơi | Bạn tên là gì | Luna | 2,17 |
+| Lu na lu na | Hôm nay là thứ mấy | Thứ Ba | 2,06 |
+| Chô vi ơi | Điện thoại còn bao nhiêu phần trăm pin | 100%, đang sạc | 2,08 |
+| Chô vi chô vi | Bây giờ là mấy giờ | Đúng giờ trên máy | 2,09 |
+
+### Qua micro của máy ảo
+
+Phát mẫu qua micro của Android Emulator. Bộ thử ghi nhận mức tín hiệu Android AudioRecord chuyển đến Jovi, việc mở khung nổi và câu trả lời. Mỗi đợt có sáu câu gọi. Chỉ phát lệnh tiếp theo khi khung báo đang nghe. Tỷ lệ trả lời đúng tính trên cả sáu lượt gọi để không bỏ qua lỗi ở bước đánh thức.
+
+| Cách phát mẫu | Tự mở khung | Đúng cả lượt |
+| --- | ---: | ---: |
+| 16 kHz thời gian thực, bản trước khi thêm cảnh báo ở Cài đặt | 4/6 | 3/6 |
+| 16 kHz, thay thời gian chờ lúc bắt đầu | 2/6 | 1/6 |
+| 48 kHz, APK đã giao | 2/6 | 0/6 |
+| 16 kHz đồng bộ, APK đã giao | 3/6 | 2/6 |
+| 16 kHz, âm nền nhẹ liên tục, APK đã giao | 1/6 | 0/6 |
+
+Có lần máy ảo chỉ chuyển im lặng hoặc âm thanh bất thường sau khi mẫu đã kết thúc. Cũng có lượt có tín hiệu giọng nhưng không nhận đúng câu gọi. Chưa xác định hết nguyên nhân và chưa thể đảm bảo gọi được mọi lần trên điện thoại. Không cộng gộp các đợt có cách phát khác nhau thành tỷ lệ của người dùng.
+
+### Đối chiếu câu nói
+
+Trong 25 mẫu tiếng Việt, Jovi chép đúng nguyên văn 21 mẫu sau khi bỏ qua chữ hoa. Ba câu được rút gọn đúng ý. Một lần Jovi nghe “pin còn bao nhiêu” thành “tin còn bao nhiêu”. Khi thử pin, nên nói “Điện thoại còn bao nhiêu phần trăm pin?”. Đây là phép thử nhận dạng. Lệnh thay đổi cài đặt, báo thức và hẹn giờ không được thực thi trong phép thử này.
+
+Thử riêng bộ nhận câu gọi trên 12 mẫu, nhận 8 mẫu. Bỏ sót “Hey Jovi” cùng ba cách gọi Mây. Không có câu nào trong 10 câu đối chứng làm bật trợ lý. Lệnh phải kiểm tra chéo có thể lâu hơn hai giây. Mẫu lâu nhất trong 25 câu cần thêm khoảng 10,9 giây sau khi chốt câu trên máy ảo.
+
+### Kiểm tra bản cài
+
+Cả ba bản debug cùng mã 40, cùng chữ ký với bản Beta 12 tương ứng. Mỗi bản qua 706 kiểm thử đơn vị, Android Lint còn 6 cảnh báo và không có lỗi. Máy chủ qua 36 kiểm thử. Hai bản ARM64 và Full chưa được thử giọng nói trên điện thoại thật.
+
+## Beta 12 · Giọng nói và đánh thức
+
+Gói vn.jovi.assistant, mã phiên bản 39. Cả Full, Lite đa kiến trúc và Lite ARM64 đều đạt 693 kiểm thử đơn vị. Android Lint trên bản Full ghi nhận 0 lỗi và 6 cảnh báo.
+
+Trên máy ảo Android 16, bộ mẫu tiếng Việt tổng hợp đi thẳng vào bộ nhận dạng chép đúng 21/25 câu trước khi chuẩn hóa, bỏ qua khác biệt chữ hoa và chữ thường, so với 1/25 của bộ đối chiếu. Bộ đánh thức nhận 8/12 mẫu gọi và không kích hoạt trên 10 mẫu đối chứng. “Hey Jovi” và ba mẫu gọi Mây bị bỏ sót. Các phép đo này không đại diện cho âm thanh thực tế của người dùng.
+
+Trên máy ảo, đã đổi Nova thành Luna và kiểm tra tên sau khi mở lại. Khi ở màn hình chính Android, máy nhận câu “Lu na lu na” và hiển thị thông báo. Chạm thông báo đã mở bước nhận lệnh. Có lượt máy bỏ sót câu gọi. Khi thử trên điện thoại, ghi riêng câu nghe được và thao tác đã chạy để phân biệt lỗi chép lời với lỗi hiểu ý.
+
+Lượt kiểm tra cuối trên bản Lite đa kiến trúc phát lần lượt năm câu tổng hợp khi micro máy ảo đã sẵn sàng. Cả năm được trả lời đúng ý về giờ, thứ, tên trợ lý, mức pin và ngày. Đối chiếu riêng cùng năm mẫu trước khi chuẩn hóa cho kết quả khớp nguyên văn 4/5. Câu hỏi pin bị ghi thành “tin”. Lượt đầu mất gần 24 giây, bốn lượt sau khoảng 9–10 giây. Một số lần thử trước gặp lỗi phát âm thanh hoặc không nhận được lệnh. Chưa kiểm tra trên điện thoại thật.
+
+Trong lượt thử từ màn hình chính Android, hai mẫu “Jovi ơi” và “Jovi Jovi” bị bỏ sót. Mẫu phát âm “Giô vi ơi” kích hoạt thông báo. Sau khi chạm thông báo, câu “Bạn tên là gì?” bị mất chữ “bạn” ở đầu nhưng trợ lý vẫn trả lời đúng tên Luna. Lượt này mất khoảng 39 giây kể từ khi mic mở đến khi thấy câu trả lời, trong đó công cụ phát mẫu có báo hết thời gian chờ.
+
+Ở lượt thử riêng khi bật Trợ năng, máy ảo đã bỏ sót cả 6 câu gọi. Khi công cụ kiểm thử mở trực tiếp khung nổi ở màn hình chính Android, Luna nghe được câu “Bây giờ là mấy giờ?” và trả lời đúng “Bây giờ là 20:34.” sau khoảng 13 giây. Bước tự mở khung nổi bằng giọng nói vẫn chưa hoạt động ổn định. Đã khôi phục cài đặt Trợ năng trên máy ảo sau khi thử.
+
 ## Beta 11 · Bản thử nghiệm Android 3.0.0-beta.11
 
 Mã phiên bản 38, gói vn.jovi.assistant, Android 10 trở lên. Bản thử được phát triển trên nhánh tu từ f0bbf15. Mốc đối chiếu là APK Beta 9. Các số dung lượng dưới đây tính theo MB thập phân.

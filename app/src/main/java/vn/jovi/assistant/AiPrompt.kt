@@ -3,7 +3,9 @@ package vn.jovi.assistant
 internal data class AiExchange(
     val question: String, val answer: String, val capped: Boolean = false,
     val useAsContext: Boolean = true
-)
+) {
+    override fun toString() = "AiExchange[redacted]"
+}
 internal class PromptLimit : Exception()
 
 internal object AiPrompt {
@@ -32,16 +34,39 @@ internal object AiPrompt {
     private val visibleInput = Regex("""[^\p{C}\p{Z}\p{M}]""")
     fun hasQuestion(text: String) = text.length <= MAX_CHARS && visibleInput.containsMatchIn(clean(text))
 
-    fun capabilityReply(question: String, vi: Boolean): String? =
-        OfflineReplies.reply(clean(question), vi)
+    fun capabilityReply(question: String, vi: Boolean, assistant: String = "Jovi"): String? =
+        OfflineReplies.reply(clean(question), vi, assistant = assistant)
+
+    // Keep displayed turns available for editing, but never restore them to a prompt
+    // after the user has switched context off, even if no standalone question was sent.
+    fun forgetContext(history: List<AiExchange>) = history.map {
+        if (it.useAsContext) it.copy(useAsContext = false) else it
+    }
+
+    fun contextAllowed(text: String) = !SensitiveData.protectedContent(text) &&
+        !SensitiveData.privateAnswer(text)
+
+    // TTS removes formatting. Check both forms before exposing text to an installed engine.
+    fun speechText(turn: AiExchange): String? {
+        if (!contextAllowed(turn.question) || !contextAllowed(turn.answer)) return null
+        return turn.answer.replace("**", "").takeIf { it.isNotBlank() && contextAllowed(it) }
+    }
+
+    fun record(history: List<AiExchange>, reply: AiExchange, remember: Boolean): List<AiExchange> {
+        val keep = remember && reply.useAsContext &&
+            contextAllowed(reply.question) && contextAllowed(reply.answer)
+        return history.takeLast(19) + reply.copy(useAsContext = keep)
+    }
 
     fun tokens(
-        history: List<AiExchange>, question: String, vi: Boolean, encode: (String) -> IntArray
+        history: List<AiExchange>, question: String, vi: Boolean,
+        contextBudget: Int = MAX_INPUT, encode: (String) -> IntArray
     ): IntArray {
+        require(contextBudget in 1..MAX_INPUT)
         if (!hasQuestion(question)) throw PromptLimit()
         val instruction = if (vi)
-            "Bạn là Jovi, trợ lý AI ngoại tuyến. Trả lời ngắn gọn bằng tiếng Việt, trừ khi người dùng yêu cầu ngôn ngữ khác. Dựa vào hội thoại đã cho, hỏi lại nếu thiếu ngữ cảnh. Bạn chỉ tạo văn bản. Đừng nói đã thao tác trên điện thoại, tra mạng hay đọc dữ liệu trực tiếp. Nếu không biết, hãy nói rõ."
-        else "You are Jovi, an offline AI. Answer briefly in English unless asked for another language. Use the supplied conversation. Ask for missing context. You only generate text. Never claim to operate the phone, browse the web or know live data. Say when unsure."
+            "Bạn là trợ lý AI ngoại tuyến. Trả lời ngắn gọn bằng tiếng Việt, trừ khi người dùng yêu cầu ngôn ngữ khác. Dựa vào hội thoại đã cho, hỏi lại nếu thiếu ngữ cảnh. Bạn chỉ tạo văn bản. Đừng nói đã thao tác trên điện thoại, tra mạng hay đọc dữ liệu trực tiếp. Nếu không biết, hãy nói rõ."
+        else "You are an offline AI. Answer briefly in English unless asked for another language. Use the supplied conversation. Ask for missing context. You only generate text. Never claim to operate the phone, browse the web or know live data. Say when unsure."
         fun message(role: String, text: String) = "<|im_start|>$role\n" + clean(text) + "<|im_end|>\n"
         val prefix = message("system", instruction)
         val last = message("user",question) + NEXT
@@ -50,14 +75,18 @@ internal object AiPrompt {
             .map { message("user", it.question) + message("assistant", it.answer) }
         for (i in 0..pairs.size) {
             val ids = encode(prefix + pairs.drop(i).joinToString("") + last)
-            if (ids.size in 1..MAX_INPUT) return ids
+            val limit = if (i == pairs.size) MAX_INPUT else contextBudget
+            if (ids.size in 1..limit) return ids
+            // These discarded attempts can contain more context than the
+            // final prompt. Wipe them as well as the accepted decoder input.
+            ids.fill(0)
         }
         throw PromptLimit()
     }
 
     fun repeated(text: String): Boolean = repeatedSuffix(text) > 0
 
-    fun repeatedSuffix(text: String): Int {
+    fun repeatedSuffix(text: CharSequence): Int {
         if (text.length < 60) return 0
         for (length in 8..minOf(140,text.length/3)) {
             val offset = text.length-length

@@ -25,6 +25,8 @@ final class ScreenSafety {
     private static final Pattern SENSITIVE = Pattern.compile(
             "\\b(?:password|passcode|passphrase|otp|pin|verification code|security code|recovery code"
                     + "|one time (?:code|password)|two factor|authenticator|credit card|card number|cvv|cvc|private key"
+                    + "|api key|client secret|secret key|(?:auth|access|refresh|session|id) token|session id|recovery phrase"
+                    + "|cum tu khoi phuc|khoa rieng tu|ma du phong|ma mo khoa"
                     + "|bank|banking|bank account|routing number|account number|payment details|seed phrase"
                     + "|[a-z]+bank(?:ing)?|vietinbank|bidv|vcb|vnpay|zalopay|momo|paypal"
                     + "|mat khau|ma pin|ma otp|ma xac (?:thuc|minh)|ma khoi phuc|ma bao mat|so the"
@@ -50,6 +52,23 @@ final class ScreenSafety {
     private static final Pattern CALL_HISTORY = Pattern.compile(
             "(?:(?:cuộc gọi|cuoc goi)(?: nhỡ| nho)?|(?:nhật ký|lịch sử) cuộc gọi"
                     + "|call (?:log|history)|calls)(?: tab| list)?");
+    // Mixed diacritics are common in Android labels. Avoid folding "Gợi ý" to the verb "gọi".
+    private static final Pattern RESTRICTED_FOLDED = Pattern.compile(
+            "\\b(?:xac nhan|dong y|tiep tuc|cho phep|cap quyen|phe duyet|chap nhan|chap thuan|uy quyen"
+                    + "|dang nhap|dang ky|dang xuat|thanh toan|dat hang|chuyen tien|chia se|tra loi"
+                    + "|nap tien|rut tien|go cai dat|cai dat|xoa|huy tai khoan|khoi phuc cai dat goc"
+                    + "|dang bai|dang ngay|cong khai|xac thuc|xac minh|ky ten|lien ket tai khoan"
+                    + "|publish|post now|submit order|confirm order|verify|authenticate|permanently delete"
+                    + "|factory reset|link account|unlink|allow access|agree and continue)\\b");
+    private static final Pattern POSITIVE_BUTTON = Pattern.compile(
+            "(?:button1|(?:dialog )?positive(?: button)?|(?:btn|button) positive|button ok|btn ok)");
+    // Resource names with no word breaks and controls letter-spaced for display.
+    // Match the whole control to keep unrelated labels such as "Sender" and "Call history".
+    private static final Pattern COMPACT_ACTION = Pattern.compile(
+            "(?:btn|button|action|dialog|menu|fab)?(?:send(?:message|sms)?|reply|call|dial|pay|checkout"
+                    + "|approve|confirm|allow|accept|submit|purchase|delete|authorize|grantpermission|transfer"
+                    + "|guitinnhan|gui|goi|traloi|xacnhan|chophep|dongy|thanhtoan|chuyentien|xoa|dathang)"
+                    + "(?:now|btn|button|action|icon)?");
 
     static boolean sameWindow(int expected, String expectedPackage, int current, String currentPackage) {
         return expected >= 0 && expected == current && expectedPackage != null
@@ -81,12 +100,17 @@ final class ScreenSafety {
     }
 
     static boolean restrictedClick(CharSequence text) {
+        if (text != null && text.length() > 8192) return true;
         String value = words(text);
+        String folded = CommandParser.foldAccents(value);
         return sensitiveText(text) || (!CALL_HISTORY.matcher(value).matches() && (RESTRICTED_CLICK.matcher(value).find()
+                || RESTRICTED_FOLDED.matcher(folded).find()
+                || COMPACT_ACTION.matcher(folded.replace(" ", "")).matches()
                 || (text != null && RESTRICTED_CLICK.matcher(text.toString().toLowerCase(Locale.ROOT)).find())));
     }
 
     static boolean restrictedNode(CharSequence text, CharSequence description, String resourceName) {
-        return restrictedClick(text) || restrictedClick(description) || restrictedClick(localId(resourceName));
+        return restrictedClick(text) || restrictedClick(description) || restrictedClick(localId(resourceName))
+                || POSITIVE_BUTTON.matcher(resourceWords(resourceName)).matches();
     }
 }

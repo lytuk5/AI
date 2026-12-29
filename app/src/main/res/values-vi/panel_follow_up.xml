@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="panel_local_offer">Hỏi tiếp tối đa 2 câu trên máy</string>
+    <string name="panel_local_topics">Pin, âm lượng, giờ hoặc ngày. Nói “dừng” để đóng.</string>
+    <string name="panel_local_listening">Đang nghe trên máy · Câu %1$d/%2$d · Nói “dừng” để đóng.</string>
+    <string name="panel_local_end">Dừng nghe câu hỏi tiếp</string>
+    <string name="panel_local_ended">Đã dừng nghe câu hỏi tiếp.</string>
+    <string name="panel_local_unhandled">Chưa thực hiện thao tác nào. Chạm “Nói lại” để ra lệnh khác.</string>
+    <string name="panel_prompt_reply">Trả lời bằng giọng nói</string>
+    <string name="panel_prompt_ready">Đang nghe câu trả lời của bạn…</string>
+    <string name="panel_heard">Đã nghe “%1$s”</string>
+    <string name="panel_corrected">Đã nghe “%1$s”. Dùng câu bạn đã sửa “%2$s”.</string>
+</resources>

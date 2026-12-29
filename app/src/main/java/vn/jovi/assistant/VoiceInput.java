@@ -7,11 +7,15 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognitionListener;
+import android.speech.RecognitionSupport;
+import android.speech.RecognitionSupportCallback;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 
 import java.lang.ref.WeakReference;
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -24,6 +28,7 @@ final class VoiceInput {
     private Runnable timeout;
     private Runnable lockCheck;
     private SpeechRecognizer recognizer;
+    private boolean needsProviderConsent;
     private OfflineVoiceInput offline;
 
     VoiceInput(Context context) {
@@ -36,46 +41,70 @@ final class VoiceInput {
     }
 
     void listen(Runnable ready, Consumer<String> result, Consumer<String> error) {
-        listen(false, ready, null, result, error);
+        listen(false, ready, null, result, error, null);
+    }
+
+    void listenCommand(Runnable ready, Consumer<String> partial, Consumer<String> result, Consumer<String> error) {
+        listenCommand(ready, partial, result, error, null);
+    }
+
+    void listenCommand(Runnable ready, Consumer<String> partial, Consumer<String> result,
+                       Consumer<String> error, Consumer<String> reviewSuggestion) {
+        listen(false, ready, partial, result, error, reviewSuggestion);
     }
 
     void listenInPanel(Runnable ready, Consumer<String> partial, Consumer<String> result, Consumer<String> error) {
         // PREFER_OFFLINE does not prevent Android's provider from using the network.
         // Follow-ups and dictation are local even if the panel's first command was opted in.
-        listen(allowPanelProvider(appCommands, WakeAlias.systemSpeechEnabled(context)), ready, partial, result, error);
+        listen(allowPanelProvider(appCommands, WakeAlias.systemSpeechEnabled(context)),
+                ready, partial, result, error, null);
     }
 
     static boolean allowPanelProvider(boolean initialCommand, boolean optedIn) {
         return initialCommand && optedIn;
     }
 
-    private void listen(boolean preferAndroid, Runnable ready, Consumer<String> partial,
-                        Consumer<String> result, Consumer<String> error) {
+    enum Engine { OFFLINE, ON_DEVICE, SYSTEM }
+
+    static Engine engine(boolean initialCommand, boolean onDevice, boolean allowSystemProvider) {
+        if (!initialCommand) return Engine.OFFLINE;
+        if (onDevice) return Engine.ON_DEVICE;
+        return allowSystemProvider ? Engine.SYSTEM : Engine.OFFLINE;
+    }
+
+    private void listen(boolean allowSystemProvider, Runnable ready, Consumer<String> partial,
+                        Consumer<String> result, Consumer<String> error, Consumer<String> reviewSuggestion) {
         closeActive();
         if (!WakeService.canHearCommand(context)) {
             error.accept(context.getString(R.string.wake_unlock));
             return;
         }
         active = new WeakReference<>(this);
-        if (!preferAndroid) {
-            startOffline(ready, partial, result, error);
-            return;
-        }
+        // Initial commands may use Android's strictly on-device recognizer. Follow-ups
+        // and dictation stay inside Vosk. Never infer network permission from availability.
         Consumer<String> unavailable = ignored -> {
             active = new WeakReference<>(this);
-            startOffline(ready, partial, result, error);
+            startOffline(ready, partial, result, error, reviewSuggestion);
         };
+        needsProviderConsent = false;
         try {
-            if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            // Prefer the packaged Vietnamese model for consistent offline commands.
+            boolean useBundledVietnamese = VoicePack.selected(context) == VoicePack.VI
+                    && android.os.Process.is64Bit();
+            boolean localAvailable = appCommands && !useBundledVietnamese && Build.VERSION.SDK_INT >= 31
+                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(context);
+            Engine selected = engine(appCommands, localAvailable, allowSystemProvider);
+            if (Build.VERSION.SDK_INT >= 31 && selected == Engine.ON_DEVICE) {
                 recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
-            } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            } else if (selected == Engine.SYSTEM && SpeechRecognizer.isRecognitionAvailable(context)) {
+                needsProviderConsent = true;
                 recognizer = SpeechRecognizer.createSpeechRecognizer(context);
             }
         } catch (RuntimeException failure) {
             android.util.Log.w("Jovi", "Could not create speech recognition", failure);
         }
         if (recognizer == null) {
-            unavailable.accept(context.getString(R.string.recognizer_missing));
+            startOffline(ready, partial, result, error, reviewSuggestion);
             return;
         }
         SpeechRecognizer session = recognizer;
@@ -93,11 +122,17 @@ final class VoiceInput {
             // Never restart the microphone for another full window after a silent turn.
             (turn.mayFallBack() ? unavailable : error).accept(context.getString(R.string.voice_timeout));
         };
-        handler.postDelayed(timeout, 12000);
+        // A recognizer may be installed but unavailable in the selected language.
+        // Limit startup separately from the user's speaking time.
+        handler.postDelayed(timeout, 3500);
         RecognitionListener listener = new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle extras) {
                 if (canContinue(session, error) && !turn.ready && !turn.ended) {
                     turn.ready = true;
+                    if (!turn.spoke && timeout != null) {
+                        handler.removeCallbacks(timeout);
+                        handler.postDelayed(timeout, 12_000);
+                    }
                     ready.run();
                 }
             }
@@ -112,7 +147,13 @@ final class VoiceInput {
                 if (recognizer == session && !turn.ended && Float.isFinite(rms)) HomeUi.meter((rms + 2f)/12f);
             }
             @Override public void onBufferReceived(byte[] buffer) {}
-            @Override public void onEndOfSpeech() { turn.ended = true; }
+            @Override public void onEndOfSpeech() {
+                if (!canContinue(session, error) || !turn.end() || timeout == null) return;
+                // A provider can report the endpoint but fail to return a final
+                // transcript. Bound the wait without running the last preview.
+                handler.removeCallbacks(timeout);
+                handler.postDelayed(timeout, Turn.FINAL_RESULT_MS);
+            }
             @Override public void onPartialResults(Bundle extras) {
                 if (extras == null || turn.ended || !canContinue(session, error)) return;
                 String phrase = transcript(extras, false);
@@ -161,29 +202,100 @@ final class VoiceInput {
             unavailable.accept(context.getString(R.string.recognizer_missing));
             return;
         }
-        Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, VoicePack.selected(context).tag)
+        Intent request = commandRequest(context)
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial != null);
         WakeService.whenMicrophoneReleased(handler, () -> canContinue(session, error),
-                () -> startRecognition(session, request, unavailable), () -> {
+                () -> {
+                    if (!needsProviderConsent && Build.VERSION.SDK_INT >= 33) {
+                        checkLocalLanguage(session, request, unavailable, error);
+                    } else {
+                        startRecognition(session, request, unavailable);
+                    }
+                }, () -> {
                     close();
                     error.accept(context.getString(R.string.voice_busy));
                 });
     }
 
+    @androidx.annotation.RequiresApi(33)
+    private void checkLocalLanguage(SpeechRecognizer session, Intent request,
+                                    Consumer<String> unavailable, Consumer<String> error) {
+        try {
+            session.checkRecognitionSupport(request, context.getMainExecutor(), new RecognitionSupportCallback() {
+                @Override public void onSupportResult(RecognitionSupport support) {
+                    if (!canContinue(session, error)) return;
+                    VoicePack requested = VoicePack.forTag(request.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE));
+                    for (String tag : support.getInstalledOnDeviceLanguages()) {
+                        if (requested != null && VoicePack.forTag(tag) == requested) {
+                            startRecognition(session, request, unavailable);
+                            return;
+                        }
+                    }
+                    close();
+                    unavailable.accept(context.getString(R.string.voice_language));
+                }
+
+                @Override public void onError(int code) {
+                    if (!canContinue(session, error)) return;
+                    // Some on-device providers cannot enumerate languages. They may
+                    // still support direct recognition, as on API 31 and 32.
+                    if (code == SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT) {
+                        startRecognition(session, request, unavailable);
+                    } else {
+                        close();
+                        unavailable.accept(context.getString(R.string.voice_language));
+                    }
+                }
+            });
+        } catch (RuntimeException unavailableSupport) {
+            close();
+            unavailable.accept(context.getString(R.string.voice_language));
+        }
+    }
+
+    // The system dialog and the opted-in panel use the same language, pause hints and
+    // final-result policy. Do not send contacts, installed apps or profile data as hints.
+    static Intent commandRequest(Context context) {
+        VoicePack pack = VoicePack.selected(context);
+        Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, pack.tag)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        if (pack == VoicePack.VI) {
+            request.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                            (long) CommandPause.read(context))
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L);
+            if (Build.VERSION.SDK_INT >= 33) {
+                request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, new ArrayList<>(Arrays.asList(
+                        "Jovi", "YouTube", "TikTok", "Zalo", "Messenger", "WhatsApp",
+                        "báo thức", "hẹn giờ", "đèn pin", "thời tiết", "bản đồ", "máy ảnh")));
+            }
+        }
+        return request;
+    }
+
+    static String systemResult(Intent data) {
+        if (data == null) return null;
+        try {
+            return firstPhrase(data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS),
+                    data.getFloatArrayExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES));
+        } catch (RuntimeException invalidProviderData) {
+            return null;
+        }
+    }
+
     private boolean canContinue(SpeechRecognizer session, Consumer<String> error) {
         if (recognizer != session) return false;
         boolean unlocked = WakeService.canHearCommand(context);
-        if (unlocked && allowPanelProvider(appCommands, WakeAlias.systemSpeechEnabled(context))) return true;
+        if (unlocked && (!needsProviderConsent || allowPanelProvider(appCommands, WakeAlias.systemSpeechEnabled(context)))) return true;
         close();
         error.accept(context.getString(unlocked ? R.string.command_cancelled : R.string.wake_unlock));
         return false;
     }
 
     private void startOffline(Runnable ready, Consumer<String> partial, Consumer<String> result,
-                              Consumer<String> error) {
+                              Consumer<String> error, Consumer<String> reviewSuggestion) {
         offline = new OfflineVoiceInput(context, handler, VoicePack.selected(context), appCommands, ready, partial, phrase -> {
             close();
             result.accept(phrase);
@@ -191,7 +303,10 @@ final class VoiceInput {
             close();
             error.accept(message);
         });
-        offline.start();
+        offline.start(reviewSuggestion == null ? null : suggestion -> {
+            close();
+            reviewSuggestion.accept(suggestion);
+        });
     }
 
     private void startRecognition(SpeechRecognizer session, Intent request, Consumer<String> error) {
@@ -212,8 +327,15 @@ final class VoiceInput {
 
     // Per Android recognition request. Interim text is display-only, even if the final result is empty.
     static final class Turn {
+        static final int FINAL_RESULT_MS = 2000;
         boolean ready, spoke, ended;
         private String preview;
+
+        boolean end() {
+            if (ended) return false;
+            ended = true;
+            return true;
+        }
 
         boolean newPreview(String phrase) {
             if (ended || phrase == null || phrase.equals(preview)) return false;
@@ -251,6 +373,7 @@ final class VoiceInput {
                 // Android specifies -1 for unavailable confidence. Providers may omit the array.
                 if (score != -1f && !(score >= MIN_CONFIDENCE && score <= 1f)
                         && !CommandParser.isCancel(command(normalized))) return null;
+                if (SpeechCommandPolicy.conflictingAlternative(phrases, confidence, i)) return null;
             }
             return normalized;
         }

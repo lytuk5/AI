@@ -1,0 +1,10 @@
+<resources>
+    <string name="automation_check_first">Jovi sẽ kiểm tra từng bước trước khi chạy và dừng khi gặp lỗi đầu tiên. Các thay đổi đã thực hiện vẫn có hiệu lực.</string>
+    <string name="automation_player_changed">Trình phát đã thay đổi. Bạn hãy xem lại kịch bản.</string>
+    <string name="automation_review_player">%1$s (%2$s)</string>
+    <string name="automation_limited_light">Android chưa áp dụng độ sáng yêu cầu. Độ sáng hiện là %1$d%%.</string>
+    <string name="sequence_request_sent">Mình đã yêu cầu Android mở %1$s.</string>
+    <string name="sequence_settings_sent">Mình đã yêu cầu Android mở phần cài đặt. Bạn hãy tự bật hoặc tắt ở đó.</string>
+    <string name="sequence_unsupported_end">Mình chưa thể ghép bước %1$d nên chưa thực hiện bước nào. Chỉ bước cuối mới có thể mở ứng dụng, cài đặt Bluetooth hoặc Wi-Fi.</string>
+    <string name="youtube_actions_separate">Bạn hãy nói riêng các lệnh khác. Mình chưa gửi yêu cầu tìm kiếm.</string>
+</resources>

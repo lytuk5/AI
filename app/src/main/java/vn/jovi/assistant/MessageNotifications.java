@@ -130,7 +130,9 @@ public final class MessageNotifications extends NotificationListenerService {
                 .isNotificationListenerAccessGranted(new ComponentName(this, MessageNotifications.class));
     }
 
-    record Endpoint(PendingIntent intent, String resultKey) {}
+    record Endpoint(PendingIntent intent, String resultKey) {
+        @Override public String toString() { return "Endpoint[redacted]"; }
+    }
     record Read(String key, String packageName, long posted, String app, String conversation,
                 String text, Endpoint endpoint) {
         @Override public String toString() { return "Read[redacted]"; }
@@ -230,8 +232,18 @@ public final class MessageNotifications extends NotificationListenerService {
         var turns = new ArrayList<Turn>();
         if (style != null && !style.getMessages().isEmpty()) {
             if (style.getConversationTitle() != null) title = style.getConversationTitle();
+            String previous = historyTail(style);
+            int skippedContext = previous == null ? 0 : 4;
             for (var message : style.getMessages()) {
                 var sender = message.getPerson();
+                // formatThread checks attributed messages in chronological order. Only
+                // repeat the boundary check where it would miss history or an outgoing turn.
+                if (sender == null) skippedContext = 4;
+                else if (skippedContext > 0) {
+                    if (MessagePrivacy.protectedPair(previous, message.getText())) return null;
+                    skippedContext--;
+                }
+                previous = MessagePrivacy.appendContext(previous, message.getText());
                 if (sender == null) continue; // Only attributed messages eligible for the reader.
                 turns.add(new Turn(message.getTimestamp(), sender.getName(), message.getText()));
             }
@@ -261,6 +273,7 @@ public final class MessageNotifications extends NotificationListenerService {
         var ordered = new ArrayList<>(turns);
         ordered.sort(Comparator.comparingLong(Turn::time));
         var text = new StringBuilder();
+        String previous = null;
         for (var turn : ordered) {
             if (turn.body() == null || turn.body().length() > 3000 ||
                     (turn.sender() != null && turn.sender().length() > 3000)) return null;
@@ -269,8 +282,10 @@ public final class MessageNotifications extends NotificationListenerService {
             String sender = inline(turn.sender());
             String line = sender.isEmpty() ? body : sender + ": " + body;
             // Check both representations, including secrets split by invisible formatting.
-            if (MessagePrivacy.protectedText(line) || MessagePrivacy.protectedText(turn.body().toString())
+            if (MessagePrivacy.protectedPair(previous, turn.body()) || MessagePrivacy.protectedText(line)
+                    || MessagePrivacy.protectedText(turn.body().toString())
                     || (turn.sender() != null && MessagePrivacy.protectedText(turn.sender().toString()))) return null;
+            previous = MessagePrivacy.appendContext(previous, turn.body());
             if (text.length() > 0) text.append('\n');
             text.append(line);
             if (text.length() > 60_000) return null;
@@ -321,13 +336,25 @@ public final class MessageNotifications extends NotificationListenerService {
         if (candidate == null) return null;
         var title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
         var conversation = title == null ? null : title.toString();
-        Endpoint endpoint = MessageDraft.validBody(conversation) ? replyEndpoint(item) : null;
+        var style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
+        boolean group = style != null && style.isGroupConversation();
+        CharSequence groupName = style == null ? null : style.getConversationTitle();
+        Endpoint endpoint = reviewedConversation(conversation, group, groupName) ? replyEndpoint(item) : null;
         // In a group, the sender in the preview may differ from the conversation receiving the reply.
         if (endpoint != null && !candidate.startsWith(conversation + ". ")) {
             candidate = conversation + ". " + candidate;
         }
-        return new Read(item.getKey(), item.getPackageName(), item.getPostTime(),
-                app, conversation, app + ". " + candidate, endpoint);
+        String spoken = app + ". " + candidate;
+        if (MessagePrivacy.protectedText(spoken)) return null;
+        return new Read(item.getKey(), item.getPackageName(), item.getPostTime(), app, conversation, spoken, endpoint);
+    }
+
+    // A preview can name the last sender even when the actual destination is a group.
+    // Keep reading available but disallow a voice reply unless the group itself is named.
+    static boolean reviewedConversation(String title, boolean group, CharSequence groupName) {
+        if (!MessageDraft.validBody(title) || MessagePrivacy.protectedText(title)) return false;
+        if (groupName == null) return !group;
+        return title.contentEquals(groupName);
     }
 
     private String appName(StatusBarNotification item) {
@@ -364,6 +391,7 @@ public final class MessageNotifications extends NotificationListenerService {
                     || !item.getPackageName().equals(action.actionIntent.getCreatorPackage())
                     || !Process.myUserHandle().equals(action.actionIntent.getCreatorUserHandle())
                     || inputs == null || inputs.length != 1 || inputs[0] == null
+                    || !MessageDraft.validBody(inputs[0].getResultKey())
                     || !inputs[0].getAllowFreeFormInput()) continue;
             if (result != null) return null;
             result = new Endpoint(action.actionIntent, inputs[0].getResultKey());
@@ -424,6 +452,14 @@ public final class MessageNotifications extends NotificationListenerService {
         }
     }
 
+    private static String historyTail(NotificationCompat.MessagingStyle style) {
+        String previous = null;
+        var history = style.getHistoricMessages();
+        for (int i = Math.max(0, history.size() - 4); i < history.size(); i++)
+            previous = MessagePrivacy.appendContext(previous, history.get(i).getText());
+        return previous;
+    }
+
     static String preview(Notification notification) {
         if (notification.visibility == Notification.VISIBILITY_SECRET
                 || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return null;
@@ -434,13 +470,14 @@ public final class MessageNotifications extends NotificationListenerService {
         if (title != null && MessagePrivacy.protectedText(title.toString())) return null;
         var style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
         if (style != null && !style.getMessages().isEmpty()) {
+            if (style.getConversationTitle() != null
+                    && MessagePrivacy.protectedText(style.getConversationTitle().toString())) return null;
             var messages = style.getMessages();
             var message = messages.get(messages.size() - 1);
-            // A separate message may contain the answer to a credential request.
-            if (messages.size() > 1) {
-                var prior = messages.get(messages.size() - 2).getText();
-                if (prior != null && MessagePrivacy.secretPrompt(prior.toString())) return null;
-            }
+            String previous = messages.size() <= 4 ? historyTail(style) : null;
+            for (int i = Math.max(0, messages.size() - 5); i < messages.size() - 1; i++)
+                previous = MessagePrivacy.appendContext(previous, messages.get(i).getText());
+            if (MessagePrivacy.protectedPair(previous, message.getText())) return null;
             var sender = message.getPerson();
             if (sender == null) return null;
             body = message.getText();

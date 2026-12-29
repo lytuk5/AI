@@ -85,6 +85,47 @@ test('grouped numbers and invisible input never reach either provider route', as
   assert.equal(calls, 1);
 });
 
+test('mixed transcriptions, keys and recovery phrases never leave the proxy', async t => {
+  let calls = 0;
+  const ask = await local(t, { requestsPerMinute: 2, fetchGemini: async () => {
+    calls++;
+    return Response.json({});
+  } });
+  for (const route of ['question', 'intent']) {
+    for (const text of ['không chín 01 hai 34', 'Mã một 2 ba tư', 'one 23 four 56', '12 ba 456',
+      'zero five four oh nine eight', 'một hai ba tư lăm sáu', 'Backup code', 'Mã mở khóa',
+      'Mật mã', '2FA', 'Mã dự phòng', 'Cụm từ khôi phục', 'Khóa riêng tư', 'Mã dùng 1 lần',
+      'session_id=sample', '"sessionId":"sample"', 'authToken=sample', 'clientSecret=sample',
+      'access-token:sample', '?%2574oken=sample', 'O TP HCM 99:87']) {
+      assert.equal((await ask(text, {}, route)).status, 400, text);
+    }
+  }
+  assert.equal(calls, 0);
+  assert.equal((await ask('Việt Nam năm 2026')).status, 200);
+  assert.equal((await ask('Hẹn lúc 18:30 ở TP.HCM')).status, 200);
+  assert.equal(calls, 2);
+});
+
+test('sensitive results and signed citations are not returned even with valid coverage', async t => {
+  let text = 'Public';
+  const web = { uri: 'https://news.example/item', title: 'Mã dự phòng' };
+  const ask = await local(t, { fetchGemini: async () => Response.json({ candidates: [{
+    finishReason: 'STOP', content: { parts: [{ text }] },
+    groundingMetadata: {
+      groundingChunks: [{ web }],
+      groundingSupports: [{ segment: { endIndex: Buffer.byteLength(text) }, groundingChunkIndices: [0] }],
+    },
+  }] }) });
+  assert.equal((await (await ask('Hello')).json()).sources[0].title, 'news.example');
+  for (const suffix of ['?token=sample', '?x-amz-signature=sample', '?%2574oken=sample']) {
+    web.uri = 'https://news.example/item' + suffix;
+    assert.equal((await (await ask('Hello')).json()).answer, '');
+  }
+  web.uri = 'https://news.example/item';
+  text = 'Mã xác thực là BLUE';
+  assert.equal((await (await ask('Hello')).json()).answer, '');
+});
+
 test('the Vietnamese city qualifier is distinct from OTP on both routes', async t => {
   const sent = [];
   const ask = await local(t, { fetchGemini: async (_, options) => {

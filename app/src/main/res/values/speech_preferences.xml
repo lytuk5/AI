@@ -1,0 +1,9 @@
+<resources>
+    <string name="speech_rate_percent">Speaking rate · %1$d%%</string>
+    <string name="speech_ready_haptic">Vibrate briefly when the mic is ready, if system haptics are enabled</string>
+    <string name="speech_loading">Checking installed voices…</string>
+    <string name="speech_automatic_voice">Automatic · %1$s</string>
+    <string name="speech_chosen_voice">Selected voice · %1$s</string>
+    <string name="speech_fallback_voice">Saved voice unavailable. Using %1$s.</string>
+    <string name="speech_muted">Reply volume is at zero. Increase it to play the sample.</string>
+</resources>

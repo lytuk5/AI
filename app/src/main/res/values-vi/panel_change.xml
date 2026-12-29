@@ -1,0 +1,11 @@
+<resources>
+    <string name="voice_change_title">Sửa ý khi Jovi đang đọc câu trả lời</string>
+    <string name="voice_change_hint">Bật hỏi tiếp rảnh tay và ngắt giọng đọc trước. Khi Jovi trả lời về pin, âm lượng, giờ hoặc ngày, hãy nói “Ý mình là âm lượng”. Mỗi lần sửa dùng một trong hai lượt hỏi tiếp. Jovi không nhận lệnh thao tác hay lời xác nhận ở đây.</string>
+    <string name="voice_change_active">Đang đọc · Nói “Dừng lại” hoặc “Ý mình là…”</string>
+    <string name="voice_change_listening">Đang nghe bạn sửa câu hỏi…</string>
+    <string name="voice_change_result">Câu hỏi đã sửa · %1$s</string>
+    <string name="voice_change_battery">Mức pin</string>
+    <string name="voice_change_volume">Âm lượng</string>
+    <string name="voice_change_time">Giờ hiện tại</string>
+    <string name="voice_change_date">Ngày hôm nay</string>
+</resources>

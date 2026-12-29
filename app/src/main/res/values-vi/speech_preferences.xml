@@ -1,0 +1,9 @@
+<resources>
+    <string name="speech_rate_percent">Tốc độ đọc · %1$d%%</string>
+    <string name="speech_ready_haptic">Rung nhẹ khi mic sẵn sàng (theo cài đặt rung của Android)</string>
+    <string name="speech_loading">Đang kiểm tra giọng đã cài…</string>
+    <string name="speech_automatic_voice">Tự động · %1$s</string>
+    <string name="speech_chosen_voice">Giọng đã chọn · %1$s</string>
+    <string name="speech_fallback_voice">Giọng đã lưu không khả dụng. Tạm dùng %1$s.</string>
+    <string name="speech_muted">Âm lượng phản hồi đang ở mức 0. Hãy tăng âm lượng để nghe thử.</string>
+</resources>

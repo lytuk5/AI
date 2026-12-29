@@ -1,8 +1,10 @@
 package vn.jovi.assistant
 
 import android.Manifest
+import android.content.ComponentCallbacks2
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,8 +40,15 @@ class AiChatActivity : ComponentActivity() {
     private val state by viewModels<AiChatState>()
     private var mic by mutableStateOf<VoiceInput?>(null)
     private var issue by mutableStateOf("")
-    private var reading by mutableStateOf(false)
-    private lateinit var speech: SpokenFeedback
+    private var reading by mutableStateOf<AiExchange?>(null, referentialEqualityPolicy())
+    private var speech: SpokenFeedback? = null
+    private val voiceTimeout = Runnable {
+        if (reading != null) {
+            quiet()
+            issue = getString(R.string.ai_no_voice)
+        }
+    }
+    private val emphasis = Regex("""\*\*([^*\n]+)\*\*""")
     private var resumed = false
     private var packDialog by mutableStateOf(false)
     private val document = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -55,7 +64,8 @@ class AiChatActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        speech = SpokenFeedback(this)
+        window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
         enableEdgeToEdge()
         setContent {
             val profile = remember { AssistantProfile.read(this) }
@@ -70,8 +80,38 @@ class AiChatActivity : ComponentActivity() {
     private fun quiet() {
         mic?.close()
         mic = null
-        reading = false
-        speech.stop()
+        window.decorView.removeCallbacks(voiceTimeout)
+        // An uninitialized engine can still hold its first request in a callback.
+        if (reading != null) disposeSpeech() else speech?.stop()
+        reading = null
+    }
+    private fun disposeSpeech() {
+        speech?.destroy()
+        speech = null
+    }
+    private fun readAloud(turn: AiExchange, vi: Boolean) {
+        val stopping = reading === turn
+        quiet()
+        if (stopping || !resumed || !WakeService.canHearCommand(this)) return
+        val text = AiPrompt.speechText(turn)
+        if (text == null) {
+            issue = if (vi) "Không đọc to lượt chat có thể chứa thông tin riêng tư."
+                else "This turn may contain private information. Read aloud is unavailable."
+            return
+        }
+        // Bind the installed TTS engine only after the user asks to read a safe turn.
+        val engine = speech ?: SpokenFeedback(this).also { speech = it }
+        issue = ""
+        reading = turn
+        window.decorView.postDelayed(voiceTimeout, 4_000L)
+        engine.whenInitialized {
+            if (reading !== turn || engine !== speech || !resumed) return@whenInitialized
+            window.decorView.removeCallbacks(voiceTimeout)
+            if (!WakeService.canHearCommand(this) || engine.availableVoices().isEmpty()) {
+                reading = null
+                issue = getString(R.string.ai_no_voice)
+            } else engine.say(text) { if (reading === turn) reading = null }
+        }
     }
     override fun onPause() {
         resumed = false
@@ -82,11 +122,20 @@ class AiChatActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             if (isFinishing) state.reset() else state.stop()
         }
+        disposeSpeech()
         super.onStop()
     }
     override fun onDestroy() {
-        speech.destroy()
+        disposeSpeech()
         super.onDestroy()
+    }
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> state.memoryCritical()
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> state.releaseModel()
+        }
     }
     private fun dictate() {
         quiet()
@@ -130,12 +179,18 @@ class AiChatActivity : ComponentActivity() {
             focus.clearFocus()
             s.send(vi)
         }
-        LaunchedEffect(s.history.size,s.pending,s.partial) {
-            if (s.busy || s.history.isNotEmpty()) {
-                val last = if (s.busy) s.history.size else s.history.lastIndex
-                if (s.partial.isEmpty() || (!scroll.isScrollInProgress && scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index==last))
-                    scroll.scrollToItem(last, 10000)
-            }
+        LaunchedEffect(s.history.size, s.pending, scroll) {
+            if (s.busy) {
+                val last = s.history.size
+                // Observe previews here and inside the active item only. Avoid invalidating
+                // the entire screen or stealing the scroll position from a reader.
+                snapshotFlow { s.partial }.collect { preview ->
+                    if (preview.isEmpty() || (!scroll.isScrollInProgress &&
+                            scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index == last)) {
+                        scroll.scrollToItem(last, 10000)
+                    }
+                }
+            } else if (s.history.isNotEmpty()) scroll.scrollToItem(s.history.lastIndex, 10000)
         }
         Surface(Modifier.fillMaxSize(),color=colors.background) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
@@ -181,33 +236,25 @@ class AiChatActivity : ComponentActivity() {
                                 OutlinedButton(onClick={s.edit(prompt);issue=""},enabled=mic==null,
                                     shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) { Text(prompt) }
                             }
-                            Text(l("Quay lại sẽ xóa phiên chat. Khi tắt ngữ cảnh, mỗi câu được trả lời riêng.",
-                                "Back clears this chat. Turn context off to ask independent questions.") +
+                            Text(l("Quay lại sẽ xóa phiên chat. Tắt ngữ cảnh để bỏ các lượt cũ khỏi câu hỏi sau. Các lượt được nhận diện là nhạy cảm cũng không được dùng lại.",
+                                "Back clears this chat. Turning off context excludes earlier turns from future questions. Turns flagged as sensitive are also excluded.") +
                                 if (!pack.installed) l(" Chuẩn bị AI cần khoảng 560 MB trống.", " AI setup needs about 560 MB free.") else "",
                                 color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
                         }
                     }
                     items(s.history) { pair ->
-                        Exchange(pair.question,pair.answer,pair.capped,false,profile.assistant) {
-                            if (reading) quiet() else {
-                                quiet()
-                                if (speech.availableVoices().isEmpty()) issue=getString(R.string.ai_no_voice)
-                                else {
-                                    issue=""
-                                    reading=true
-                                    speech.say(pair.answer.replace("**","")) { reading=false }
-                                }
-                            }
+                        Exchange(pair.question, pair.answer, pair.capped, false, profile.assistant, reading === pair) {
+                            readAloud(pair, vi)
                         }
                     }
                     if (s.busy) item {
-                        Exchange(s.pending,s.partial,false,true,profile.assistant) {}
+                        Exchange(s.pending, s.partial, false, true, profile.assistant, false) {}
                     }
                 }
                 if (!s.busy && mic == null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween,
                         verticalAlignment=Alignment.CenterVertically) {
-                        FilterChip(selected=s.useContext, onClick={s.changeContext(!s.useContext)},
+                        FilterChip(selected=s.useContext, onClick={quiet();s.changeContext(!s.useContext)},
                             modifier=Modifier.weight(1f,fill=false),
                             label={Text(if(s.useContext) l("Ngữ cảnh · tối đa 4 lượt","Context · up to 4 turns")
                                 else l("Ngữ cảnh tắt","Context off"))})
@@ -221,9 +268,12 @@ class AiChatActivity : ComponentActivity() {
                 val warning = when(s.error) {
                     AiIssue.MISSING -> l("Cần nạp mô hình Qwen3 để trả lời câu này.", "Import Qwen3 to answer this question.")
                     AiIssue.SPACE -> l("Hãy giải phóng ít nhất 560 MB rồi thử lại.","Free at least 560 MB and try again.")
+                    AiIssue.MEMORY -> l("Máy đang thiếu RAM để chạy AI. Đóng bớt ứng dụng rồi thử lại.","Low memory. Close other apps and try again.")
+                    AiIssue.THERMAL -> l("Máy đang quá nóng. Câu hỏi vẫn còn, hãy thử lại khi máy nguội.",
+                        "Device too hot. Your question is kept. Retry after cooling down.")
                     AiIssue.DEVICE -> l("Cần Android 64 bit hỗ trợ ARM64 hoặc x86-64.","Requires 64-bit Android on ARM64 or x86-64.")
                     AiIssue.SHORTEN -> l("Câu hỏi quá dài với mô hình này. Hãy rút ngắn.","Too many tokens. Shorten your question.")
-                    AiIssue.EMPTY -> l("Jovi chưa có câu trả lời. Bạn thử diễn đạt lại câu hỏi nhé.","No answer was generated. Try rephrasing your question.")
+                    AiIssue.EMPTY -> l("Chưa có câu trả lời. Bạn thử diễn đạt lại câu hỏi nhé.","No answer was generated. Try rephrasing your question.")
                     AiIssue.ENGINE -> l("Không chạy được mô hình. Đóng bớt ứng dụng rồi thử lại.","Could not run the model. Close other apps and retry.")
                     AiIssue.STOPPED -> l("Đã dừng. Bạn có thể sửa và gửi lại.","Stopped. Edit and send again.")
                     AiIssue.TIMEOUT -> l("Hết thời gian. Hãy thử câu ngắn hơn.","Timed out. Try a shorter question.")
@@ -281,7 +331,7 @@ class AiChatActivity : ComponentActivity() {
     }
 
     @Composable private fun Exchange(question: String, answer: String, capped: Boolean, generating: Boolean,
-                                     name: String, read: () -> Unit) {
+                                     name: String, isReading: Boolean, read: () -> Unit) {
         val colors = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Surface(Modifier.align(Alignment.End).padding(start=22.dp),shape=RoundedCornerShape(18.dp),color=colors.primaryContainer) {
@@ -291,11 +341,13 @@ class AiChatActivity : ComponentActivity() {
             if (generating && answer.isBlank()) {
                 Text(l("Đang chuẩn bị câu trả lời…","Preparing a response…"))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (generating) {
+                Text(answer, lineHeight = 24.sp)
             } else SelectionContainer {
                 val rich = remember(answer) {
                     buildAnnotatedString {
                         var cursor = 0
-                        for (match in Regex("""\*\*([^*\n]+)\*\*""").findAll(answer)) {
+                        for (match in emphasis.findAll(answer)) {
                             append(answer.substring(cursor,match.range.first))
                             withStyle(SpanStyle(fontWeight=FontWeight.SemiBold)) { append(match.groupValues[1]) }
                             cursor = match.range.last + 1
@@ -307,7 +359,7 @@ class AiChatActivity : ComponentActivity() {
             }
             if (capped) Text(l("Câu trả lời đã được rút ngắn. Hãy hỏi thêm về ý cần làm rõ.","Reply shortened. Ask about a specific point."),color=colors.onSurfaceVariant)
             if (!generating) TextButton(onClick=read,enabled=!state.busy && mic==null) {
-                Text(if(reading)l("Dừng đọc","Stop reading") else l("Đọc lại","Read aloud"))
+                Text(if(isReading)l("Dừng đọc","Stop reading") else l("Đọc lại","Read aloud"))
             }
         }
     }

@@ -16,8 +16,17 @@ data class HomeState(
     val profile:AssistantProfile, val status:String="", val mode:String="idle",
     val transcript:String="", val turns:List<Turn> = emptyList(),
     val saved:List<Turn> = emptyList(), val page:Int=0,
-    val online:Boolean=false, val language:String="", val error:Boolean=false
-)
+    val online:Boolean=false, val language:String="", val error:Boolean=false,
+    val wakeName:String="Jovi", val wakeStatus:Int=R.string.wake_inactive
+) {
+    val busy get() = mode != "idle"
+    val tab get() = when (page) {
+        4 -> 3 // Profile belongs to Settings.
+        5 -> 1 // History is shown over Chat.
+        6 -> 2 // Driving is opened from Tools.
+        else -> page
+    }
+}
 
 class HomeModel(app:Application): AndroidViewModel(app) {
     private val store=ChatStore(app)
@@ -67,12 +76,18 @@ class HomeModel(app:Application): AndroidViewModel(app) {
         mutable.value=ui.copy(online=QuestionSettings.onlineEnabled(app),
             language=if(VoicePack.selected(app)==VoicePack.VI) "Tiếng Việt" else "English")
     }
+    fun wakeState(name:String, status:Int) {
+        if (ui.wakeName != name || ui.wakeStatus != status) mutable.value=ui.copy(wakeName=name, wakeStatus=status)
+    }
     fun save(profile:AssistantProfile){
         val clear=ui.profile.keepHistory && !profile.keepHistory
         mutable.value=ui.copy(profile=profile.save(getApplication()))
         if(clear) clearHistory()
     }
-    fun notice(text:String,mode:String="idle"){ mutable.value=ui.copy(status=text,mode=mode) }
+    fun notice(text:String,mode:String="idle") {
+        // Repeated partial recognition results can arrive many times per second.
+        if (ui.status != text || ui.mode != mode) mutable.value = ui.copy(status = text, mode = mode)
+    }
     fun heard(text:String){
         mutable.value=ui.copy(transcript=if(SensitiveData.privateQuery(text)) "" else text.take(CommandSession.MAX_REQUEST),
             page=if(ui.page==6) 6 else 1,mode="thinking",status="")

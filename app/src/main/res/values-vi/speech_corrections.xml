@@ -1,0 +1,26 @@
+<resources>
+    <string name="correction_title">Sửa câu nghe nhầm</string>
+    <string name="correction_enable">Dùng các câu đã sửa</string>
+    <string name="correction_info">Lưu tối đa %1$d câu trên máy để hỏi pin, âm lượng, giờ và ngày. Chỉ áp dụng khi nghe lại đúng cả câu. Không lưu âm thanh. Tắt tính năng vẫn giữ danh sách.</string>
+    <string name="correction_how">Chọn Thêm hoặc bật xem lại lệnh ở màn hình chính. Khi sửa câu nghe nhầm, tích Ghi nhớ trước khi tiếp tục. Nếu đã khoá cài đặt, hãy thêm câu tại đây.</string>
+    <string name="correction_empty">Chưa lưu câu nào.</string>
+    <string name="correction_count">Đã lưu trên máy · %1$d/%2$d</string>
+    <string name="correction_add">Thêm câu nghe nhầm</string>
+    <string name="correction_edit">Sửa câu đã lưu</string>
+    <string name="correction_save">Lưu</string>
+    <string name="correction_heard">Câu mic nghe được</string>
+    <string name="correction_example">Ví dụ — tin còn bao nhiêu</string>
+    <string name="correction_instead">Hiểu thành</string>
+    <string name="correction_pick">Chọn câu hỏi</string>
+    <string name="correction_invalid">Nhập câu ngắn nghe nhầm khi hỏi pin, âm lượng, giờ hoặc ngày. Bỏ tên riêng, chữ số và lệnh thao tác.</string>
+    <string name="correction_same">Nhập câu nghe nhầm khác với câu đúng.</string>
+    <string name="correction_exists">Câu này đã có. Hãy chọn câu đó trong danh sách để sửa.</string>
+    <string name="correction_full">Đã đầy danh sách. Hãy xoá bớt câu trước khi thêm.</string>
+    <string name="correction_forget">Quên câu này</string>
+    <string name="correction_clear">Quên tất cả</string>
+    <string name="correction_clear_confirm">Bạn muốn xoá tất cả câu đã sửa trên máy này?</string>
+    <string name="correction_pair">%1$s\n→ %2$s</string>
+    <string name="correction_original">Dùng câu đã lưu · %1$s</string>
+    <string name="correction_remember">Ghi nhớ trên máy · %1$s</string>
+    <string name="correction_saved">Đã ghi nhớ câu sửa trên máy.</string>
+</resources>

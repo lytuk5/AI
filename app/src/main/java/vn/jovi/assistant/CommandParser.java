@@ -11,6 +11,13 @@ final class CommandParser {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern END = Pattern.compile("[\\s,.!?:]+$");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
+    // Whole utterances only. "Dừng đọc", "dừng video" and dictated text have their own handlers.
+    private static final Pattern CANCEL = Pattern.compile(
+            "(?:thoi[, ]+)?(?:huy(?: bo)?|dung|ngung|bo qua|bo di|thoi|khoi|khong can(?: lam)?(?: nua)?|dung lam nua)"
+            + "(?: lai| het| tat ca| lenh(?: nay| vua roi)?| cac lenh(?: con lai)?| thao tac(?: nay)?)?"
+            + "(?: di| ngay| nhe| nha| giup (?:toi|minh))?"
+            + "|(?:cancel|stop)(?: it| that| now| all| everything| the rest| all commands)?(?: please)?"
+            + "|never mind|nevermind");
     private static final Pattern OPEN = Pattern.compile("^(?:mo(?: ung dung)?|vao(?: ung dung)?|open(?: the app)?) (.+)$");
 
     static String stripWakeWord(String phrase) {
@@ -29,12 +36,9 @@ final class CommandParser {
     }
 
     static boolean isCancel(String command) {
-        return switch (command) {
-            case "hủy", "huỷ", "huy", "hủy bỏ", "huỷ bỏ", "huy bo", "thôi", "bỏ qua",
-                    "dừng", "dung", "thôi nhé", "thôi bỏ đi", "hủy đi", "huỷ đi", "huy di",
-                    "thoi bo di", "không cần nữa", "khong can nua", "cancel", "cancel it", "never mind", "stop" -> true;
-            default -> false;
-        };
+        if (command == null || command.length() > 60 || command.startsWith("đúng")
+                || command.startsWith("dùng") || command.startsWith("thời")) return false;
+        return CANCEL.matcher(foldAccents(command)).matches();
     }
 
     static String appCommand(String phrase) {

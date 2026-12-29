@@ -1,0 +1,9 @@
+<resources>
+    <string name="favorite_pin">Đặt làm kịch bản yêu thích</string>
+    <string name="favorite_unpin">Bỏ đánh dấu yêu thích</string>
+    <string name="favorite_hint">Nói “Mở kịch bản yêu thích” để xem mẫu đã lưu. Jovi luôn đợi bạn xác nhận trước khi chạy.</string>
+    <string name="favorite_missing">Chưa có mẫu yêu thích. Chọn một mẫu rồi đánh dấu yêu thích để gọi nhanh.</string>
+    <string name="favorite_removed">Đã bỏ đánh dấu. Cài đặt của mẫu vẫn được giữ trên máy.</string>
+    <string name="favorite_confirm">Lưu các lựa chọn của mẫu này trên máy và đặt làm mặc định khi mở Kịch bản? Jovi không lưu điểm đến. Mẫu yêu thích cũ vẫn giữ các thiết lập riêng.</string>
+    <string name="favorite_saved">Đã đánh dấu “%1$s”. Lần sau hãy nói “Mở kịch bản yêu thích”.</string>
+</resources>

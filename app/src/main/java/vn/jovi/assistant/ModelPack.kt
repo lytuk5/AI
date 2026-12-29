@@ -19,7 +19,8 @@ internal object ModelPack {
     fun install(
         directory: File, input: InputStream,
         expected: Long = BYTES, sha256: String = SHA256,
-        active: () -> Unit, progress: (Int) -> Unit
+        active: () -> Unit, progress: (Int) -> Unit,
+        freeBytes: (File) -> Long = { Files.getFileStore(it.toPath()).usableSpace }
     ) {
         require(expected > 0)
         active()
@@ -28,7 +29,7 @@ internal object ModelPack {
         val tmp = File(directory, "$NAME.part")
         if (tmp.exists()) check(tmp.delete())
         // Keep an existing copy intact, including on cancellation, failed reads and wrong files.
-        if (directory.usableSpace < expected + 32L * 1024 * 1024) throw StorageLimit()
+        if (freeBytes(directory) - expected < 32L * 1024 * 1024) throw StorageLimit()
         val hash = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(256 * 1024)
         var copied = 0L

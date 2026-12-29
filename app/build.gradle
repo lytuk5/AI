@@ -40,19 +40,72 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 38
-        versionName '3.0.0-beta.11'
+        versionCode 52
+        versionName '3.0.0-beta.25'
         buildConfigField 'boolean', 'LITE', liteBuild.toString()
         if (onlyArm) {
             ndk { abiFilters.add('arm64-v8a') }
         }
         buildConfigField 'String', 'AI_ENDPOINT', groovy.json.JsonOutput.toJson(aiEndpoint)
     }
-    androidResources { noCompress += ["onnx"] }
+    androidResources {
+        // Keep speech models directly accessible by the native asset loader.
+        noCompress += ['onnx']
+        localeFilters.addAll(['vi', 'en'])
+    }
     buildFeatures { buildConfig = true; compose = true }
     bundle { language { enableSplit = false } }
-    // Compress bundled native libraries in the universal APK. Play splits the AAB by ABI.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        // Compress DEX on transfer. Android extracts it during installation.
+        dex { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+            // GenAI and Zipformer run only in a 64-bit process. Keep the Vosk,
+            // JNA and ML Kit libraries for both supported 32-bit ABIs.
+            excludes.addAll([
+                '**/armeabi-v7a/libonnxruntime.so', '**/x86/libonnxruntime.so',
+                '**/armeabi-v7a/libonnxruntime4j_jni.so', '**/x86/libonnxruntime4j_jni.so',
+                '**/armeabi-v7a/libsherpa-onnx-jni.so', '**/x86/libsherpa-onnx-jni.so',
+                '**/armeabi/libjnidispatch.so', '**/mips/libjnidispatch.so', '**/mips64/libjnidispatch.so'
+            ])
+        }
+    }
+}
+
+// Inspect the actual result of manifest merging, including third-party SDKs.
+// Keep debug instrumentation available without exposing it in release builds.
+androidComponents.onVariants(androidComponents.selector().withBuildType('release')) { variant ->
+    def merged = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST.INSTANCE)
+    def verifyPrivacy = tasks.register('verifyJoviReleasePrivacy') {
+        group = 'verification'
+        inputs.file(merged)
+        doLast {
+            def factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            factory.setNamespaceAware(true)
+            factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+            def doc = factory.newDocumentBuilder().parse(merged.get().asFile)
+            def app = doc.getElementsByTagName('application').item(0)
+            def ns = 'http://schemas.android.com/apk/res/android'
+            ['allowBackup', 'usesCleartextTraffic', 'allowAudioPlaybackCapture'].each { key ->
+                if (app.getAttributeNS(ns, key) != 'false') {
+                    throw new GradleException("Jovi release requires android:${key}=false")
+                }
+            }
+            ['debuggable', 'testOnly'].each { key ->
+                if (app.hasAttributeNS(ns, key) && app.getAttributeNS(ns, key) != 'false') {
+                    throw new GradleException("Jovi release must disable android:${key}")
+                }
+            }
+            def providers = app.getElementsByTagName('provider')
+            for (int i = 0; i < providers.length; i++) {
+                if (providers.item(i).getAttributeNS(ns, 'name') == 'com.google.mlkit.common.internal.MlKitInitProvider') {
+                    throw new GradleException('Jovi release requires on-demand ML Kit initialization')
+                }
+            }
+        }
+    }
+    tasks.matching { it.name in ['packageRelease', 'packageReleaseBundle', 'assembleRelease', 'bundleRelease'] }
+            .configureEach { dependsOn(verifyPrivacy) }
 }
 
 dependencies {
@@ -123,3 +176,5 @@ def archiveJovi = tasks.register("archiveJovi" + packageFamily, Copy) {
 tasks.matching { it.name == 'assembleDebug' }.configureEach {
     dependsOn(archiveJovi)
 }
+
+apply from: 'vietnamese-speech.gradle'

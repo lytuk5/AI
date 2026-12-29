@@ -1,0 +1,34 @@
+<resources>
+    <string name="pm_title">Ghi nhớ sở thích</string>
+    <string name="pm_hint">Lưu thể loại nhạc và mức âm lượng đa phương tiện trên máy. Jovi chỉ ghi nhớ lựa chọn bạn xác nhận và ngày lưu.</string>
+    <string name="pm_enable_prompt">Cho phép Jovi ghi nhớ sở thích trên máy? Bạn có thể sửa tại đây. Tắt tính năng sẽ xóa cả hai lựa chọn.</string>
+    <string name="pm_disable_prompt">Tắt ghi nhớ và xóa thể loại nhạc, mức âm lượng cùng ngày lưu?</string>
+    <string name="pm_clear_prompt">Xóa tất cả sở thích về nhạc và âm lượng đã lưu?</string>
+    <string name="pm_forget_volume">Quên mức âm lượng đã lưu? Âm lượng hiện tại sẽ giữ nguyên.</string>
+    <string name="pm_save_volume">Ghi nhớ mức âm lượng đa phương tiện %1$d%%? Âm lượng hiện tại sẽ giữ nguyên.</string>
+    <string name="pm_volume">Âm lượng đa phương tiện đã lưu là %1$d%%.</string>
+    <string name="pm_empty">Bạn chưa lưu sở thích nào.</string>
+    <string name="pm_saved">Đã lưu sở thích trên máy.</string>
+    <string name="pm_forgotten">Đã xóa sở thích bạn chọn.</string>
+    <string name="pm_nothing">Không có sở thích tương ứng để xóa.</string>
+    <string name="pm_no_volume">Bạn chưa lưu mức âm lượng. Thử nói “Ghi nhớ âm lượng 35 phần trăm”.</string>
+    <string name="pm_no_yesterday">Hôm qua bạn chưa lưu sở thích này. Bạn có thể yêu cầu mức âm lượng đã lưu hoặc nhạc yêu thích.</string>
+    <string name="pm_clarify">Bạn muốn dùng sở thích nào? Hãy nói “Đặt âm lượng như hôm qua” hoặc “Bật nhạc như hôm qua”.</string>
+    <string name="pm_invalid">Mình chỉ ghi nhớ mức âm lượng từ 0 đến 100 phần trăm và thể loại nhạc có trong danh sách. Thử nói “Ghi nhớ tôi thích nhạc jazz”.</string>
+    <string name="pm_off">Ghi nhớ sở thích đang tắt. Chạm bút chì ở Trang chủ rồi bật Ghi nhớ sở thích.</string>
+    <string name="pm_old">Thể loại nhạc đã lưu trước đây đang tạm ngưng. Khi bật ghi nhớ, bạn sẽ dùng lại được thể loại này.</string>
+    <string name="pm_examples">Thử nói “Đặt âm lượng đã lưu” hoặc “Bật nhạc yêu thích”. Cụm “như hôm qua” chỉ áp dụng cho lựa chọn đã lưu hôm qua.</string>
+    <string name="pm_edit_volume">Chọn âm lượng</string>
+    <string name="pm_level">Âm lượng (%)</string>
+    <string name="pm_choose">Chọn thể loại</string>
+    <string name="pm_music">Nhạc yêu thích</string>
+    <string name="pm_forget_music">Quên thể loại</string>
+    <string name="pm_delete_volume">Quên âm lượng</string>
+    <string name="pm_clear">Xóa sở thích</string>
+    <string name="pm_confirm">Xác nhận</string>
+    <string name="pm_cancel">Hủy</string>
+    <string name="pm_range">Nhập số nguyên từ 0 đến 100.</string>
+    <string name="pm_save_hint">Chỉ lưu mức yêu thích. Âm lượng hiện tại sẽ giữ nguyên.</string>
+    <string name="pm_genre">Thể loại đã lưu là %1$s.</string>
+    <string name="pm_date">Đã lưu ngày %1$s</string>
+</resources>

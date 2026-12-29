@@ -8,7 +8,7 @@
     <string name="example_help">What can you do?</string>
     <string name="example_timer">Set a timer for 5 minutes</string>
     <string name="example_draft">Compose a message</string>
-    <string name="wake_toggle">Listen for “Jovi Jovi” while unlocked</string>
+    <string name="wake_toggle">Listen in the background while unlocked</string>
     <string name="wake_stopped">Background listening is off. You can still speak or type.</string>
     <string name="online_title">Questions</string>
     <string name="online_toggle">Automatically look up questions online</string>
@@ -19,7 +19,7 @@
     <string name="screen_help">Enable Accessibility and say “Jovi Jovi” in the app you want to control.</string>
     <string name="example_search">What is artificial intelligence?</string>
     <string name="example_battery">Battery level</string>
-    <string name="usage_note">Say “Jovi Jovi” after enabling background listening. Unlock your phone to give commands. Jovi can open approved apps and answer questions about the time and battery directly.</string>
+    <string name="usage_note">Say “Hey Jovi”, “Jovi ơi” or “Jovi Jovi” from another app. Pause and wait for a response before speaking. Enable Accessibility to use the voice panel or tap the notification when called.</string>
     <string name="local_thinking">Processing on this device…</string>
     <string name="call_allowed">Contacts and phone access granted.</string>
     <string name="call_missing_phone">Contacts access granted. Phone access is missing.</string>

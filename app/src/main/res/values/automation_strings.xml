@@ -15,7 +15,6 @@
     <string name="automation_confirm_reset">Delete saved choices for this template and restore defaults?</string>
     <string name="automation_help">Save changes separately for each template. Review before each run. Destinations are excluded from saved choices.</string>
     <string name="automation_review_hint">Review the routine in Jovi.</string>
-    <string name="automation_partial">Each step runs independently. If a step fails, the others will still run. Previous changes remain in effect.</string>
     <string name="automation_listener">Media control needs notification access for Jovi. This also allows access to notification contents.</string>
     <string name="automation_no_player">Open a media player first.</string>
     <string name="automation_control">Allow control of the current player in Jovi first.</string>

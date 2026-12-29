@@ -1,0 +1,3 @@
+<resources>
+    <string name="sequence_review">Bước %1$d trên %2$d. Bạn muốn thực hiện “%3$s” chứ? Nói “Xác nhận” để làm bước này hoặc “Hủy” để dừng tại đây.</string>
+</resources>

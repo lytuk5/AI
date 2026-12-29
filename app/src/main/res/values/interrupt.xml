@@ -1,0 +1,8 @@
+<resources>
+    <string name="voice_interrupt_title">Say “Stop” during spoken answers</string>
+    <string name="voice_interrupt_hint">In the floating panel, the microphone listens for up to the first 12 seconds of an answer. By default, it only detects stop requests on this device. It cannot confirm or run commands. Tap Stop if there is echo.</string>
+    <string name="voice_interrupt_active">Speaking · Listening for “Stop”</string>
+    <string name="voice_interrupt_new">Interrupt and speak again</string>
+    <string name="voice_interrupt_speaking">Speaking</string>
+    <string name="voice_interrupt_prompt">Reading a prompt</string>
+</resources>

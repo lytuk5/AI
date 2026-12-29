@@ -60,19 +60,35 @@ internal object OfflineReplies {
         """\b(?:gia vang|ty gia|gia (?:usd|bitcoin|xang|dau|co phieu)|tin tuc|tin moi|ket qua xo so|news|exchange rates?|(?:gold|bitcoin|stock|oil) prices?|price of (?:gold|bitcoin|oil))\b"""
     )
 
-    fun reply(question: String, vi: Boolean, now: LocalDateTime = LocalDateTime.now()): String? {
-        val original = CommandParser.command(question)
+    fun reply(question: String, vi: Boolean, now: LocalDateTime = LocalDateTime.now(),
+              assistant: String = "Jovi"): String? {
+        val speech = CommandParser.command(question)
+        // Require an explicit address so "Mây có màu gì?" stays a question about clouds.
+        val name = Regex.escape(CommandParser.foldAccents(assistant.lowercase(Locale.ROOT)))
+        val address = Regex("""^(?:hey $name|$name oi|$name(?=[,!:]))[, !:]+""")
+        val offset = address.find(CommandParser.foldAccents(speech))?.value?.length ?: 0
+        val original = speech.drop(offset)
         val folded = CommandParser.foldAccents(original)
         val start = lead.find(folded)?.value?.length ?: 0
         val request = folded.drop(start).replaceFirst(tail, "")
-        if (request.isBlank() || request == "what is time" || request == "what's time" || discussion.containsMatchIn(request)) return null
+        if (request.isBlank() || request == "what is time" || request == "what's time") return null
+        val local = if (request == "am luong hien tai") "âm lượng hiện tại" else SpokenQuestions.match(request)
+        // Answer from the local display name even in Lite. Never put profile fields
+        // into the model's instructions or infer the name from previous answers.
+        if (local == "bạn là ai" || request in setOf("chao", "xin chao", "hi", "hello") ||
+            QuestionRoute.greetsAssistant(original, assistant)) return if (vi)
+            "Chào bạn! Mình là $assistant, trợ lý AI trên máy của bạn."
+        else "Hi! I’m $assistant, your on-device AI assistant."
+        if (local == "trợ giúp") return if (vi)
+            "Bạn có thể hỏi giờ, ngày hoặc tính nhanh. Nạp mô hình AI để trò chuyện tự do. Để điều khiển điện thoại, hãy về Trang chủ."
+        else "Ask for the time, date or a calculation. General chat requires the AI model. Go to Home to control your phone."
+        if (discussion.containsMatchIn(request)) return null
         val raw = original.drop(start).take(request.length)
         if (operation(raw, request)) return if (vi)
-            "Chat AI chỉ trả lời bằng văn bản. Jovi chưa thực hiện thao tác nào. Hãy quay về Trang chủ để ra lệnh."
+            "Chat AI chỉ trả lời bằng văn bản. $assistant chưa thực hiện thao tác nào. Hãy quay về Trang chủ để ra lệnh."
         else "AI chat only replies with text. No action was taken. Go back to Home to give a command."
 
         if (request.length > 160) return null
-        val local = if (request == "am luong hien tai") "âm lượng hiện tại" else SpokenQuestions.match(request)
         when (local) {
             "mấy giờ rồi" -> {
                 val time = now.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))

@@ -62,6 +62,16 @@ final class PrivateGate {
         });
     }
 
+    void openProfile(Runnable edit) {
+        if (!resumed || !WakeService.canHearCommand(activity)) return;
+        Runnable open = () -> {
+            show(true);
+            edit.run();
+        };
+        if (locked() && panel.getVisibility() != View.VISIBLE) authenticate(open);
+        else open.run();
+    }
+
     private boolean locked() {
         return prefs.getBoolean(KEY, false);
     }

@@ -11,9 +11,11 @@ import android.widget.TextView;
 
 public final class WakeUnlockActivity extends Activity {
     private static final String EXPIRES = "unlock_expires";
+    private static final String TURN = "unlock_turn";
     private static final long WINDOW_MS = 30000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long deadline;
+    private long turn;
     private boolean requestedUnlock;
     private boolean holdingWake;
 
@@ -21,11 +23,12 @@ public final class WakeUnlockActivity extends Activity {
         super.onCreate(state);
         long now = SystemClock.elapsedRealtime();
         deadline = state == null ? getIntent().getLongExtra(EXPIRES, 0) : state.getLong(EXPIRES, 0);
-        if (!isFresh(now, deadline) || !stillAllowed(this)) {
+        long expected = state == null ? getIntent().getLongExtra(TURN, -1) : state.getLong(TURN, -1);
+        if (!isFresh(now, deadline) || !WakeService.claimUnlock(deadline - WINDOW_MS, expected, state != null)) {
             finish();
             return;
         }
-        WakeService.pauseForCommand();
+        turn = WakeService.turn();
         holdingWake = true;
         setShowWhenLocked(true);
         setTurnScreenOn(true);
@@ -39,6 +42,7 @@ public final class WakeUnlockActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLong(EXPIRES, deadline);
+        state.putLong(TURN, turn);
         super.onSaveInstanceState(state);
     }
 
@@ -50,6 +54,7 @@ public final class WakeUnlockActivity extends Activity {
     static android.content.Intent request(android.content.Context context) {
         return new android.content.Intent(context, WakeUnlockActivity.class)
                 .putExtra(EXPIRES, SystemClock.elapsedRealtime() + WINDOW_MS)
+                .putExtra(TURN, WakeService.turn())
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
@@ -62,7 +67,7 @@ public final class WakeUnlockActivity extends Activity {
         super.onWindowFocusChanged(focused);
         if (!focused || isFinishing() || !holdingWake) return;
         if (!isFresh(SystemClock.elapsedRealtime(), deadline)
-                || !stillAllowed(this)) {
+                || turn != WakeService.turn() || !stillAllowed(this)) {
             finish();
             return;
         }
@@ -80,16 +85,12 @@ public final class WakeUnlockActivity extends Activity {
     }
 
     private void continueAfterUnlock() {
-        if (isFinishing() || isDestroyed()) return;
-        var context = getApplicationContext();
+        if (isFinishing() || isDestroyed() || !holdingWake) return;
+        holdingWake = false;
+        // afterUnlock releases our pause and briefly reserves the microphone
+        // for the pending panel while Android finishes the unlock animation.
+        WakeService.afterUnlock(turn, deadline);
         finish();
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (isFresh(SystemClock.elapsedRealtime(), deadline)
-                    && stillAllowed(context)
-                    && WakeService.canHearCommand(context)) {
-                TikTokService.showWakePanel();
-            }
-        }, 300);
     }
 
     @Override protected void onDestroy() {

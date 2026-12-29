@@ -1,0 +1,18 @@
+<resources>
+    <string name="follow_on">Hỏi tiếp rảnh tay trong khung nổi</string>
+    <string name="follow_details">Sau khi trả lời về pin, âm lượng, giờ hoặc ngày, Jovi nghe thêm tối đa hai câu hỏi trên máy. Nói “dừng” khi Jovi đang nghe để đóng.</string>
+    <string name="one_breath_retry">Mình chưa nghe rõ. Hãy gọi lại, đợi khung báo đang nghe rồi nói câu hỏi.</string>
+    <string name="pause_selected">Chờ hết câu · %1$s</string>
+    <string name="pause_choose">Khoảng lặng sau câu lệnh tiếng Việt</string>
+    <string name="pause_info">Chọn thời gian dài hơn nếu bạn thường dừng giữa câu. Mic Android có thể dùng thời gian riêng.</string>
+    <string name="mic_interrupted">Micro đang bị tắt hoặc bị ứng dụng khác sử dụng. Hãy kiểm tra quyền micro rồi nói lại trọn câu.</string>
+    <string name="mic_empty">Chưa nhận được tín hiệu. Kiểm tra micro trong Cài đặt nhanh của Android rồi thử lại.</string>
+    <string name="voice_draft">Tạm nghe được “%1$s”</string>
+    <string name="voice_options">Nhận lệnh bằng giọng nói</string>
+    <string-array name="pause_options">
+        <item>Nhanh · 1,4 giây</item>
+        <item>Mặc định · 1,7 giây</item>
+        <item>Vừa · 1,95 giây</item>
+        <item>Chậm · 2,7 giây</item>
+    </string-array>
+</resources>

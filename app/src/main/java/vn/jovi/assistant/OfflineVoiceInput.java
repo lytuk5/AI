@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
-import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.util.Log;
@@ -14,29 +13,18 @@ import org.json.JSONObject;
 import org.vosk.Model;
 import org.vosk.Recognizer;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.function.Consumer;
 
 final class OfflineVoiceInput {
     private static final int SAMPLE_RATE = 16000;
-    private static final Set<String> OPEN_COMMANDS = new HashSet<>(Arrays.asList("open youtube", "open tiktok",
-            "open messenger", "open zalo", "open whatsapp", "open messages"));
     private static final class Grammar {
-        static final String OPEN = openGrammar();
+        static final String REVIEW = new JSONArray(SpeechCommandPolicy.HINTS).toString();
     }
 
-    private static String openGrammar() {
-        var phrases = new JSONArray().put("[unk]");
-        for (String verb : new String[]{"mở", "mở ứng dụng", "vào", "vào ứng dụng"}) {
-            for (String app : new String[]{"youtube", "iu túp", "du túp", "tích tóc",
-                    "tin nhắn", "gia lô", "messenger", "oát áp"}) {
-                phrases.put(verb + " " + app);
-            }
-        }
-        return phrases.toString();
-    }
+    // Constrained vocabulary can sound convincing even on unrelated input. Only
+    // decode it when the caller provides an explicit, editable review destination.
+    private Consumer<String> review;
+    private boolean needsReview;
     private final Context context;
     private final boolean appCommands;
     private final WakeAlias trial;
@@ -50,6 +38,29 @@ final class OfflineVoiceInput {
     private volatile boolean stopRequested;
     private boolean started;
     private boolean recordingStarted;
+    private boolean wakeHeld;
+    private VoiceRecorder inherited;
+    private short[] combined;
+    private volatile int previewRevision;
+    private int signalFailure;
+
+
+    private void releaseInherited() {
+        if (combined != null) {
+            java.util.Arrays.fill(combined, (short) 0);
+            combined = null;
+        }
+        VoiceRecorder unused = inherited;
+        inherited = null;
+        if (unused != null) {
+            try {
+                unused.release();
+            } catch (RuntimeException disconnected) {
+                // A failed handoff must not leave the wake session permanently paused.
+                if (BuildConfig.DEBUG) Log.w("JoviVoice", "Could not release unused recorder");
+            }
+        }
+    }
     // A non-null sink keeps listening across Vosk endpoints. Only the UI thread publishes text.
     private Consumer<String> segments;
     private boolean delivered;
@@ -77,12 +88,29 @@ final class OfflineVoiceInput {
         start();
     }
 
-    void start() {
+    void start() { start(null); }
+
+    void start(Consumer<String> reviewSuggestion) {
         if (started || cancelled) return;
+        if (appCommands && pack == VoicePack.VI) review = reviewSuggestion;
         started = true;
         WakeService.pauseForCommand();
-        WakeService.whenMicrophoneReleased(handler, () -> !cancelled, () -> {
+        wakeHeld = true;
+        // Only the first local Vietnamese command may use a live wake recorder.
+        if (appCommands && pack == VoicePack.VI && trial == null && segments == null && android.os.Process.is64Bit()) {
+            if (WakeService.openingQuestion()) {
+                combined = WakeService.takePanelQuestion();
+                if (combined == null) {
+                    handler.post(() -> finish("", R.string.one_breath_retry));
+                    return;
+                }
+            } else {
+                inherited = WakeService.takePanelMicrophone();
+            }
+        }
+        Runnable begin = () -> {
             if (!WakeService.canHearCommand(context)) {
+                releaseInherited();
                 finish("", R.string.wake_unlock);
                 return;
             }
@@ -91,10 +119,14 @@ final class OfflineVoiceInput {
             try {
                 new Thread(this::recognize, "Jovi Offline speech").start();
             } catch (RuntimeException unavailable) {
+                releaseInherited();
                 WakeService.setOfflineWorker(false);
                 finish("", busyMessage());
             }
-        }, () -> finish("", busyMessage()));
+        };
+        if (inherited != null || combined != null) begin.run();
+        else WakeService.whenMicrophoneReleased(handler, () -> !cancelled, begin,
+                () -> finish("", busyMessage()));
     }
 
     private int busyMessage() {
@@ -104,7 +136,14 @@ final class OfflineVoiceInput {
     void cancel() {
         if (cancelled) return;
         cancelled = true;
-        if (started && !recordingStarted) WakeService.resumeWake();
+        if (!recordingStarted) releaseWake();
+    }
+
+    // UI thread. A cancelled startup can still have a pending finish callback.
+    private void releaseWake() {
+        if (!wakeHeld) return;
+        wakeHeld = false;
+        WakeService.resumeWake();
     }
 
     void stop() {
@@ -121,19 +160,50 @@ final class OfflineVoiceInput {
         String text = "";
         int message = trial == null ? noSpeechMessage() : R.string.alias_miss;
         try {
-            var path = SpeechModel.directory(context, pack.cache, pack.asset,
-                    pack.folder, () -> !cancelled && !stopRequested);
-            if (!cancelled && !stopRequested) {
-                try (Model model = new Model(path.getAbsolutePath());
-                     Recognizer recognizer = trial == null ? new Recognizer(model, SAMPLE_RATE)
-                             : new Recognizer(model, SAMPLE_RATE, trial.grammar());
-                     Recognizer appOpener = appCommands
-                             ? new Recognizer(model, SAMPLE_RATE, Grammar.OPEN) : null) {
-                    if (trial != null) recognizer.setWords(true);
-                    if (appOpener != null) appOpener.setWords(true);
-                    text = listen(recognizer, appOpener);
+            if (appCommands && pack == VoicePack.VI && trial == null && segments == null && android.os.Process.is64Bit()) {
+                // Open the microphone while both models initialize.
+                CommandDecoders.prepare(context);
+                CommandDecoders.prepareCheck(context);
+                if (combined != null) {
+                    message = R.string.one_breath_retry;
+                    if (partial != null) handler.post(() -> {
+                        if (!cancelled && !stopRequested && WakeQuery.enabled(context))
+                            partial.accept(context.getString(R.string.voice_processing));
+                    });
+                    text = WakeQuery.decode(context, combined, () ->
+                            !cancelled && !stopRequested && WakeQuery.enabled(context));
+                } else {
+                    text = listen(null, null, null, null);
+                }
+            } else {
+                var path = SpeechModel.directory(context, pack.cache, pack.asset,
+                        pack.folder, () -> !cancelled && !stopRequested);
+                if (!cancelled && !stopRequested) {
+                    WakeAlias fallback = trial == null ? null : trial.separateDefault();
+                    try (Model model = new Model(path.getAbsolutePath());
+                         Recognizer defaults = fallback == null ? null : new Recognizer(model, SAMPLE_RATE, fallback.grammar());
+                         Recognizer recognizer = trial == null ? new Recognizer(model, SAMPLE_RATE)
+                                 : new Recognizer(model, SAMPLE_RATE, trial.grammar());
+                         Recognizer hints = review == null || android.os.Process.is64Bit() ? null
+                                 : new Recognizer(model, SAMPLE_RATE, Grammar.REVIEW)) {
+                        if (trial != null || appCommands) recognizer.setWords(true);
+                        if (hints != null) hints.setWords(true);
+                        if (appCommands) {
+                            // The Vietnamese pack can end an utterance after just 0.5 s.
+                            // Allow a pause between a verb and its object or time.
+                            recognizer.setEndpointerDelays(12f, CommandPause.read(context) / 1000f, 20f);
+                        }
+                        if (trial != null) recognizer.setEndpointerDelays(5f, 0.55f, 12f);
+                        if (defaults != null) {
+                            defaults.setWords(true);
+                            defaults.setEndpointerDelays(5f, 0.55f, 12f);
+                        }
+                        text = listen(recognizer, hints, defaults, fallback);
+                    }
                 }
             }
+        } catch (CommandMic.Silenced muted) {
+            message = R.string.mic_interrupted;
         } catch (SecurityException failure) {
             message = R.string.permission_hint;
         } catch (InterruptedException ignored) {
@@ -143,49 +213,77 @@ final class OfflineVoiceInput {
             // A malformed result exception can include the transcript.
             if (segments == null) Log.w("Jovi", "Offline speech recognition failed: " + failure.getClass().getSimpleName());
         }
+        releaseInherited();
         String phrase = text;
-        int errorMessage = message;
+        int errorMessage = signalFailure != 0 ? signalFailure : message;
         handler.post(() -> {
             WakeService.setOfflineWorker(false);
             finish(phrase, errorMessage);
         });
     }
 
-    @SuppressLint("MissingPermission") // Both voice entry points check RECORD_AUDIO before starting.
-    private String listen(Recognizer recognizer, Recognizer appOpener) throws Exception {
+    private boolean captureAllowed() {
+        if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return false;
+        // Some drivers report an uninitialized recorder instead of throwing when
+        // the permission changes. Do not reopen it on a different source.
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) throw new SecurityException();
+        return true;
+    }
+
+    @SuppressLint("MissingPermission") // captureAllowed also checks permission on every startup attempt.
+    private String listen(Recognizer recognizer, Recognizer hints,
+                          Recognizer defaults, WakeAlias fallback) throws Exception {
         if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
         int bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (bufferSize <= 0) throw new IllegalStateException("Unsupported microphone format");
-        AudioRecord mic = new AudioRecord(trial == null ? MediaRecorder.AudioSource.VOICE_RECOGNITION
-                : MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(bufferSize, 6400));
+        CommandDecoders.Attempt pending = null;
+        VietnameseSpeech speech = appCommands && pack == VoicePack.VI && trial == null && segments == null
+                ? new VietnameseSpeech(CommandPause.read(context)) : null;
+        short[] samples = new short[1600];
+        VoiceRecorder handoff = inherited;
+        inherited = null;
+        VoiceRecorder mic = CommandMic.open(handoff, trial == null && !appCommands,
+                Math.max(bufferSize, SAMPLE_RATE * 4), VoiceRecorder.Devices::acquire, this::captureAllowed);
+        if (mic == null) return "";
+        long startedAt = SystemClock.elapsedRealtime();
+        long lastVoice = 0;
         try {
             if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
-            mic.startRecording();
-            if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                throw new IllegalStateException("Offline microphone did not start recording");
-            }
+            if (BuildConfig.DEBUG && mic == handoff) Log.d("JoviVoice", "Continuing wake recorder");
             handler.post(() -> { if (!cancelled && !stopRequested && WakeService.canHearCommand(context)) ready.run(); });
-            short[] samples = new short[1600];
             long lastRead = SystemClock.elapsedRealtime();
             long deadline = lastRead + (segments != null ? ConversationMic.LIMIT_MS : trial == null ? 12000 : 7000);
             int segmentSamples = 0;
-            JSONObject openResult = null;
+            InputContinuity input = new InputContinuity();
+            long latestEnd = lastRead + 18_000;
+            boolean heardSpeech = false;
             long lastPreview = 0;
             long nextLockCheck = 0;
             String preview = "";
             while (!cancelled && !stopRequested && SystemClock.elapsedRealtime() < deadline) {
                 if (SystemClock.elapsedRealtime() >= nextLockCheck) {
-                    if (!WakeService.canHearCommand(context)) return "";
+                    if (!captureAllowed()) return "";
+                    // Abort a silenced stream instead of treating a call, privacy switch,
+                    // or microphone takeover as the end of a partial instruction.
+                    if (mic.silenced()) {
+                        signalFailure = R.string.mic_interrupted;
+                        return "";
+                    }
                     nextLockCheck = SystemClock.elapsedRealtime() + 200;
                 }
                 int count = mic.read(samples, 0, samples.length, AudioRecord.READ_NON_BLOCKING);
-                if (count < 0) throw new IllegalStateException("AudioRecord read: " + count);
+                if (count < 0) {
+                    if (speech != null) signalFailure = R.string.mic_interrupted;
+                    throw new IllegalStateException("AudioRecord read: " + count);
+                }
                 if (count == 0) {
-                    if (WakeStream.stalled(lastRead, SystemClock.elapsedRealtime()))
+                    if (InputContinuity.stalled(lastRead, SystemClock.elapsedRealtime())) {
+                        if (speech != null) signalFailure = R.string.mic_interrupted;
                         throw new IllegalStateException("Microphone stalled");
-                    Thread.sleep(20);
+                    }
+                    Thread.sleep(speech != null ? speech.nextReadDelayMs() : 20);
                     continue;
                 }
                 lastRead = SystemClock.elapsedRealtime();
@@ -196,13 +294,76 @@ final class OfflineVoiceInput {
                 } else {
                     segmentSamples += count;
                 }
-                if (appOpener != null && appOpener.acceptWaveForm(samples, count)) {
-                    JSONObject segment = new JSONObject(appOpener.getResult());
-                    if (!segment.optString("text").trim().isEmpty()) openResult = segment;
+                // The restricted decoder can endpoint earlier. Finalize it only at the
+                // unrestricted endpoint, so an early app name cannot replace a longer request.
+                if (speech != null) {
+                    // The two decoders may each take seconds on a slow phone. Keep
+                    // reading the microphone until the whole turn has been captured.
+                    input.observe(samples, count);
+                    int previous = speech.revision();
+                    speech.append(samples, count);
+                    if (speech.revision() > previous) lastVoice = lastRead;
+                    if (!heardSpeech && speech.hasSpeech()) {
+                        heardSpeech = true;
+                        deadline = Math.min(latestEnd, lastRead + 12_000);
+                    }
+                    if (pending != null && !pending.current(speech)) {
+                        pending.discard();
+                        pending = null;
+                        if (!preview.isEmpty()) {
+                            preview = "";
+                            showDraft("");
+                        }
+                    }
+                    if (recognizer == null && pending == null && speech.canDecode()) {
+                        pending = new CommandDecoders.Attempt(context, speech);
+                    }
+                    if (!speech.ended()) {
+                        if (pending != null && partial != null && preview.isEmpty()
+                                && lastRead - lastVoice >= 500 && lastRead - lastPreview >= 90) {
+                            lastPreview = lastRead;
+                            String draft = pending.preview();
+                            if (draft != null && !draft.isBlank() && draft.length() <= 120
+                                    && !SensitiveData.privateQuery(draft)) {
+                                preview = draft;
+                                showDraft(draft);
+                            }
+                        }
+                        continue;
+                    }
+                    previewRevision++;
+                    if (mic.silenced()) {
+                        signalFailure = R.string.mic_interrupted;
+                        return "";
+                    }
+                    mic.stop();
+                    if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
+                    if (partial != null) handler.post(() -> {
+                        if (!cancelled && !stopRequested && WakeService.canHearCommand(context))
+                            partial.accept(context.getString(R.string.voice_processing));
+                    });
+                    if (recognizer == null) {
+                        if (pending == null) return "";
+                        long start = SystemClock.elapsedRealtime();
+                        try {
+                            return pending.result(speech, this::captureAllowed,
+                                    review != null, () -> needsReview = true);
+                        } finally {
+                            if (BuildConfig.DEBUG) Log.d("JoviVoice", "endpointMs=" + (start - lastVoice)
+                                    + " waitMs=" + (SystemClock.elapsedRealtime() - start));
+                        }
+                    }
+                    speech.feed(recognizer, hints);
+                } else if (hints != null) {
+                    hints.acceptWaveForm(samples, count);
                 }
-                boolean endpoint = recognizer.acceptWaveForm(samples, count);
+                if (defaults != null && defaults.acceptWaveForm(samples, count)) {
+                    JSONObject result = new JSONObject(defaults.getResult());
+                    if (fallback.detected(result)) return result.optString("text");
+                }
+                boolean endpoint = speech == null && recognizer.acceptWaveForm(samples, count);
                 // Bound the decoder even if speech never pauses. A reset starts a fresh utterance.
-                if (endpoint || segmentSamples >= 30 * SAMPLE_RATE) {
+                if (endpoint || speech != null || segmentSamples >= 30 * SAMPLE_RATE) {
                     JSONObject segment = new JSONObject(endpoint ? recognizer.getResult() : recognizer.getFinalResult());
                     String text = segment.optString("text").trim();
                     if (segments != null) {
@@ -217,33 +378,69 @@ final class OfflineVoiceInput {
                         continue;
                     }
                     if (!text.isEmpty()) {
-                        mic.stop();
-                        return chooseResult(text, appOpener, openResult);
+                        if (speech == null) {
+                            if (mic.silenced()) throw new CommandMic.Silenced();
+                            mic.stop();
+                        }
+                        if (!appCommands) return text;
+                        if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
+                        double[] scores = scores(segment);
+                        if (hints != null) {
+                            JSONObject suggestion = new JSONObject(hints.getFinalResult());
+                            String candidate = suggestion.optString("text", "").trim();
+                            if (SpeechCommandPolicy.shouldReview(text, scores, candidate, scores(suggestion))) {
+                                needsReview = true;
+                                return candidate;
+                            }
+                        }
+                        return SpeechCommandPolicy.reliable(text, scores) ? SpeechCommandPolicy.normalizeDevicePhrase(text) : "";
                     }
-                    // An empty endpoint must not lend its app name to the next utterance.
-                    openResult = null;
+                    if (speech != null) return "";
+                    if (hints != null) hints.reset();
                 }
                 long now = SystemClock.elapsedRealtime();
-                if (partial != null && now - lastPreview >= 250) {
+                if ((partial != null || (appCommands && !heardSpeech)) && now - lastPreview >= 250) {
                     lastPreview = now;
                     String words = new JSONObject(recognizer.getPartialResult()).optString("partial");
                     if (!words.trim().isEmpty() && !words.equals(preview)) {
+                        // A partial can extend one late-starting turn. It is never executed.
+                        if (appCommands && !heardSpeech) {
+                            heardSpeech = true;
+                            deadline = Math.min(latestEnd, now + 12_000);
+                        }
                         preview = words;
-                        handler.post(() -> {
+                        if (partial != null) handler.post(() -> {
                             if (!cancelled && !stopRequested && WakeService.canHearCommand(context)) partial.accept(words);
                         });
                     }
                 }
             }
-            if (cancelled || trial != null) return "";
+            // A hard time limit is not evidence that the user finished the command.
+            // Do not execute a truncated prefix, e.g. before a correction or negation.
+            if (speech != null && input.emptyStream()) signalFailure = R.string.mic_empty;
+            if (cancelled || trial != null || appCommands) return "";
             // Release audio capture before the potentially expensive last decode.
+            if (mic.silenced()) throw new CommandMic.Silenced();
             mic.stop();
             if ((segments != null && segmentSamples == 0) || !WakeService.canHearCommand(context)) return "";
-            String text = new JSONObject(recognizer.getFinalResult()).optString("text").trim();
-            return chooseResult(text, appOpener, openResult);
+            return new JSONObject(recognizer.getFinalResult()).optString("text").trim();
         } finally {
+            if (BuildConfig.DEBUG && speech != null && !speech.ended() && !cancelled)
+                Log.d("JoviVoice", "incomplete speech=" + speech.hasSpeech() + " elapsedMs="
+                        + (SystemClock.elapsedRealtime() - startedAt));
+            if (pending != null) pending.discard();
+            java.util.Arrays.fill(samples, (short) 0);
+            if (speech != null) speech.reset();
             mic.release();
         }
+    }
+
+    private void showDraft(String text) {
+        int version = ++previewRevision;
+        handler.post(() -> {
+            if (previewRevision == version && !cancelled && !stopRequested && WakeService.canHearCommand(context))
+                partial.accept(text);
+        });
     }
 
     private void publishSegment(String text) {
@@ -257,40 +454,32 @@ final class OfflineVoiceInput {
         });
     }
 
-    private static String chooseResult(String text, Recognizer appOpener, JSONObject completed)
-            throws org.json.JSONException {
-        if (appOpener == null || OPEN_COMMANDS.contains(CommandParser.appCommand(text))) return text;
-        if (!mayUseOpenGrammar(text)) return text;
-
-        JSONObject result = completed == null ? new JSONObject(appOpener.getFinalResult()) : completed;
-        String candidate = result.optString("text");
-        if (!OPEN_COMMANDS.contains(CommandParser.appCommand(candidate))) return text;
-
-        var details = result.optJSONArray("result");
-        if (details == null || details.length() == 0) return text;
-        double total = 0;
-        for (int i = 0; i < details.length(); i++) {
-            double confidence = details.getJSONObject(i).optDouble("conf", 0);
-            if (!(confidence >= 0.6 && confidence <= 1)) return text;
-            total += confidence;
+    static double[] scores(JSONObject segment) {
+        var details = segment.optJSONArray("result");
+        if (details == null) return new double[0];
+        double[] scores = new double[details.length()];
+        for (int i = 0; i < scores.length; i++) {
+            JSONObject word = details.optJSONObject(i);
+            scores[i] = word == null ? Double.NaN : word.optDouble("conf", Double.NaN);
         }
-        return total / details.length() >= 0.8 ? candidate : text;
+        return scores;
     }
 
     static boolean mayUseOpenGrammar(String text) {
         return switch (CommandParser.command(text)) {
-            case "", "mở", "mở ứng dụng", "vào", "vào ứng dụng", "open", "open the app" -> true;
+            case "mở", "mở ứng dụng", "vào", "vào ứng dụng", "open", "open the app" -> true;
             default -> false;
         };
     }
 
     private void finish(String text, int message) {
-        WakeService.resumeWake();
+        releaseWake();
         if (cancelled) return;
         cancelled = true;
         if (!WakeService.canHearCommand(context)) error.accept(context.getString(R.string.wake_unlock));
         else if (text.isEmpty() && !(delivered && message == R.string.conversation_mic_empty))
             error.accept(context.getString(message));
+        else if (needsReview) review.accept(text);
         else result.accept(text);
     }
 }

@@ -36,12 +36,21 @@ final class GeminiQuestion {
         return answer.split("\\n(?:Nguồn|Sources?)\\s*[:：]", 2)[0].replaceAll("https?://\\S+", "").trim();
     }
 
+    static String localCalendar(Context context, QuestionRoute route) {
+        var locale = context.getResources().getConfiguration().getLocales().get(0);
+        return switch (route) {
+            case TIME -> context.getString(R.string.local_time,
+                    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(LocalDateTime.now()));
+            case DATE -> DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(LocalDateTime.now());
+            default -> throw new IllegalArgumentException();
+        };
+    }
+
     private static QuestionResult answer(Context context, String prompt, WebRequest request) throws Exception {
         var locale = context.getResources().getConfiguration().getLocales().get(0);
-        return switch (QuestionRoute.classify(prompt)) {
-            case TIME -> QuestionResult.message(context.getString(R.string.local_time,
-                    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(LocalDateTime.now())));
-            case DATE -> QuestionResult.message(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(LocalDateTime.now()));
+        var route = QuestionRoute.classify(prompt);
+        return switch (route) {
+            case TIME, DATE -> QuestionResult.message(localCalendar(context, route));
             case INTRO -> QuestionResult.message(AssistantProfile.intro(context));
             case HELP -> QuestionResult.message(context.getString(R.string.local_help));
             case PRIVATE, NONE -> QuestionResult.message(context.getString(R.string.local_not_sent));

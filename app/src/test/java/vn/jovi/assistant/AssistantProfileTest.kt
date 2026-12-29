@@ -20,7 +20,10 @@ class AssistantProfileTest {
     }
     @Test fun supportedNames() {
         val options=WakeAlias.options()
-        assertEquals(30,options.toSet().size)
+        assertEquals(options.size,options.toSet().size)
+        assertTrue(options.size > 30)
+        assertTrue(options.toSet().containsAll(listOf("Luna", "Nova", "Nắng", "Linh")))
+        assertFalse(options.contains("Mây"))
         assertTrue(options.all(WakeAlias::supports))
         assertFalse(WakeAlias.supports("Tên hiển thị"))
         assertTrue(WakeAlias.supports(" LUNA "))

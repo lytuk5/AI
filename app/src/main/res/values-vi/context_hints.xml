@@ -1,0 +1,12 @@
+<resources>
+    <string name="hint_bedtime">Bây giờ là %1$s. Bạn có thể nói “Chuẩn bị đi ngủ” để xem lại âm lượng và báo thức trước khi chạy.</string>
+    <plurals name="hint_study">
+        <item quantity="other">Bạn có thể nói “Hẹn giờ %1$d phút” để tập trung hoặc “Bắt đầu học” để xem lại âm lượng và độ sáng.</item>
+    </plurals>
+    <string name="hint_tomorrow">Ngày mai là %1$s.</string>
+    <string name="hint_agenda">Ngày mai là %1$s. Để xem việc đã lưu trên máy, hãy nói “Mở sổ tay” rồi bấm “%2$s”.</string>
+    <string name="hint_heat_none">Android chưa báo giảm hiệu năng do nhiệt. Nếu thấy máy nóng, hãy tạm dừng ứng dụng nặng và để máy nguội ở nơi thoáng mát.</string>
+    <string name="hint_heat">Android đang giảm hiệu năng do nhiệt. Hãy tạm dừng ứng dụng nặng và để máy nguội ở nơi thoáng mát.</string>
+    <string name="hint_heat_high">Android cảnh báo máy quá nóng. Hãy ngừng sử dụng, làm theo cảnh báo trên máy và để máy nguội ở nơi thoáng mát.</string>
+    <string name="hint_heat_unknown">Mình chưa đọc được trạng thái nhiệt. Nếu thấy máy nóng, hãy tạm dừng ứng dụng nặng và để máy nguội ở nơi thoáng mát.</string>
+</resources>

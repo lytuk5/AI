@@ -18,7 +18,7 @@ final class CommandSession {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern NEGATED = Pattern.compile(
             "^(?:đừng|chớ|không được|khỏi|do not|don['’]t|never|cancel|hủy|huỷ|huy)(?:[ ,.!?:]|$)"
-                    + "|^(?:khong|không|dung) (?:xac nhan|goi|nhan|mo|bam|gui|bat|tat|dat|doc|lam|tim|tra loi|chan|nghe|chay|thuc hien|ghi|them|tao|phan tich|vao|xem|tu dong hoa)\\b");
+                    + "|^(?:khong|không|dung) (?:xac nhan|goi|nhan|mo|phat|chon|bam|gui|bat|tat|dat|doc|lam|tim|tra loi|chan|nghe|chay|thuc hien|ghi|them|tao|phan tich|vao|xem|tu dong hoa)\\b");
     private final ShortDialogue dialogue = new ShortDialogue();
     private final WeatherContext weather = new WeatherContext();
     private final Communication conversation = new Communication();
@@ -48,25 +48,46 @@ final class CommandSession {
         private Action action;
         private String command;
         private long deadline;
+        private boolean videoResult;
 
         void request(String original, long now, Action next) {
             action = next;
             command = original;
             deadline = now + 45_000;
+            videoResult = false;
+        }
+
+        void requestVideoResult(String original, long now, Action next) {
+            request(original, now, next);
+            videoResult = true;
+        }
+
+        private boolean active(long now) {
+            return pending() && now >= deadline - 45_000 && now < deadline;
+        }
+
+        // An edit replaces the reviewed ordinal, never the screen, executor or original deadline.
+        // The caller must show the new request, then wait for a separate explicit confirmation.
+        String reviseVideoResult(String answer, long now) {
+            if (!videoResult || !active(now)) return null;
+            String revised = YouTubeControls.correctedResult(command, answer);
+            if (revised != null) command = revised;
+            return revised;
         }
 
         void clear() {
             action = null;
             command = null;
+            videoResult = false;
         }
 
         boolean pending() { return action != null; }
 
         boolean consume(String answer, long now) {
             String original = command;
-            Action next = action;
+            Action next = active(now) ? action : null;
             clear();
-            if (next == null || now < deadline - 45_000 || now >= deadline || !accepts(answer)) return false;
+            if (next == null || !accepts(answer)) return false;
             next.run(original);
             return true;
         }
@@ -82,7 +103,7 @@ final class CommandSession {
 
     static boolean simpleLaunch(String phrase) {
         return AppCommands.opensApp(phrase) && !DeviceCommands.handles(phrase)
-                && YouTubeControls.resultNumber(CommandParser.command(phrase)) == 0
+                && !YouTubeControls.looksLikeResult(CommandParser.command(phrase))
                 && !YouTubeSearch.recognizes(phrase)
                 && !COMPOUND.matcher(CommandParser.foldAccents(CommandParser.command(phrase))).find();
     }
@@ -110,7 +131,63 @@ final class CommandSession {
     boolean waiting() { return appChoice != null || confirmation.pending() || needsQuery || clockField != null || conversation.hasPending()
             || appLookup.active() || conversation.lookingUp(); }
 
-    long promptTimeout() { return ringing ? CallCommands.RING_TIMEOUT : 45_000L; }
+    long promptTimeout() {
+        if (ringing) return CallCommands.RING_TIMEOUT;
+        if (confirmation.pending()) return Math.max(0L, confirmation.deadline - SystemClock.elapsedRealtime());
+        return 45_000L;
+    }
+
+    boolean hasPanelTopic(long now) {
+        return !waiting() && dialogue.active(now);
+    }
+
+    // No confirmation, dictation, web search, app or screen operations can enter this path.
+    private ShortDialogue.Topic panelTopic(ShortDialogue state, String text, long now) {
+        if (waiting() || text == null || text.length() > MAX_REQUEST || SensitiveData.privateQuery(text)) return null;
+        var phrase = request(text);
+        var command = CommandParser.command(phrase);
+        if (command.isEmpty() || CommandParser.isCancel(command) || negated(command)
+                || orphanConfirmation(command)) return null;
+        return ShortDialogue.topicOf(state.resolve(NaturalPhrases.rewrite(phrase), now));
+    }
+
+    String resolvePanelTopic(String text, long now) {
+        var topic = panelTopic(dialogue.copy(), text, now);
+        return topic == null ? null : topic.query;
+    }
+
+    boolean receivePanelTopic(Context context, String text, Consumer<String> feedback) {
+        long now = SystemClock.elapsedRealtime();
+        if (!hasPanelTopic(now) || !WakeService.canHearCommand(context)) return false;
+        return answerPanelTopic(context, panelTopic(dialogue, text, now), feedback);
+    }
+
+    boolean receiveWakeTopic(Context context, String text, Consumer<String> feedback) {
+        if (waiting() || !WakeQuery.allowed(text) || !WakeQuery.enabled(context)) return false;
+        clear();
+        return answerPanelTopic(context, panelTopic(dialogue, text, SystemClock.elapsedRealtime()), feedback);
+    }
+
+    private boolean answerPanelTopic(Context context, ShortDialogue.Topic topic, Consumer<String> feedback) {
+        if (topic == null) {
+            clear();
+            return false;
+        }
+        var result = readTopic(context, topic);
+        if (!result.success()) clear();
+        feedback.accept(result.message());
+        return true;
+    }
+
+    private static DeviceCommands.Result readTopic(Context context, ShortDialogue.Topic topic) {
+        if (!WakeService.canHearCommand(context)) return DeviceCommands.Result.failed(context, R.string.wake_unlock);
+        return switch (topic) {
+            case TIME -> new DeviceCommands.Result(true, GeminiQuestion.localCalendar(context, QuestionRoute.TIME));
+            case DATE -> new DeviceCommands.Result(true, GeminiQuestion.localCalendar(context, QuestionRoute.DATE));
+            case BATTERY -> DeviceCommands.local(context, new DeviceInput(DeviceInput.Kind.BATTERY, -1));
+            case VOLUME -> DeviceCommands.local(context, new DeviceInput(DeviceInput.Kind.VOLUME_READ, -1));
+        };
+    }
 
     // Strip a courtesy prefix only in a new request. Never rewrite a dictated reply.
     static String request(String text) {
@@ -206,7 +283,10 @@ final class CommandSession {
             return;
         }
         if (confirmation.pending()) {
-            if (!confirmation.consume(text, now)) {
+            String revised = confirmation.reviseVideoResult(text, now);
+            if (revised != null) {
+                ask.accept(context.getString(R.string.action_confirm, revised));
+            } else if (!confirmation.consume(text, now)) {
                 clear();
                 feedback.accept(context.getString(R.string.command_cancelled));
             }
@@ -245,7 +325,17 @@ final class CommandSession {
             }
         } else if (needsQuery) {
             needsQuery = false;
-            text = "tìm video " + CommandParser.stripWakeWord(text) + " trên YouTube";
+            if (SensitiveData.privateQuery(text)) {
+                clear();
+                feedback.accept(context.getString(R.string.action_private_query));
+                return;
+            }
+            text = YouTubeSearch.completeQuery(text);
+            if (text == null) {
+                clear();
+                feedback.accept(context.getString(R.string.intelligence_clarify));
+                return;
+            }
         } else {
             if (text.length() > MAX_REQUEST) {
                 clear();
@@ -269,16 +359,18 @@ final class CommandSession {
                 feedback.accept(AssistantProfile.intro(context));
                 return;
             }
-            var preference = MusicMemory.parse(text);
+            var hint = NaturalPhrases.suggestion(text);
+            if (hint != null) {
+                clear();
+                feedback.accept(hint.reply(context));
+                return;
+            }
+            var preference = PersonalMemory.parse(text);
             if (preference != null) {
                 clear();
-                var genre = MusicMemory.read(context);
-                if (preference.mode() == MusicMemory.Mode.PLAY && genre != null) {
-                    text = genre.query(); // Use the normal confirmation, policy and YouTube flow.
-                } else {
-                    MusicMemory.handle(context, preference, confirmation, now, ask, feedback);
-                    return;
-                }
+                text = PersonalMemory.handle(context, preference, confirmation, now, ask, feedback);
+                if (text == null) return;
+                command = CommandParser.command(text);
             }
             String recall = Recall.query(text);
             if (recall != null) {
@@ -313,6 +405,20 @@ final class CommandSession {
                 } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
                     feedback.accept(context.getString(R.string.intelligence_unavailable));
                 }
+                return;
+            }
+            var sequence = CommandSequence.parse(text);
+            if (sequence != null) {
+                clear();
+                sequence.runOnDevice(context, confirmation, step -> {
+                    if (step.topic() == null) {
+                        dialogue.clear();
+                        return DeviceCommands.local(context, step.change());
+                    }
+                    var result = readTopic(context, step.topic());
+                    if (result.success()) dialogue.resolve(step.topic().query, SystemClock.elapsedRealtime());
+                    return result;
+                }, ask, feedback);
                 return;
             }
             text = dialogue.resolve(NaturalPhrases.rewrite(text), now);
@@ -396,8 +502,13 @@ final class CommandSession {
             feedback.accept(context.getString(R.string.action_screen_protected));
             return;
         }
+        boolean videoResult = false;
         if (call == null && device == null && screen == null && !clock && !ReaderActivity.handles(command)) {
             boolean media = media(text);
+            if (!media && YouTubeControls.looksLikeResult(command)) {
+                feedback.accept(context.getString(R.string.action_youtube_unknown));
+                return;
+            }
             if (media && YouTubeSearch.unsafe(text)) {
                 feedback.accept(context.getString(R.string.action_private_query));
                 return;
@@ -420,6 +531,11 @@ final class CommandSession {
                 feedback.accept(context.getString(R.string.screen_help));
                 return;
             }
+            videoResult = YouTubeControls.resultNumber(command) > 0;
+            if (videoResult && !TikTokService.readyForSearch(context)) {
+                feedback.accept(context.getString(R.string.action_youtube_help));
+                return;
+            }
             if (!media && !HealthCommands.handles(text)) {
                 QuestionRoute route = QuestionRoute.classify(text);
                 if (route == QuestionRoute.PRIVATE) feedback.accept(context.getString(R.string.local_not_sent));
@@ -435,7 +551,7 @@ final class CommandSession {
         ringing = call != null && call.incoming();
         var shown = clock ? java.time.ZonedDateTime.now() : null;
         var chosenAlarm = clock ? ClockInput.requestedAlarm(text) : null;
-        confirmation.request(text, now, confirmed -> {
+        Action dispatch = confirmed -> {
             if (!WakeService.canHearCommand(context)) {
                 clear();
                 feedback.accept(context.getString(R.string.wake_unlock));
@@ -451,7 +567,9 @@ final class CommandSession {
             } else {
                 execute.run(confirmed);
             }
-        });
+        };
+        if (videoResult) confirmation.requestVideoResult(text, now, dispatch);
+        else confirmation.request(text, now, dispatch);
         String summary = clock ? ClockCommands.confirmation(context, text, shown) : text;
         if (device != null && device.kind() == DeviceInput.Kind.DIRECTIONS) {
             summary = context.getString(R.string.directions_confirm, text);

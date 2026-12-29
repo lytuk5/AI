@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="voice_processing">Recognizing speech…</string>
     <string name="voice_preparing">Preparing microphone…</string>
     <string name="listening">Listening…</string>
     <string name="home_settings_show">Show settings</string>
@@ -9,7 +10,7 @@
     <string name="accessibility_button">Open Accessibility settings</string>
     <string name="accessibility_service">Jovi voice control</string>
     <string name="no_sms">No SMS app is available.</string>
-    <string name="opened">App opened.</string>
+    <string name="opened">I asked Android to open the app.</string>
     <string name="unsupported">Heard “%1$s”. Try a supported command.</string>
     <string name="app_missing">App not found.</string>
     <string name="recognizer_missing">Speech recognition is unavailable on this device.</string>
@@ -31,9 +32,9 @@
     <string name="wake_voice_prompt">Jovi is listening. Say a command.</string>
     <string name="wake_close">Close voice panel</string>
     <string name="wake_setup">Set up hands-free calling</string>
-    <string name="wake_accessibility">Enable the Jovi accessibility service to open Jovi by voice.</string>
+
     <string name="wake_title">Jovi wake phrase</string>
-    <string name="wake_waiting">Listening for “Jovi Jovi”</string>
+    <string name="wake_waiting">Listening for “Hey Jovi” or “Jovi ơi”</string>
     <string name="wake_failed">Could not start wake listening.</string>
     <string name="wake_unlock">Unlock your phone to run that command.</string>
     <string name="health_setup">Connect health data</string>
@@ -71,8 +72,8 @@
     <string name="health_settings_failed">Could not open the Health Connect permission screen.</string>
     <string name="health_privacy">Steps, sleep and heart rate are sensitive personal data. Select a metric and agree to view it once on this device. Jovi does not store results. Only tapping Read result aloud uses an offline device voice. People nearby may hear. Revoke access in Health Connect.</string>
     <string name="call_setup">Allow calls after confirmation</string>
-    <string name="wake_screen_off_toggle">Listen for “Jovi Jovi” with the screen off (uses more battery)</string>
-    <string name="wake_screen_off_notification">Listening for “Jovi Jovi”, including with the screen off.</string>
+    <string name="wake_screen_off_toggle">Also listen with the screen off (uses more battery)</string>
+    <string name="wake_screen_off_notification">Listening for the wake phrase even with the screen off.</string>
     <string name="wake_unlock_prompt">Jovi heard you. Unlock your phone to give a command.</string>
     <string name="reader_retry">Try again</string>
     <string name="health_steps_title">Steps today</string>

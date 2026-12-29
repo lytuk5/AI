@@ -12,7 +12,7 @@ OFF = "Tra cứu mạng tắt"
 CHAT = "Trò chuyện AI"
 WEATHER = "Bạn có thể bật tra cứu trên mạng"
 PRIVATE = "Jovi chưa gửi nội dung này"
-ACTION = "Jovi chưa thực hiện thao tác nào"
+ACTION = "chưa thực hiện thao tác nào"
 FORECAST = "Chat AI ngoại tuyến không có dự báo mới"
 
 

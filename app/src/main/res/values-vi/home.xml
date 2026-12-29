@@ -8,7 +8,7 @@
     <string name="example_help">Bạn có thể làm gì?</string>
     <string name="example_timer">Hẹn giờ 5 phút</string>
     <string name="example_draft">Soạn tin nhắn</string>
-    <string name="wake_toggle">Nghe “Jovi Jovi” khi mở khóa</string>
+    <string name="wake_toggle">Bật nghe nền khi đã mở khóa</string>
     <string name="wake_stopped">Đã tắt nghe nền. Bạn vẫn có thể nói hoặc nhập lệnh.</string>
     <string name="online_title">Hỏi đáp</string>
     <string name="online_toggle">Tự tra cứu câu hỏi trên mạng</string>
@@ -19,7 +19,7 @@
     <string name="screen_help">Hãy bật Trợ năng và gọi “Jovi Jovi” ngay trong ứng dụng cần điều khiển.</string>
     <string name="example_search">Trí tuệ nhân tạo là gì?</string>
     <string name="example_battery">Pin còn bao nhiêu?</string>
-    <string name="usage_note">Gọi “Jovi Jovi” sau khi bật nghe nền. Mở khóa để ra lệnh. Jovi có thể mở ứng dụng được phép và trả lời ngay khi bạn hỏi giờ hoặc pin.</string>
+    <string name="usage_note">Bạn có thể gọi “Jovi ơi”, “Hey Jovi” hoặc “Jovi Jovi” khi đang dùng ứng dụng khác. Dừng một nhịp rồi chờ tín hiệu trước khi nói lệnh. Để nói trực tiếp trong khung nổi, hãy bật Trợ năng cho Jovi. Nếu không, hãy chạm thông báo sau khi gọi.</string>
     <string name="local_thinking">Đang xử lý trên thiết bị…</string>
     <string name="call_allowed">Đã cấp quyền danh bạ và gọi điện.</string>
     <string name="call_missing_phone">Đã cho phép đọc danh bạ. Chưa cấp quyền gọi điện.</string>

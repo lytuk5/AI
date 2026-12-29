@@ -20,3 +20,11 @@ app/build-lite-arm64/
 app/build-lite-universal/
 app/build-full-arm64/
 app/build-packages/
+*.lineage
+*.dpapi
+*.idsig
+*.apks
+__pycache__/
+*.pyc
+signing.properties
+keystore.properties

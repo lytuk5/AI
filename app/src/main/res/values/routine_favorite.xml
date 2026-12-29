@@ -1,0 +1,9 @@
+<resources>
+    <string name="favorite_pin">Set as favorite routine</string>
+    <string name="favorite_unpin">Remove from favorites</string>
+    <string name="favorite_hint">Say “Open my favorite routine” to review it. Jovi waits for confirmation before running it.</string>
+    <string name="favorite_missing">No favorite yet. Choose a routine and set it as your favorite.</string>
+    <string name="favorite_removed">Favorite removed. The routine settings are still on this device.</string>
+    <string name="favorite_confirm">Save the settings on this device and open this routine by default? Destinations are never saved. Your previous favorite keeps its own settings.</string>
+    <string name="favorite_saved">Saved “%1$s”. Next time say “Open my favorite routine”.</string>
+</resources>

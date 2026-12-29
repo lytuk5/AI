@@ -1,0 +1,8 @@
+<resources>
+    <string name="voice_interrupt_title">Nói “Dừng lại” khi Jovi đang đọc</string>
+    <string name="voice_interrupt_hint">Trong khung nổi, mic nghe tối đa 12 giây đầu khi đọc câu trả lời. Mặc định chỉ nhận yêu cầu dừng trên máy, không nhận lời xác nhận. Nếu có tiếng vọng, chạm nút dừng.</string>
+    <string name="voice_interrupt_active">Đang đọc · Mic nghe “Dừng lại”</string>
+    <string name="voice_interrupt_new">Ngắt và nói câu khác</string>
+    <string name="voice_interrupt_speaking">Đang đọc câu trả lời</string>
+    <string name="voice_interrupt_prompt">Đang đọc yêu cầu xác nhận</string>
+</resources>

@@ -26,12 +26,14 @@ record DeviceInput(Kind kind, int percent, String destination) {
             "(?:(?:(?:chinh|dat|de) )?am luong(?: da phuong tien)?(?: (?:ve|o muc|thanh|len|xuong))?"
                     + "|tang am luong(?: da phuong tien)? len|giam am luong(?: da phuong tien)? (?:xuong|con)"
                     + "|(?:set (?:the )?)?(?:media )?volume(?: to)?) "
-                    + "([0-9]{1,3}|khong|muoi|(?:hai|ba|bon|nam|sau|bay|tam|chin) muoi|mot tram"
+                    + "([0-9]{1,3}|" + SpokenNumber.UNDER_100 + "|mot tram"
                     + "|zero|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one hundred)"
                     + "(?: ?%| phan tram| percent)?");
 
     private static final Pattern LIGHT = Pattern.compile(
-            "(?:(?:(?:dat|chinh|de|tang|giam) )?do sang(?: man hinh)?(?: len| xuong| ve| con| thanh)?"
+            "(?:(?:(?:dat|chinh|de) )?do sang(?: man hinh)?(?: len| xuong| ve| con| thanh)?"
+                    + "|tang do sang(?: man hinh)?(?: len| ve| thanh)?"
+                    + "|(?:giam|ha) do sang(?: man hinh)?(?: xuong| ve| con| thanh)?"
                     + "|(?:set )?(?:screen )?brightness(?: to)?) (.+)");
 
     private DeviceInput(Kind kind) {
@@ -58,20 +60,21 @@ record DeviceInput(Kind kind, int percent, String destination) {
         var light = LIGHT.matcher(command);
         boolean brightness = light.matches();
         var volume = SET_VOLUME.matcher(brightness ? "volume " + light.group(1) : command);
-        if (volume.matches()) {
+        // “Tăng âm lượng lên không?” is a question. Zero still accepts 0, 0% and “không phần trăm”.
+        if (volume.matches() && !command.endsWith(" khong")) {
             int value = switch (volume.group(1)) {
-                case "khong", "zero" -> 0;
-                case "muoi", "ten" -> 10;
-                case "hai muoi", "twenty" -> 20;
-                case "ba muoi", "thirty" -> 30;
-                case "bon muoi", "forty" -> 40;
-                case "nam muoi", "fifty" -> 50;
-                case "sau muoi", "sixty" -> 60;
-                case "bay muoi", "seventy" -> 70;
-                case "tam muoi", "eighty" -> 80;
-                case "chin muoi", "ninety" -> 90;
+                case "zero" -> 0;
+                case "ten" -> 10;
+                case "twenty" -> 20;
+                case "thirty" -> 30;
+                case "forty" -> 40;
+                case "fifty" -> 50;
+                case "sixty" -> 60;
+                case "seventy" -> 70;
+                case "eighty" -> 80;
+                case "ninety" -> 90;
                 case "mot tram", "one hundred" -> 100;
-                default -> Integer.parseInt(volume.group(1));
+                default -> SpokenNumber.parse(volume.group(1));
             };
             if (brightness) return value >= 5 && value <= 100
                     ? new DeviceInput(Kind.BRIGHTNESS_SET, value) : new DeviceInput(Kind.INVALID_BRIGHTNESS);

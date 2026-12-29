@@ -6,9 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 
-internal enum class AiIssue { MISSING, SPACE, DEVICE, SHORTEN, ENGINE, EMPTY, STOPPED, TIMEOUT }
+internal enum class AiIssue { MISSING, SPACE, MEMORY, THERMAL, DEVICE, SHORTEN, ENGINE, EMPTY, STOPPED, TIMEOUT }
 
 internal class AiChatState(app: Application) : AndroidViewModel(app) {
+    private val assistant = AssistantProfile.clean(AssistantProfile.name(app)).ifBlank { "Jovi" }
     var draft by mutableStateOf("")
         private set
     var history by mutableStateOf(emptyList<AiExchange>())
@@ -26,11 +27,21 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
     val canSend get() = !busy && !pack.working && AiPrompt.hasQuestion(draft)
 
     fun changeContext(enabled: Boolean) {
-        if (!busy) useContext = enabled
+        if (busy || enabled == useContext) return
+        useContext = enabled
+        if (!enabled) {
+            history = AiPrompt.forgetContext(history)
+            releaseModel()
+        }
     }
     private var job: Job? = null
-    private var idle: Job? = null
+    private var session = AiModelSession()
     private var sequence = 0L
+
+    fun releaseModel() {
+        LocalLanguageModel.release(session)
+        session = AiModelSession()
+    }
 
     fun edit(text: String) {
         if (busy) return
@@ -43,26 +54,31 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         val id = ++sequence
         val question = draft.trim()
         val remember = useContext
-        val context = if (remember) history else emptyList()
-        idle?.cancel()
+        val context = history
+        val owner = session
         pending = question
         draft = ""
         error = null
         partial = ""
         job = viewModelScope.launch {
             try {
-                val notice = QuickAnswer.reply(question, vi) ?: AiPrompt.capabilityReply(question, vi)
+                val notice = withContext(Dispatchers.Default) {
+                    QuickAnswer.reply(question, vi) ?: AiPrompt.capabilityReply(question, vi, assistant)
+                }
                 val answer = if (notice != null) AiExchange(question, notice) else withTimeout(180_000L) {
-                    withContext(Dispatchers.Default) {
-                        LocalLanguageModel.answer(getApplication(),context,question,vi) {
-                            withContext(Dispatchers.Main) { if (id == sequence) partial = it }
-                        }
+                    streamReply({ if (id == sequence) partial = it }) { update ->
+                        LocalLanguageModel.answer(getApplication(), owner, context, question, vi, remember, update)
                     }
                 }
                 if (id == sequence) {
                     // Keep device limitations out of generative prompts.
-                    history = history.takeLast(19) + answer.copy(useAsContext = remember && notice == null)
-                    if (notice == null) pack.ready()
+                    val next = withContext(Dispatchers.Default) {
+                        AiPrompt.record(context, answer, remember && notice == null)
+                    }
+                    if (id == sequence) {
+                        history = next
+                        if (notice == null) pack.ready()
+                    }
                 }
             } catch (_: TimeoutCancellationException) {
                 if (id == sequence) error = AiIssue.TIMEOUT
@@ -73,6 +89,8 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
                 if (id == sequence) error = when (e) {
                     is MissingModel -> AiIssue.MISSING.also { pack.missing() }
                     is StorageLimit -> AiIssue.SPACE
+                    is ThermalLimit -> AiIssue.THERMAL
+                    is MemoryLimit, is OutOfMemoryError -> AiIssue.MEMORY
                     is CpuLimit, is LinkageError -> AiIssue.DEVICE
                     is PromptLimit -> AiIssue.SHORTEN
                     is EmptyReply -> AiIssue.EMPTY
@@ -84,28 +102,26 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
                     if (error!=null) draft = question
                     pending = ""
                     partial = ""
-                    idle = viewModelScope.launch(Dispatchers.IO) {
-                        delay(60_000)
-                        LocalLanguageModel.release()
-                    }
                 }
             }
         }
     }
 
-    fun stop() {
+    fun stop() = stopTurn(AiIssue.STOPPED)
+
+    fun memoryCritical() = stopTurn(AiIssue.MEMORY)
+
+    private fun stopTurn(reason: AiIssue) {
         sequence++
         job?.cancel()
-        idle?.cancel()
         job = null
-        idle = null
         if (busy) {
             draft = pending
-            error = AiIssue.STOPPED
+            error = reason
         }
         pending = ""
         partial = ""
-        CoroutineScope(Dispatchers.IO).launch { LocalLanguageModel.release() }
+        releaseModel()
     }
     fun reset() {
         stop()

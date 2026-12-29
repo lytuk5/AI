@@ -1,0 +1,70 @@
+// Pinned downloads are only needed on the build machine.
+def release = 'sherpa-onnx-zipformer-vi-int8-2025-04-20'
+def aar = 'sherpa-onnx-static-link-onnxruntime-1.12.39.aar'
+def downloads = [
+    [aar, 'v1.12.39', 'fc2264f9c1bd287ab3a645a8f4941581ba55b110db082f65ba1fe0b6028dc471'],
+    [release + '.tar.bz2', 'asr-models', '48d0fdc9b3515eb9b00c4dfec2883207ee5ebe5c95b1959e7afce87fc3391938']
+]
+def cache = layout.projectDirectory.dir('build/speech-downloads')
+def target = layout.projectDirectory.dir('build/vietnamese-speech')
+def prepare = tasks.register('prepareVietnameseSpeech') {
+    inputs.property('pinnedFiles', downloads)
+    outputs.dir(target)
+    doLast {
+        def valid = { file, hash ->
+            if (!file.isFile()) return false
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            file.withInputStream { stream ->
+                byte[] buffer = new byte[262144]
+                int n
+                while ((n = stream.read(buffer)) != -1) digest.update(buffer, 0, n)
+            }
+            digest.digest().encodeHex().toString() == hash
+        }
+        cache.asFile.mkdirs()
+        downloads.each { name, tag, hash ->
+            def file = cache.file(name).asFile
+            if (valid(file, hash)) return
+            def temp = File.createTempFile('speech-', '.part', cache.asFile)
+            try {
+                def url = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/' + tag + '/' + name
+                def conn = URI.create(url).toURL().openConnection()
+                conn.connectTimeout = 25000
+                conn.readTimeout = 120000
+                conn.inputStream.withCloseable { source -> temp.withOutputStream { source.transferTo(it) } }
+                if (!valid(temp, hash)) throw new GradleException('SHA-256 mismatch for ' + name)
+                java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                temp.delete()
+            }
+        }
+        target.asFile.mkdirs()
+        // Avoid duplicate native runtime libraries provided by local-model.gradle.
+        new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(
+                target.file('sherpa.aar').asFile))).withCloseable { out ->
+            new java.util.zip.ZipFile(cache.file(aar).asFile).withCloseable { zip ->
+                zip.entries().each { entry ->
+                    if (!entry.isDirectory() && !entry.name.endsWith('/libonnxruntime.so')) {
+                        def item = new java.util.zip.ZipEntry(entry.name)
+                        item.time = 0L
+                        out.putNextEntry(item)
+                        zip.getInputStream(entry).withCloseable { it.transferTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
+        }
+        project.sync {
+            from project.tarTree(project.resources.bzip2(cache.file(release + '.tar.bz2').asFile))
+            include release + '/*.onnx', release + '/tokens.txt'
+            eachFile { entry -> entry.path = entry.name }
+            includeEmptyDirs = false
+            into target.dir('assets/vi-asr').asFile
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(prepare) }
+android.sourceSets.main.assets.srcDir(target.dir('assets').asFile)
+dependencies {
+    implementation files(target.file('sherpa.aar').asFile).builtBy(prepare)
+}

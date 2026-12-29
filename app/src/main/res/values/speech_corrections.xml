@@ -1,0 +1,26 @@
+<resources>
+    <string name="correction_title">Voice corrections</string>
+    <string name="correction_enable">Use my corrections</string>
+    <string name="correction_info">Save corrections on this device for questions about battery, volume, time and date. Limit of %1$d. The whole phrase must match. Audio is never saved. Turning corrections off keeps your list.</string>
+    <string name="correction_how">Use Add or enable voice review on the home screen. Edit a misheard question, then select Remember before continuing. When settings are locked, add corrections here.</string>
+    <string name="correction_empty">No corrections saved.</string>
+    <string name="correction_count">Saved on this phone · %1$d/%2$d</string>
+    <string name="correction_add">Add a correction</string>
+    <string name="correction_edit">Edit correction</string>
+    <string name="correction_save">Save</string>
+    <string name="correction_heard">Phrase the microphone heard</string>
+    <string name="correction_example">Example — what is my batter level</string>
+    <string name="correction_instead">Understand this as</string>
+    <string name="correction_pick">Choose a question</string>
+    <string name="correction_invalid">Use a short misheard question about battery, volume, time or date. Leave out names, numbers and actions.</string>
+    <string name="correction_same">Enter a different phrase to correct.</string>
+    <string name="correction_exists">That phrase already exists. Edit it in the list.</string>
+    <string name="correction_full">The list is full. Forget a correction to add another.</string>
+    <string name="correction_forget">Forget</string>
+    <string name="correction_clear">Forget all</string>
+    <string name="correction_clear_confirm">Delete all saved voice corrections from this phone?</string>
+    <string name="correction_pair">%1$s\n→ %2$s</string>
+    <string name="correction_original">Use saved correction · %1$s</string>
+    <string name="correction_remember">Remember on this phone · %1$s</string>
+    <string name="correction_saved">Voice correction saved on this phone.</string>
+</resources>

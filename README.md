@@ -1,17 +1,50 @@
-# Jovi 3.0.0-beta.11
+# Jovi 3.0.0-beta.25
 
-Ứng dụng trợ lý Android 10 trở lên, mã phiên bản 38. Dùng **Trang chủ** để ra lệnh và **Trò chuyện AI trên máy** để hỏi đáp bằng văn bản. Chat AI không tự gọi điện, gửi tin nhắn hoặc điều khiển điện thoại. Các bộ cài thử nghiệm dùng chữ ký debug. Chỉ chọn một bản.
+Jovi là trợ lý giọng nói cho Android 10 trở lên. Bản thử nghiệm mã 52 bổ sung các thay đổi từ Beta 19 đến Beta 25. Dùng Trang chủ để ra lệnh, dùng Trò chuyện AI trên máy để hỏi đáp. Tra cứu mạng, ghi nhớ sở thích, nghe nền và sửa lời khi đang đọc đều cần người dùng bật.
+
+## Những điểm cần thử
+
+| Phiên bản | Thay đổi | Thử trên máy |
+| --- | --- | --- |
+| Beta 19 | Lọc tiếng động ngắn, điều chỉnh theo tiếng nền đều và thử lại khi mic bị chiếm. So sánh hai kết quả nhận dạng khi có khác biệt quan trọng. | Sau khi kết thúc cuộc gọi, kiểm tra trạng thái mic trước khi gọi “Jovi ơi”. |
+| Beta 20 | Gợi ý theo ngữ cảnh đi ngủ, học tập, máy nóng và ngày mai. | Hỏi “Mình muốn học 45 phút”. Gợi ý về ngày mai chỉ cho biết thứ, ngày và cách xem Sổ tay. |
+| Beta 21 | Ghi nhớ thể loại nhạc và mức âm lượng sau khi xác nhận. | Chạm bút chì trên Trang chủ, bật **Ghi nhớ sở thích**, sau đó nói “Ghi nhớ âm lượng 35 phần trăm”. Tắt tính năng để xóa cả hai lựa chọn. |
+| Beta 22 | Hỏi tiếp và sửa ý trong lúc Jovi đang đọc trong khung nổi. | Bật hỏi tiếp, ngắt lời và đổi yêu cầu. Thử “Ý mình là âm lượng”. Mỗi lượt sửa dùng một trong hai lượt hỏi tiếp. |
+| Beta 23 | Hiểu thêm tên ứng dụng, tìm và chọn video YouTube, kiểm tra quyền trước khi chạy kịch bản. | Thử “Xem pin rồi cho mình biết giờ”. Khi có lỗi Jovi dừng tại bước đó. Các bước đã chạy vẫn có hiệu lực. |
+| Beta 24 | Biểu đồ mức mic khi đang nghe, bố cục màn hình rộng và chuyển nhanh đến mục cài đặt. Chat AI giảm tải khi thiếu bộ nhớ, nóng hoặc tiết kiệm pin. | Khi Android báo quá nóng, hãy chờ máy nguội rồi gửi lại câu hỏi được giữ trong ô nhập. |
+| Beta 25 | Lọc mã và số bị tách thành nhiều tin nhắn, đường dẫn chứa thông tin đăng nhập và thao tác nhạy cảm. | Kiểm tra lại người nhận và nội dung. Khi mic, câu lệnh hoặc quyền chưa rõ, dùng nút trên màn hình. |
+
+Câu “như hôm qua” cần nêu rõ nhạc hoặc âm lượng và cần lựa chọn đã lưu đúng ngày hôm qua. Chức năng sửa ý bằng giọng chỉ áp dụng cho giờ, ngày, pin và âm lượng. Tính năng nghe liền câu sau tên gọi vẫn đang thử nghiệm. Với lệnh quan trọng, chờ **Đang nghe** rồi mới nói.
+
+## Cài đặt
 
 | Bản | Khi nào nên chọn | Chuẩn bị lần đầu |
 | --- | --- | --- |
 | Full | Muốn cài một APK có sẵn Qwen3, dùng máy ARM64 hoặc x86-64 để chat | Để trống thêm khoảng 560 MB sau khi cài. Jovi chuẩn bị AI khi có câu hỏi cần mô hình. |
-| Lite ARM64 | Điện thoại Android ARM64, muốn cài gói nhẹ khoảng 170 MB | Giờ, ngày, phép tính cơ bản và lệnh Trang chủ có thể dùng trước khi nạp AI. Trò chuyện tự do cần thêm tệp Qwen3. |
+| Lite ARM64 | Điện thoại Android ARM64, muốn cài gói nhẹ khoảng 232 MB | Giờ, ngày, phép tính cơ bản và lệnh Trang chủ có thể dùng trước khi nạp AI. Trò chuyện tự do cần thêm tệp Qwen3. |
+| Lite đa kiến trúc | Dùng máy ảo hoặc chưa rõ kiến trúc CPU, khoảng 335 MB | Hỗ trợ lệnh giọng nói. Nạp Qwen3 riêng để trò chuyện tự do trên thiết bị tương thích. |
 
 **Nạp AI cho Lite**. Chép Jovi-Qwen3-0.6B.onnx vào Tải xuống. Mở **Trò chuyện AI trên máy → Nạp mô hình AI → Chọn tệp**. Chọn tệp 525 MB và đợi thông báo mô hình đã có trên máy. Chừa thêm khoảng 560 MB cho bản sao riêng. Nút bánh răng trong Chat AI cho phép gỡ bản sao này. Jovi giữ nguyên tệp gốc. Nếu máy đã có bản sao đúng từ lần cài trước thì không cần nạp lại. Tệp khác phiên bản sẽ bị từ chối.
 
 **Cập nhật**. Cài đè khi cùng mã gói và chữ ký. Không gỡ bản cũ nếu chưa sao lưu dữ liệu quan trọng. Không cài đồng thời Full và Lite. Ứng dụng không yêu cầu quyền quản lý toàn bộ tệp để chọn mô hình.
 
-### Dựng Beta 11 trên Windows
+### Gọi khi đang dùng ứng dụng khác
+
+1. Chọn tiếng Việt, cấp quyền micro và thông báo, chọn **Bật nghe nền khi đã mở khóa**. Nếu đồng ý cho Jovi đọc và thao tác trên màn hình, bật Trợ năng của Jovi để hiện khung nổi. Bạn cũng có thể dùng thông báo.
+2. Về màn hình chính, nói “Jovi ơi” hoặc gọi tên được hỗ trợ bạn đã chọn. Chờ **Đang nghe** rồi nói “Pin còn bao nhiêu?”. Nếu thấy thông báo **Thử lại mic**, hãy kết thúc cuộc gọi hoặc đóng ứng dụng đang chiếm mic rồi thử lại.
+3. **Nghe cả khi tắt màn hình** tiêu thụ thêm pin và tùy thuộc Android. Mở khóa trước khi ra lệnh. Nếu Android chặn mở khung, hãy chạm thông báo. Sau khi buộc dừng Jovi, mở lại ứng dụng để khởi động nghe nền.
+4. **Gọi và nói lệnh trong một câu** đang thử nghiệm, mặc định tắt. Cần Trợ năng, thiết bị 64 bit đang mở khóa, nhận dạng tiếng Việt trên máy và tắt mic hệ thống cho khung nổi. Thử “Jovi ơi, pin còn bao nhiêu?” hoặc “Jovi ơi, mở Zalo”. Có thể hỏi giờ, ngày, pin hoặc yêu cầu mở một ứng dụng đã được cho phép. Chỉ mở ứng dụng sau khi bạn xác nhận riêng. Khi nghe không rõ, hãy gọi tên rồi chờ khung báo đang nghe.
+5. **Nói “Dừng lại” khi Jovi đang đọc** mặc định tắt. Khi bật, mic trong khung nổi có thể nghe yêu cầu dừng trên máy tối đa 12 giây đầu của câu trả lời. Chức năng này chỉ dừng đọc, không chạy lệnh hoặc xác nhận. Chạm nút dừng khi có tiếng vọng.
+
+### Nói tiếp và đổi ý
+
+Khi đã cấp quyền phù hợp, thử “Mở YouTube”, xác nhận, rồi “Tìm nhạc thư giãn”. Khi thấy trang kết quả, nói “Mở bài thứ hai”. Bạn có thể đổi lựa chọn trước khi xác nhận trong thời hạn 45 giây. Nói “Nhỏ tiếng xuống một chút” để đề nghị giảm âm lượng. Dùng từng lượt riêng và kiểm tra nội dung trên màn hình. Việc chọn kết quả phụ thuộc giao diện YouTube và cây Trợ năng.
+
+Có thể bật **Hỏi tiếp rảnh tay** cho tối đa hai câu hỏi ngắn về pin, âm lượng, giờ và ngày trong khung nổi. Nếu muốn thay đổi mức chờ, vào **Cài đặt → Nhận lệnh bằng giọng nói → Chờ hết câu**. Chọn 1,4 giây nếu nói liền mạch, 1,7 giây để ưu tiên phản hồi khoảng hai giây hoặc 1,95–2,7 giây nếu thường ngập ngừng. Mức chờ này chỉ tính khoảng lặng. Thời gian nhận dạng, xử lý và xác nhận có thể dài hơn.
+
+Xem [kết quả kiểm thử](KIEM-THU.md) và [quyền riêng tư](QUYEN-RIENG-TU.md).
+
+### Dựng Beta 25 trên Windows
 
 Dùng JDK 21, Android SDK 36.1, Build Tools 36.0.0 và Node.js 22 trở lên. Cần Internet lần đầu để lấy thư viện, dữ liệu nhận giọng nói và tệp AI. Bản Lite chỉ lấy tokenizer và thư viện AI cần thiết ở bước dựng. Các lệnh chạy tại thư mục có settings.gradle.
 
@@ -35,6 +68,15 @@ Mỗi lệnh assembleDebug lưu riêng một bản APK trong **app/build-package
 Xem [đội phát triển](.codex/README.md), [kết quả kiểm thử](KIEM-THU.md), [thử giao diện](qa/README.md), [quyền riêng tư](QUYEN-RIENG-TU.md) và [lịch sử thay đổi](CHANGELOG.md).
 
 ## Ghi chú các bản trước
+
+## Jovi 3.0.0 Beta 18 · mã 45
+
+Gói cập nhật tích hợp các thay đổi từ Beta 15 đến Beta 18. Cài một lần để dùng các tính năng dưới đây. Bản thử nghiệm dùng chữ ký debug.
+
+- **Beta 15 · Micro và đánh thức.** Kiểm tra luồng âm thanh trước khi báo sẵn sàng, thử nguồn khác nếu khởi tạo lỗi và bỏ câu bị mất tín hiệu. Hỗ trợ phục hồi nghe nền khi Android cho phép. Khoảng chờ mặc định cho mic tiếng Việt trên máy 64 bit là 1,7 giây. Các mức 1,4, 1,95 và 2,7 giây vẫn dùng được. Máy đã lưu lựa chọn cũ sẽ giữ lựa chọn đó.
+- **Beta 16 · Hiểu ý và hội thoại.** Thử “Nhạc lớn quá”, “Màn hình tối quá” hoặc “Mai 7 giờ nhớ gọi tôi dậy”. Kiểm tra giờ, ngày và thao tác được đề xuất trước khi xác nhận. Nếu ứng dụng Đồng hồ không nhận đúng ngày, Jovi hướng dẫn đặt thủ công. Có thể hỏi lại về giờ, ngày, âm lượng và pin trong 90 giây. Khi Jovi đang đọc trong khung nổi, chạm **Ngắt và nói câu khác** để hủy lượt cũ rồi nói lại.
+- **Beta 17 · Ứng dụng và kịch bản.** Thử “Xem pin rồi cho mình biết giờ” hoặc “Giảm âm lượng xuống 30% rồi mở Zalo”. Chuỗi tối đa ba bước, ứng dụng hoặc cài đặt Bluetooth phải ở cuối. Kiểm tra quyền và xác nhận từng thay đổi. Việc dừng chuỗi không hoàn tác bước đã chạy. Bluetooth mở cài đặt để bạn tự đổi. Có thể đánh dấu một mẫu rồi nói “Mở kịch bản yêu thích” để xem và xác nhận.
+- **Beta 18 · Giao diện, tài nguyên và quyền riêng tư.** Trang chủ phân biệt các trạng thái mic và nghe nền. Cài đặt được chia thành sáu nhóm. Chat AI kiểm tra bộ nhớ khả dụng, giảm số lần cập nhật chữ khi bật tiết kiệm pin và giải phóng mô hình sớm hơn. Bổ sung lọc mã nhạy cảm, kiểm tra người nhận, lịch sử và thao tác xác nhận. Mức tiết kiệm pin và RAM thực tế cần đo trên điện thoại.
 
 ## Beta 9 · Bảo mật và API
 
@@ -99,7 +141,7 @@ Jovi là trợ lý tiếng Việt và tiếng Anh cho Android 10 trở lên. B�
 
 ## Dùng thử bản 3.0
 
-- Mở Jovi lần đầu, nhập tên trợ lý rồi nhấn **Bắt đầu**. Vào **Cài đặt → Tên, ảnh đại diện và giao diện** để đổi tên, chọn cách xưng hô, ảnh đại diện, màu sắc và giao diện. Nhấn **Lưu thay đổi**. Hỏi “Bạn tên gì?” để kiểm tra. Tên ứng dụng trên điện thoại vẫn là Jovi.
+- Mở Jovi lần đầu, nhập tên trợ lý rồi nhấn **Bắt đầu**. Vào **Cài đặt → Đổi tên trợ lý, ảnh đại diện và giao diện** để đổi tên, chọn cách xưng hô, ảnh đại diện, màu sắc và giao diện. Nhấn **Lưu tên trợ lý**. Hỏi “Bạn tên gì?” để kiểm tra. Tên ứng dụng trên điện thoại vẫn là Jovi.
 - Muốn gọi bằng tên, chọn **Chọn tên hỗ trợ đánh thức** khi đặt tên. Lưu tên rồi vào **Cài đặt → Câu đánh thức và giọng nói → Thử gọi**. Có thể thử “Hey Luna” nếu đã chọn Luna. Cho phép nhận tên và bật nghe nền khi cần. “Jovi Jovi” luôn là câu dự phòng khi đang nghe nền. Đổi tên sẽ bỏ lựa chọn đánh thức cũ.
 - **Hội thoại** có nút đọc lại, sửa lệnh và lịch sử. Tra cứu mạng và lưu hỏi đáp là hai lựa chọn riêng, ban đầu đều tắt khi cài mới. Bật lưu ở màn hình cá nhân hóa. Chỉ các câu trả lời mạng thành công có nguồn và qua bộ lọc riêng tư mới đủ điều kiện lưu. Vào lịch sử để xóa từng mục hoặc xóa tất cả.
 - **Tiện ích → Sổ tay** để thêm ghi chú, việc cần làm và lịch lặp. Chọn ngày, kiểm tra giờ và bật quyền thông báo khi cần. Android có thể báo trễ trong chế độ tiết kiệm pin. Hãy dùng báo thức hệ thống cho lịch quan trọng.
@@ -111,7 +153,7 @@ Xem [báo cáo kiểm thử và phần còn lại](KIEM-THU.md) cùng [thông ti
 
 ## Nhận lệnh tiếng Việt và tiếng Anh
 
-Trong **Cài đặt → Ngôn ngữ nhận lệnh**, chọn **Tiếng Việt**, **English (US)** hoặc dùng ngôn ngữ của Jovi. Nút **Chạm để nói** dùng một trong hai mô hình Vosk có sẵn. Gói tiếng Anh dùng chung tệp với bộ nghe từ khóa. Hãy chọn một ngôn ngữ cho mỗi lượt nói. Giọng đọc và ngôn ngữ giao diện do Android quản lý riêng.
+Trong **Cài đặt → Ngôn ngữ nhận lệnh**, chọn **Tiếng Việt**, **English (US)** hoặc dùng ngôn ngữ của Jovi. Với tiếng Việt trên máy 64 bit, nút **Chạm để nói** kết hợp Vosk với Zipformer chạy ngay trên máy. Nếu chỉ Zipformer chép được câu sau khoảng lặng, Jovi hiển thị câu để bạn sửa, gửi hoặc hủy. Gói tiếng Anh dùng chung tệp với bộ nghe từ khóa. Hãy chọn một ngôn ngữ cho mỗi lượt nói. Giọng đọc và ngôn ngữ giao diện do Android quản lý riêng.
 
 - Thử “Bạn mở Spotify giúp mình với”, “Mở phây búc”, “Could you open Instagram please?” hoặc “Giảm tiếng xuống xíu”.
 - Cấp quyền mở cho ứng dụng mới trong **Quyền truy cập ứng dụng**. Nếu tên dễ bị nhận sai, vào **Biệt danh ứng dụng**, chọn ứng dụng và lưu một tên ngắn. Để trống và lưu để xóa. Biệt danh gắn với lần cài đặt ứng dụng trên máy.
@@ -134,13 +176,16 @@ Bản APK tiêu chuẩn không có địa chỉ máy chủ Gemini. Để thử t
 
 1. Cài APK trên máy Android của bạn rồi mở **Jovi → Cài đặt**. Nếu Android báo xung đột chữ ký với bản cũ, hãy giữ dữ liệu và kiểm tra nguồn bản cũ trước khi quyết định gỡ.
 2. Trong **Quyền truy cập ứng dụng**, kiểm tra danh sách. Bỏ chọn các ứng dụng riêng tư và mọi ứng dụng tài chính còn hiển thị. Nhấn **Lưu**. Tiếp theo, vào **Quyền đọc và điều khiển**. Chọn từng nhóm quyền, đánh dấu ứng dụng cần dùng và lưu. Khi nâng cấp từ 1.6.0, hãy cấp lại các quyền chi tiết này.
-3. Bật **Nghe “Jovi Jovi” khi mở khóa**. Cho phép micrô, thông báo và bật **Điều khiển giọng nói Jovi** trong Trợ năng Android. Quyền Trợ năng cho phép đọc nội dung và thao tác trên cửa sổ ứng dụng nên chỉ cấp cho bản bạn tin cậy.
-4. Muốn gọi lúc màn hình tắt, bật thêm **Nghe “Jovi Jovi” khi tắt màn hình**. Quay lại Jovi và kiểm tra thông báo nghe nền. Lần đầu cần chờ giải nén mô hình.
-5. Về màn hình chính. Nói **“Jovi Jovi”**, đợi khung ở góc trên hiện **Đang nghe…** rồi nói **“Mở Đồng hồ”**. Thử **“Pin còn bao nhiêu?”** để nghe kết quả ngay. Nói **“Hẹn giờ”**, đợi Jovi hỏi thời lượng, nói **“2 phút 30 giây”** rồi chọn **“Hủy”** để thử mà không đặt hẹn giờ.
+3. Chọn **Tiếng Việt** cho mic. Ở Trang chủ, chạm **Chạm để nói**, chờ **Đang nghe…** rồi nói “Bây giờ là mấy giờ?”. Nếu muốn sửa câu trước khi gửi, bật **Xem và sửa câu mic nghe được trước khi gửi ở Trang chủ** trong Cài đặt.
+4. Để đổi tên, chạm biểu tượng bút chì ở Trang chủ. Chọn tên hỗ trợ câu gọi nếu muốn đánh thức bằng tên đó. Dùng **Thử gọi** trong **Câu đánh thức và giọng nói** để kiểm tra. Tên hiển thị tự nhập có thể chỉ dùng để hiển thị.
+5. Bật **Bật nghe nền khi đã mở khóa** trong Cài đặt và cấp quyền micro cùng thông báo. Để nhận lệnh trong khung nổi, bật dịch vụ Trợ năng của Jovi trong Cài đặt Android nếu bạn tin cậy ứng dụng. Dịch vụ có thể đọc nội dung và thao tác trên màn hình.
+6. Về màn hình chính Android, giữ máy mở khóa và gọi riêng **“Giô vi ơi”** hoặc **“Giô vi Giô vi”**. Đợi khung nổi báo **Đang nghe…**, rồi nói lệnh. Nếu không bật Trợ năng hoặc khung nổi không mở được, chạm thông báo **Jovi đã nghe bạn gọi** trong 30 giây. Khi báo tín hiệu mic quá thấp, kiểm tra công tắc micro của Android và đóng ứng dụng khác đang thu âm.
+7. Với tiếng Việt trên máy 64 bit, theo mặc định Jovi đợi khoảng 1,7 giây im lặng sau khi bạn nói xong. Nếu bạn nói tiếp trước mốc này, Jovi xử lý lại câu đầy đủ. Thời gian trả lời còn phụ thuộc vào tốc độ máy, kiểm tra chéo và bước xác nhận.
+8. Để nghe câu gọi khi màn hình tắt, bật **Nghe cả khi tắt màn hình (tốn pin hơn)**.
 
 Khi máy khóa, Jovi chỉ nghe từ khóa trên thiết bị. Android yêu cầu mở khóa trước khi nhận lệnh. Nghe nền dùng pin và có thể bị gián đoạn khi ứng dụng khác dùng mic, quyền bị thu hồi hoặc hệ thống tiết kiệm pin. Chọn **Tắt nghe nền** trên thông báo để dừng. Sau khi khởi động lại hoặc cập nhật, chạm thông báo nhắc hoặc mở Jovi để tiếp tục. Điện thoại đã tắt nguồn không thể chạy Jovi.
 
-Khung nổi thử dùng dịch vụ nhận dạng của Android rồi có thể chuyển sang Vosk theo gói nhận lệnh đã chọn. Dịch vụ nhận dạng hệ thống có thể dùng mạng tùy thiết bị. Muốn đọc kết quả thành tiếng, cài giọng đọc ngoại tuyến phù hợp với ngôn ngữ đã chọn.
+Mặc định, Jovi nghe lệnh trên máy. Khung nổi chỉ dùng dịch vụ nhận dạng Android có thể gửi âm thanh qua mạng nếu bạn bật tùy chọn tương ứng. Để đọc kết quả thành tiếng, hãy cài giọng đọc ngoại tuyến phù hợp.
 
 ## Cấp đúng quyền cho từng ứng dụng
 

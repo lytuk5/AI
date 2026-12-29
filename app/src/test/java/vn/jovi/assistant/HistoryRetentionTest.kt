@@ -22,4 +22,14 @@ class HistoryRetentionTest {
         assertEquals(rows.drop(11), ChatStore.recent(rows, now))
         assertEquals("Nova", rows.first().speaker)
     }
+
+    @Test fun archiveRechecksLegacyRowsAndKeepsThePublicOnes() {
+        val source = "\n\nNguồn: Hà Nội https://vi.wikipedia.org/?curid=12345678"
+        val row = Turn("Hà Nội ở đâu?", "Hà Nội thuộc Việt Nam.$source", now - 1)
+        val next = row.copy(time = now)
+        val legacy = listOf(row, row.copy(question = "Mã mở khóa là gì?"),
+            row.copy(answer = "Backup code$source"), row.copy(answer = "Không có kết quả"),
+            row.copy(time = now + 1), next)
+        assertEquals(listOf(row, next), ChatStore.archiveRows(legacy, now))
+    }
 }

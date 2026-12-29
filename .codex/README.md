@@ -1,4 +1,4 @@
-# Đội phát triển Jovi trong Codex
+# Đội phát triển Jovi gồm 15 trợ lý trong Codex
 
 Mở thư mục gốc chứa `settings.gradle` và `.codex` trong Codex. Khi dự án được tin cậy, bắt đầu một phiên mới. Gọi tên từng thành viên trong yêu cầu để Codex phân công việc. Các thành viên này hỗ trợ phát triển và kiểm thử mã nguồn. Chúng không chạy trên điện thoại sau khi cài APK.
 
@@ -14,6 +14,8 @@ Mở thư mục gốc chứa `settings.gradle` và `.codex` trong Codex. Khi d�
 | [`jovi_backend`](agents/jovi_backend.toml) | Phụ trách dịch vụ Node.js, tích hợp mô hình AI, API tìm kiếm và kiểm thử máy chủ. |
 | [`jovi_qa`](agents/jovi_qa.toml) | Rà soát độc lập về quyền riêng tư, bảo mật, lỗi hồi quy và độ tin cậy trên Android lẫn máy chủ. |
 | [`jovi_local_ai`](agents/jovi_local_ai.toml) | Kiểm tra Chat AI Qwen, chất lượng tiếng Việt và tài nguyên trên thiết bị. |
+| [`jovi_acoustics`](agents/jovi_acoustics.toml) | Kiểm tra chất lượng âm thanh, thời điểm kết thúc câu và độ chính xác khi có tiếng ồn. |
+| [`jovi_accessibility`](agents/jovi_accessibility.toml) | Kiểm tra đánh thức ngoài ứng dụng, thao tác trợ năng và khả năng dùng bằng giọng nói. |
 
 ## Đội pháp lý và chính sách ứng dụng
 

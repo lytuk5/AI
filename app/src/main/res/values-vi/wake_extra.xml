@@ -2,5 +2,5 @@
 <resources>
     <string name="wake_stop_action">Tắt nghe nền</string>
     <string name="wake_resume_title">Jovi đang tạm dừng nghe</string>
-    <string name="wake_resume_message">Mở Jovi để kiểm tra quyền và tiếp tục nghe “Jovi Jovi” trong nền.</string>
+    <string name="wake_resume_message">Mở Jovi để kiểm tra quyền và tiếp tục nghe nền.</string>
 </resources>

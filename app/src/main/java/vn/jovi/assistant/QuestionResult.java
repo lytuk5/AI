@@ -8,7 +8,15 @@ record QuestionResult(String text, boolean archivable) {
     private static final Pattern WIKI = Pattern.compile("https://(?:vi|en)\\.wikipedia\\.org/\\?curid=[1-9][0-9]{0,9}");
     private static final Pattern FORECAST_DATE = Pattern.compile("^([^()\\r\\n]+) \\((\\d{4}-\\d{2}-\\d{2})\\)\\. ");
     private static final Pattern SECRET_PARAMETER = Pattern.compile(
-            "(?i)(?:[?#&;]|%26)(?:access_token|auth|token|key|signature|session|secret|password|code)(?:=|%3d)");
+            "(?i)(?:[?#&;]|%26)(?:access_token|auth|token|key|sig|signature|session|secret|password|code)(?:=|%3d)");
+    private static final Pattern NESTED_ESCAPE = Pattern.compile("%[a-fA-F0-9]{2}");
+
+    @Override public String toString() { return "QuestionResult[redacted]"; }
+
+    // Re-evaluate both fields with today's rules, including entries saved by older versions.
+    static boolean publicHistory(String question, String answer) {
+        return QuestionRoute.classify(question) == QuestionRoute.ONLINE && mayArchive(answer);
+    }
 
     static QuestionResult message(String text) {
         return new QuestionResult(text, false);
@@ -44,7 +52,8 @@ record QuestionResult(String text, boolean archivable) {
             if (!WIKI.matcher(url).matches()) {
                 try {
                     String value = java.net.URLDecoder.decode(url.substring(8), "UTF-8");
-                    if (SECRET_PARAMETER.matcher(value).find() || SensitiveData.privateQuery(value)) return false;
+                    if (NESTED_ESCAPE.matcher(value).find() || SECRET_PARAMETER.matcher(value).find()
+                            || SensitiveData.privateQuery(value)) return false;
                 } catch (IllegalArgumentException | java.io.UnsupportedEncodingException ex) {
                     return false;
                 }

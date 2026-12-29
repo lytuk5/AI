@@ -15,7 +15,6 @@
     <string name="automation_confirm_reset">Xóa lựa chọn đã lưu của mẫu này và khôi phục mặc định?</string>
     <string name="automation_help">Lưu riêng từng mẫu và xem lại trước mỗi lần chạy. Điểm đến không được lưu trong mẫu.</string>
     <string name="automation_review_hint">Xem lại kịch bản trong Jovi.</string>
-    <string name="automation_partial">Các bước chạy độc lập. Nếu một bước thất bại, các bước khác vẫn chạy. Thay đổi đã thực hiện vẫn có hiệu lực.</string>
     <string name="automation_listener">Điều khiển nhạc cần quyền truy cập thông báo cho Jovi. Quyền này cũng cho phép truy cập nội dung thông báo.</string>
     <string name="automation_no_player">Hãy mở ứng dụng nghe nhạc trước.</string>
     <string name="automation_control">Hãy cho phép Jovi điều khiển ứng dụng nghe nhạc hiện tại.</string>

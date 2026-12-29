@@ -57,7 +57,8 @@ enum QuestionRoute {
         String spoken = CommandParser.stripWakeWord(phrase);
         String command = CommandParser.foldAccents(CommandParser.command(phrase));
         if (command.isEmpty()) return NONE;
-        if (MusicMemory.parse(phrase) != null || Recall.query(phrase) != null) return NONE;
+        if (PersonalMemory.parse(phrase) != null || NaturalPhrases.suggestion(phrase) != null
+                || Recall.query(phrase) != null) return NONE;
         String direct = command.replaceFirst("^(?:cho (?:toi|minh) biet|tell me) ", "");
         if (TIME_QUERY.matcher(direct).matches()) return TIME;
         if (DATE_QUERY.matcher(direct).matches()) return DATE;

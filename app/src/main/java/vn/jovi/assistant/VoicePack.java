@@ -27,14 +27,21 @@ enum VoicePack {
     }
 
     static VoicePack selected(Context c) {
-        var choice = forTag(c.getSharedPreferences("speech_pack", 0).getString("tag", ""));
+        String saved = c.getSharedPreferences("speech_pack", 0).getString("tag", null);
+        return preferred(saved, c.getResources().getConfiguration().getLocales().get(0).getLanguage());
+    }
+
+    // An absent preference is a first run. The explicit empty string means follow the UI.
+    static VoicePack preferred(String saved, String appLanguage) {
+        if (saved == null) return VI;
+        var choice = forTag(saved);
         if (choice != null) return choice;
-        return forTag(c.getResources().getConfiguration().getLocales().get(0).getLanguage()) == VI ? VI : EN;
+        return forTag(appLanguage) == VI ? VI : EN;
     }
 
     static void choose(Activity a, Runnable update) {
         var prefs = a.getSharedPreferences("speech_pack", 0);
-        var saved = forTag(prefs.getString("tag", ""));
+        var saved = forTag(prefs.getString("tag", VI.tag));
         String[] labels = {a.getString(R.string.pack_auto), "Tiếng Việt", "English (US)"};
         new AlertDialog.Builder(a).setTitle(R.string.pack_title)
                 .setSingleChoiceItems(labels, saved == null ? 0 : saved == VI ? 1 : 2, (dialog, which) -> {

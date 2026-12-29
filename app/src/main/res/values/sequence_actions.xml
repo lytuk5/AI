@@ -1,0 +1,10 @@
+<resources>
+    <string name="sequence_launch_review">open %1$s (%2$s)</string>
+    <string name="sequence_limit">No steps ran. The maximum number of steps is %1$d.</string>
+    <string name="sequence_unavailable_step">No steps ran. Complete this action for step %1$d. %2$s. %3$s</string>
+    <string name="sequence_failed_step">I stopped at step %1$d of %2$d. %3$s</string>
+    <string name="sequence_target_changed">The app changed. Please ask again so I can check it.</string>
+    <string name="sequence_ambiguous_app">There are multiple ways to open this app. Please ask to open it separately.</string>
+    <string name="sequence_bluetooth_manual">I opened Settings. Find Bluetooth and use its switch there.</string>
+    <string name="sequence_volume_limited">Android did not apply the requested volume. Media volume is %1$d%%.</string>
+</resources>

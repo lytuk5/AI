@@ -2,5 +2,5 @@
 <resources>
     <string name="wake_stop_action">Stop listening</string>
     <string name="wake_resume_title">Jovi is not listening</string>
-    <string name="wake_resume_message">Open Jovi to check permissions and resume hands-free listening.</string>
+    <string name="wake_resume_message">Open Jovi to check permissions and resume listening.</string>
 </resources>

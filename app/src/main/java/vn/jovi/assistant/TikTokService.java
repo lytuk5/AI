@@ -124,6 +124,12 @@ public final class TikTokService extends AccessibilityService {
                 && service.canShowPanelOn(service.getRootInActiveWindow());
     }
 
+    static boolean samePanelWindow(int id) {
+        TikTokService service = active.get();
+        return service != null && service.permitted()
+                && service.matchesCommandWindow(id, service.getRootInActiveWindow());
+    }
+
     static void dismissWakePanel() {
         TikTokService service = active.get();
         if (service == null) return;
@@ -537,10 +543,8 @@ public final class TikTokService extends AccessibilityService {
         onInterrupt();
         if (watchingScreen) unregisterReceiver(screenEvents);
         if (wakePanel != null) wakePanel.destroy();
-        if (active.get() == this) {
-            active.clear();
-            stopService(new android.content.Intent(this, WakeService.class));
-        }
+        // Wake listening has independent consent and a notification fallback.
+        if (active.get() == this) active.clear();
         super.onDestroy();
     }
 }

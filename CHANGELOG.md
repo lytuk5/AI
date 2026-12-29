@@ -1,5 +1,50 @@
 # Bản vá Jovi
 
+## Jovi 3.0.0 Beta 25 · mã 52
+
+| Phiên bản | Thay đổi | Thử trên máy |
+| --- | --- | --- |
+| Beta 19 | Lọc tiếng động ngắn, điều chỉnh theo tiếng nền đều và thử lại khi mic bị chiếm. So sánh hai kết quả nhận dạng khi có khác biệt quan trọng. | Sau khi kết thúc cuộc gọi, kiểm tra trạng thái mic trước khi gọi “Jovi ơi”. |
+| Beta 20 | Gợi ý theo ngữ cảnh đi ngủ, học tập, máy nóng và ngày mai. | Hỏi “Mình muốn học 45 phút”. Gợi ý về ngày mai chỉ cho biết thứ, ngày và cách xem Sổ tay. |
+| Beta 21 | Ghi nhớ thể loại nhạc và mức âm lượng sau khi xác nhận. | Chạm bút chì trên Trang chủ, bật **Ghi nhớ sở thích**, sau đó nói “Ghi nhớ âm lượng 35 phần trăm”. Tắt tính năng để xóa cả hai lựa chọn. |
+| Beta 22 | Hỏi tiếp và sửa ý trong lúc Jovi đang đọc trong khung nổi. | Bật hỏi tiếp, ngắt lời và đổi yêu cầu. Thử “Ý mình là âm lượng”. Mỗi lượt sửa dùng một trong hai lượt hỏi tiếp. |
+| Beta 23 | Hiểu thêm tên ứng dụng, tìm và chọn video YouTube, kiểm tra quyền trước khi chạy kịch bản. | Thử “Xem pin rồi cho mình biết giờ”. Khi có lỗi Jovi dừng tại bước đó. Các bước đã chạy vẫn có hiệu lực. |
+| Beta 24 | Biểu đồ mức mic khi đang nghe, bố cục màn hình rộng và chuyển nhanh đến mục cài đặt. Chat AI giảm tải khi thiếu bộ nhớ, nóng hoặc tiết kiệm pin. | Khi Android báo quá nóng, hãy chờ máy nguội rồi gửi lại câu hỏi được giữ trong ô nhập. |
+| Beta 25 | Lọc mã và số bị tách thành nhiều tin nhắn, đường dẫn chứa thông tin đăng nhập và thao tác nhạy cảm. | Kiểm tra lại người nhận và nội dung. Khi mic, câu lệnh hoặc quyền chưa rõ, dùng nút trên màn hình. |
+
+Câu “như hôm qua” cần nêu rõ nhạc hoặc âm lượng và cần lựa chọn đã lưu đúng ngày hôm qua. Chức năng sửa ý bằng giọng chỉ áp dụng cho giờ, ngày, pin và âm lượng. Tính năng nghe liền câu sau tên gọi vẫn đang thử nghiệm. Với lệnh quan trọng, chờ **Đang nghe** rồi mới nói.
+
+## Jovi 3.0.0 Beta 18 · mã 45
+
+Gói cập nhật tích hợp các thay đổi từ Beta 15 đến Beta 18. Cài một lần để dùng các tính năng dưới đây. Bản thử nghiệm dùng chữ ký debug.
+
+- **Beta 15 · Micro và đánh thức.** Kiểm tra luồng âm thanh trước khi báo sẵn sàng, thử nguồn khác nếu khởi tạo lỗi và bỏ câu bị mất tín hiệu. Hỗ trợ phục hồi nghe nền khi Android cho phép. Khoảng chờ mặc định cho mic tiếng Việt trên máy 64 bit là 1,7 giây. Các mức 1,4, 1,95 và 2,7 giây vẫn dùng được. Máy đã lưu lựa chọn cũ sẽ giữ lựa chọn đó.
+- **Beta 16 · Hiểu ý và hội thoại.** Thử “Nhạc lớn quá”, “Màn hình tối quá” hoặc “Mai 7 giờ nhớ gọi tôi dậy”. Kiểm tra giờ, ngày và thao tác được đề xuất trước khi xác nhận. Nếu ứng dụng Đồng hồ không nhận đúng ngày, Jovi hướng dẫn đặt thủ công. Có thể hỏi lại về giờ, ngày, âm lượng và pin trong 90 giây. Khi Jovi đang đọc trong khung nổi, chạm **Ngắt và nói câu khác** để hủy lượt cũ rồi nói lại.
+- **Beta 17 · Ứng dụng và kịch bản.** Thử “Xem pin rồi cho mình biết giờ” hoặc “Giảm âm lượng xuống 30% rồi mở Zalo”. Chuỗi tối đa ba bước, ứng dụng hoặc cài đặt Bluetooth phải ở cuối. Kiểm tra quyền và xác nhận từng thay đổi. Việc dừng chuỗi không hoàn tác bước đã chạy. Bluetooth mở cài đặt để bạn tự đổi. Có thể đánh dấu một mẫu rồi nói “Mở kịch bản yêu thích” để xem và xác nhận.
+- **Beta 18 · Giao diện, tài nguyên và quyền riêng tư.** Trang chủ phân biệt các trạng thái mic và nghe nền. Cài đặt được chia thành sáu nhóm. Chat AI kiểm tra bộ nhớ khả dụng, giảm số lần cập nhật chữ khi bật tiết kiệm pin và giải phóng mô hình sớm hơn. Bổ sung lọc mã nhạy cảm, kiểm tra người nhận, lịch sử và thao tác xác nhận. Mức tiết kiệm pin và RAM thực tế cần đo trên điện thoại.
+
+## Jovi 3.0.0 Beta 14 · mã 41
+
+- Giữ lại âm đầu, điều chỉnh mức âm thanh, kiểm tra tín hiệu bị lặp hoặc gián đoạn và chuẩn bị mô hình lệnh trong lúc tải bộ nhận câu gọi. Tách bộ nhận tên Jovi khỏi tên riêng tiếng Việt. Thêm cách phát âm và tên hai tiếng trong danh sách hỗ trợ.
+- Hiển thị câu tạm nghe được khi có kết quả. Thêm rung nhẹ, lựa chọn giọng đọc theo máy, tốc độ đọc và ba mức chờ hết câu. Cho phép ghi nhớ có chọn lọc cách sửa câu hỏi nghe nhầm.
+- Nhận thêm cách đề nghị thêm ánh sáng bằng tiếng Việt. Yêu cầu xác nhận trước khi bật đèn pin.
+- Thêm tùy chọn thử nghiệm gọi và hỏi liền một câu, hỏi tiếp rảnh tay có giới hạn và chuỗi tối đa ba lệnh cục bộ. Giữ bước xác nhận trước thao tác thay đổi thiết bị trong chuỗi.
+- Điều chỉnh thời gian giữ Qwen3 theo bộ nhớ khả dụng, giới hạn nhịp cập nhật câu trả lời đang sinh và giảm dung lượng gói cài. Kiểm tra cấu hình riêng tư trên bản kê khai phát hành đã hợp nhất.
+- Các APK cung cấp để thử dùng chữ ký debug. Xem KIEM-THU.md trước khi đánh giá độ ổn định trên điện thoại.
+
+## Jovi 3.0.0 Beta 13 · mã 40
+
+- Tự mở khung nổi khi nhận ra câu gọi, máy mở khóa và dịch vụ Trợ năng cho phép. Hỗ trợ chuyển tiếp micro đang hoạt động sang lệnh tiếng Việt đầu tiên. Hiển thị thông báo nếu không mở được khung nổi.
+- Kiểm tra micro bị ngắt, bị hệ thống chặn hoặc liên tục chỉ trả dữ liệu gần bằng không. Báo tín hiệu quá thấp, thử lại với nguồn thu khác và cập nhật trạng thái khi âm thanh trở lại.
+- Bắt đầu nhận dạng tiếng Việt trong lúc chờ hết câu. Sau khoảng 1,95 giây im lặng, dùng kết quả của cả câu và loại bỏ bản nháp nếu người dùng nói tiếp. Xử lý nhanh một số câu hỏi về giờ, ngày, pin và tên. Vẫn kiểm tra lệnh có rủi ro và giữ bước xác nhận.
+- Xem giới hạn nhận giọng nói, kết quả thử micro máy ảo và cách kiểm tra trên điện thoại trong KIEM-THU.md.
+
+## Jovi 3.0.0 Beta 12 · mã 39
+
+- Ưu tiên bộ nhận dạng tiếng Việt Zipformer ngoại tuyến trên tiến trình 64 bit, có cơ chế dự phòng. Cho phép xem và sửa câu nghe được ở Trang chủ.
+- Nhận thêm cách nói tự nhiên về hẹn giờ, đèn pin, âm lượng và độ sáng. Yêu cầu kiểm tra khi hai kết quả nhận dạng mâu thuẫn trong một số lệnh.
+- Cho phép đặt và đổi tên trợ lý. Thêm phản hồi qua thông báo khi nghe câu gọi bên ngoài ứng dụng và không bật Trợ năng.
+
 ## Jovi 3.0.0 Beta 11 · mã 38
 
 - Bổ sung APK Lite ARM64, trình chọn tệp Android, kiểm tra SHA-256, theo dõi tiến độ, hủy nạp và gỡ dữ liệu AI. Tách thư mục tạo APK theo cấu hình.

@@ -20,6 +20,8 @@ public final class AutomationActivity extends Activity {
     private CheckBox battery, volume, light, route;
     private SeekBar level, brightness;
     private Button template, media, review;
+    private Button favorite;
+    private static final String PINNED = "favorite_id";
     private TextView status;
     private EditText place;
     private LinearLayout page;
@@ -117,6 +119,8 @@ public final class AutomationActivity extends Activity {
         add(new TextView(this), R.string.automation_intro).setTextSize(14);
         template = button(0, v -> new AlertDialog.Builder(this).setTitle(R.string.automation_select)
                 .setItems(templates, (d, i) -> { if (selected != i) load(i, null); }).show());
+        favorite = button(0, v -> chooseFavorite());
+        add(new TextView(this), R.string.favorite_hint).setTextSize(14);
         battery = add(new CheckBox(this), R.string.automation_battery);
         volume = add(new CheckBox(this), 0);
         level = slider(0, R.string.routine_slider);
@@ -140,7 +144,9 @@ public final class AutomationActivity extends Activity {
                 .setMessage(R.string.automation_confirm_reset).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, i) -> {
                     if (!WakeService.canHearCommand(this)) return;
-                    prefs.edit().remove("plan" + selected).apply();
+                    var reset = prefs.edit().remove("plan" + selected);
+                    if (selected == pinned()) reset.remove(PINNED);
+                    reset.apply();
                     load(selected, null);
                 }).show());
         button(R.string.routine_close, v -> finish());
@@ -152,8 +158,46 @@ public final class AutomationActivity extends Activity {
             });
         }
         int preset = state == null ? getIntent().getIntExtra("preset", -1) : state.getInt("preset");
+        boolean requested = preset == AutomationPlan.FAVORITE;
+        if (requested || preset < 0) preset = pinned();
         load(preset < 0 || preset >= templates.length ? AutomationPlan.CUSTOM : preset,
                 state == null ? null : state.getString("draft"));
+        if (requested && preset < 0) status.setText(R.string.favorite_missing);
+    }
+
+    private int pinned() { return AutomationPlan.favorite(prefs.getAll().get(PINNED)); }
+
+    private void chooseFavorite() {
+        if (prompt != null || !WakeService.canHearCommand(this)) return;
+        int index = selected;
+        if (index == pinned()) {
+            prefs.edit().remove(PINNED).apply();
+            refresh();
+            status.setText(R.string.favorite_removed);
+            return;
+        }
+        AutomationPlan selectedPlan = plan();
+        if (selectedPlan.empty()) { status.setText(R.string.routine_empty); return; }
+        // Store a bounded template ID and typed settings only. Do not retain destination or text.
+        long deadline = SystemClock.elapsedRealtime() + 45_000;
+        prompt = new AlertDialog.Builder(this).setTitle(templates[index])
+                .setMessage(R.string.favorite_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.routine_save, (d, i) -> {
+                    if (prompt != d || SystemClock.elapsedRealtime() >= deadline || selected != index || !plan().equals(selectedPlan)
+                            || !WakeService.canHearCommand(this)) return;
+                    prefs.edit().putString("plan" + index, selectedPlan.encode()).putInt(PINNED, index).apply();
+                    refresh();
+                    status.setText(getString(R.string.favorite_saved, templates[index]));
+                }).create();
+        prompt.setOnDismissListener(d -> {
+            if (prompt == d) prompt = null;
+            review.removeCallbacks(expire);
+        });
+        prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        prompt.show();
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+        review.postDelayed(expire, 45_000);
     }
 
     private AutomationPlan plan() {
@@ -197,12 +241,45 @@ public final class AutomationActivity extends Activity {
         brightness.setVisibility(light.isChecked() ? View.VISIBLE : View.GONE);
         media.setText(getString(R.string.automation_player, operations[transport]));
         place.setVisibility(route.isChecked() ? View.VISIBLE : View.GONE);
+        boolean starred = pinned() == selected;
+        favorite.setText(starred ? R.string.favorite_unpin : R.string.favorite_pin);
+        favorite.setEnabled(starred || !plan().empty());
         review.setEnabled(!plan().empty());
         status.setText(plan().empty() ? R.string.routine_empty : R.string.automation_help);
     }
 
-    private record Step(String label, String command, String destination) {
-        Step(String label, String command) { this(label, command, null); }
+    private record Step(String label, AutomationActions.Prepared prepared) {}
+
+    private String label(AutomationActions.Prepared step) {
+        return switch (step.input().kind()) {
+            case BATTERY -> battery.getText().toString();
+            case VOLUME_SET -> volume.getText().toString();
+            case BRIGHTNESS_SET -> light.getText().toString();
+            case DIRECTIONS -> getString(R.string.automation_direction, step.input().destination());
+            case PLAY, PAUSE, NEXT, PREVIOUS -> step.player() == null ? operations[transport]
+                    : getString(R.string.automation_review_player, operations[transport], step.player().getPackageName());
+            default -> throw new IllegalArgumentException();
+        };
+    }
+
+    private void report(List<Step> steps, AutomationRun.Report result) {
+        if (!WakeService.canHearCommand(this)) {
+            status.setText(R.string.wake_unlock);
+            return;
+        }
+        if (result.preflight()) {
+            status.setText(getString(R.string.sequence_unavailable_step, result.failure() + 1,
+                    steps.get(result.failure()).label(), result.messages().get(0)));
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < result.messages().size(); i++) {
+            text.append(i + 1).append(". ").append(steps.get(i).label()).append("\n");
+            String message = result.messages().get(i);
+            text.append(i == result.failure() ? getString(R.string.sequence_failed_step, i + 1,
+                    steps.size(), message) : message).append("\n\n");
+        }
+        status.setText(text.toString().trim());
     }
 
     private void preview() {
@@ -216,16 +293,19 @@ public final class AutomationActivity extends Activity {
             return;
         }
         List<Step> steps = new ArrayList<>();
-        if (p.battery()) steps.add(new Step(battery.getText().toString(), "battery"));
-        if (p.volume() >= 0) steps.add(new Step(volume.getText().toString(), "volume " + p.volume()));
-        if (p.brightness() >= 0) steps.add(new Step(light.getText().toString(), "brightness " + p.brightness()));
-        if (p.media() > 0) steps.add(new Step(operations[p.media()],
-                new String[]{"", "resume music", "pause music", "next track", "previous track"}[p.media()]));
-        if (p.directions()) steps.add(new Step(getString(R.string.automation_direction, target), null, target));
+        for (var input : p.steps(target)) {
+            var prepared = AutomationActions.prepare(this, input);
+            if (prepared.problem() != 0) {
+                status.setText(getString(R.string.sequence_unavailable_step, steps.size() + 1,
+                        label(prepared), getString(prepared.problem())));
+                return;
+            }
+            steps.add(new Step(label(prepared), prepared));
+        }
         StringBuilder message = new StringBuilder();
         int number = 0;
         for (var step : steps) message.append(++number).append(". ").append(step.label()).append("\n");
-        message.append('\n').append(getString(R.string.automation_partial));
+        message.append('\n').append(getString(R.string.automation_check_first));
         long deadline = SystemClock.elapsedRealtime() + 45000;
         prompt = new AlertDialog.Builder(this).setTitle(templates[selected]).setMessage(message)
                 .setNegativeButton(android.R.string.cancel, (d, i) -> status.setText(R.string.command_cancelled))
@@ -235,25 +315,16 @@ public final class AutomationActivity extends Activity {
                         return;
                     }
                     prompt = null;
-                    StringBuilder report = new StringBuilder();
-                    int n = 0;
-                    for (var step : steps) {
-                        report.append(++n).append(". ").append(step.label()).append("\n");
-                        if (SystemClock.elapsedRealtime() >= deadline || !WakeService.canHearCommand(this))
-                            report.append(getString(R.string.routine_expired));
-                        else if (step.destination() != null) {
-                            // Hand off the exact reviewed text. Voice grammar can strip parts of place names.
-                            try {
-                                report.append(AutomationActions.directions(this, step.destination()));
-                            } catch (android.content.ActivityNotFoundException | SecurityException
-                                     | IllegalStateException | IllegalArgumentException unavailable) {
-                                report.append(getString(R.string.automation_no_maps));
-                            }
-                        } else if (!DeviceCommands.run(this, step.command(), report::append))
-                            report.append(getString(R.string.device_unavailable));
-                        report.append("\n\n");
-                    }
-                    status.setText(report.toString().trim());
+                    // Recheck the entire plan before the first write, then recheck each target at dispatch.
+                    var result = AutomationRun.apply(steps, step -> {
+                        if (SystemClock.elapsedRealtime() >= deadline) return getString(R.string.routine_expired);
+                        var current = AutomationActions.prepare(this, step.prepared().input());
+                        int problem = current.changed(step.prepared());
+                        return problem == 0 ? null : getString(problem);
+                    }, step -> SystemClock.elapsedRealtime() >= deadline
+                            ? DeviceCommands.Result.failed(this, R.string.routine_expired)
+                            : AutomationActions.execute(this, step.prepared()));
+                    report(steps, result);
                 }).create();
         prompt.setOnDismissListener(d -> {
             if (prompt == d) prompt = null;

@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.text.TextUtils;
@@ -49,8 +50,22 @@ final class WakePanel {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable dismiss = this::close;
     private LinearLayout panel;
+    private final PanelFollowUp turns = new PanelFollowUp();
+    private final Runnable stopQuestions = () -> endQuestions(R.string.panel_local_ended);
+    private TextView phase;
+    private TextView localTopics;
+    private Button localAction;
+    private Button promptReply;
+    private int origin;
+    private int cycle;
+    private boolean localTopic;
+    private boolean compact;
     private Button followUp;
     private Button stopSpeech;
+    private VoiceInput stopOnly;
+    private Button interruptSpeech;
+    private PanelInterrupt.Window interruptWindow;
+    private final Runnable interruptTimeout = this::finishInterrupt;
     private Runnable speechDeadline;
     private boolean screenReceiverRegistered;
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
@@ -65,9 +80,13 @@ final class WakePanel {
         this.activeWindow = activeWindow;
         this.cancelPendingCommand = cancelPendingCommand;
         windows = context.getSystemService(WindowManager.class);
-        speech = new TextToSpeech(context, result -> handler.post(() -> {
-            speechReady = speech != null && result == TextToSpeech.SUCCESS;
-        }));
+        try {
+            speech = new TextToSpeech(context, result -> handler.post(() -> {
+                speechReady = speech != null && result == TextToSpeech.SUCCESS;
+            }));
+        } catch (RuntimeException unavailable) {
+            speechReady = false;
+        }
     }
 
     boolean canShow() {
@@ -102,6 +121,8 @@ final class WakePanel {
             }
         };
         card.setOrientation(LinearLayout.VERTICAL);
+        card.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (android.os.Build.VERSION.SDK_INT >= 30) card.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         card.setPadding(dp(6), dp(4), dp(6), dp(4));
         var surface = shape(dark ? 0xff0d2236 : 0xfff9fcff, 22);
         surface.setStroke(dp(1), dark ? 0xff416273 : 0xffb8d6d7);
@@ -134,6 +155,12 @@ final class WakePanel {
         exit.setOnClickListener(view -> { if (panel == card) close(); });
         header.addView(exit, dp(48), dp(48));
         card.addView(header);
+        // Keep microphone state visible even when the answer is scrolled off screen.
+        var activity = label(display, 14, teal);
+        activity.setPadding(dp(10), dp(2), dp(10), dp(6));
+        activity.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        activity.setVisibility(View.GONE);
+        card.addView(activity, -1, -2);
 
         var body = new LinearLayout(display);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -147,7 +174,7 @@ final class WakePanel {
         body.addView(transcript, -1, -2);
         var status = label(display, 16, muted);
         status.setPadding(dp(4), dp(8), dp(4), dp(10));
-        status.setText(R.string.voice_preparing);
+        status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status, -1, -2);
         var answerScroll = new android.widget.ScrollView(display) {
@@ -160,9 +187,61 @@ final class WakePanel {
         answerScroll.addView(body);
         card.addView(answerScroll, -1, -2);
         var stop = button(display, R.string.overlay_stop, teal, tint);
-        body.addView(stop, -1, -2);
+        body.addView(stop, 0, new LinearLayout.LayoutParams(-1, -2));
         stop.setOnClickListener(view -> {
             if (panel == card && speechDeadline != null) speechDeadline.run();
+        });
+        var interrupt = button(display, R.string.voice_interrupt_new, onTeal, teal);
+        interrupt.setVisibility(View.GONE);
+        body.addView(interrupt, 1, new LinearLayout.LayoutParams(-1, -2));
+        interrupt.setOnClickListener(view -> {
+            if (panel != card || speechDeadline == null || compact || !interrupt.isShown()) return;
+            if (!safeWindow() || ReaderActivity.isReading() || VoiceInput.inUse() && stopOnly == null) {
+                close();
+                return;
+            }
+            // Invalidate queued TTS events and discard the pending confirmation before opening a new turn.
+            promptGeneration++;
+            clearSpeechDeadline();
+            stopPlayback();
+            if (session.waiting()) session.clear();
+            else session.startTurn();
+            cancelPendingCommand.run();
+            int turn = ++cycle;
+            answerScroll.scrollTo(0, 0);
+            indicate(R.string.voice_preparing);
+            resetDismiss(15_000);
+            handler.postDelayed(() -> {
+                if (panel != card || cycle != turn) return;
+                if (!safeWindow() || compact || VoiceInput.inUse() || ReaderActivity.isReading()) {
+                    close();
+                    return;
+                }
+                try {
+                    startCommand(display, card, transcript, status, false);
+                } finally {
+                    if (speechDeadline == null) releaseSpeechPause();
+                }
+            }, 280);
+        });
+        var reply = button(display, R.string.panel_prompt_reply, onTeal, teal);
+        body.addView(reply, -1, -2);
+        var topics = label(display, 14, muted);
+        topics.setText(R.string.panel_local_topics);
+        topics.setPadding(dp(4), 0, dp(4), dp(8));
+        topics.setVisibility(View.GONE);
+        body.addView(topics, -1, -2);
+        var questions = button(display, R.string.panel_local_offer, teal, tint);
+        body.addView(questions, -1, -2);
+        questions.setOnClickListener(view -> {
+            if (panel != card || !questions.isShown()) return;
+            if (turns.active()) {
+                endQuestions(R.string.panel_local_ended);
+                return;
+            }
+            // This tap opts into only the current panel and never changes the preference.
+            turns.requestByTap();
+            beginQuestion(display, card, transcript, status);
         });
         var again = button(display, R.string.overlay_again, onTeal, teal);
         var buttonParams = new LinearLayout.LayoutParams(-1, -2);
@@ -175,23 +254,8 @@ final class WakePanel {
                 close();
                 return;
             }
-            // Discard pending confirmations and the captured page before taking a new command.
-            promptGeneration++;
-            clearSpeechDeadline();
-            if (speechReady) speech.stop();
-            releaseSpeechPause();
-            if (voice != null) voice.close();
-            session.startTurn();
-            cancelPendingCommand.run();
-            again.setVisibility(View.GONE);
-            transcript.setText("");
-            transcript.setVisibility(View.GONE);
-            status.setText(R.string.voice_preparing);
             answerScroll.scrollTo(0, 0);
-            handler.removeCallbacks(dismiss);
-            handler.postDelayed(dismiss, 35000);
-            voice = new VoiceInput(display, true);
-            listen(display, card, transcript, status, activeWindow.getAsInt());
+            startCommand(display, card, transcript, status, false);
         });
 
         int screen = context.getResources().getConfiguration().screenWidthDp;
@@ -208,7 +272,17 @@ final class WakePanel {
         params.setTitle("Jovi wake panel");
         toggle.setOnClickListener(view -> {
             if (panel != card) return;
-            boolean compact = answerScroll.getVisibility() == View.VISIBLE;
+            compact = answerScroll.getVisibility() == View.VISIBLE;
+            if (compact) {
+                finishInterrupt();
+                // Never keep an automatic question or a confirmation listening invisibly.
+                if (turns.active()) endQuestions(R.string.panel_local_ended);
+                else turns.reset(false);
+                if (session.waiting() && voice != null) {
+                    close();
+                    return;
+                }
+            }
             answerScroll.setVisibility(compact ? View.GONE : View.VISIBLE);
             home.setVisibility(compact ? View.GONE : View.VISIBLE);
             toggle.setText(compact ? "+" : "−");
@@ -277,8 +351,14 @@ final class WakePanel {
         }
 
         panel = card;
+        phase = activity;
+        localAction = questions;
+        localTopics = topics;
+        promptReply = reply;
+        compact = false;
         followUp = again;
         stopSpeech = stop;
+        interruptSpeech = interrupt;
         session.onInvalidated(this::close);
         var filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         if (Build.VERSION.SDK_INT >= 33) {
@@ -287,74 +367,260 @@ final class WakePanel {
             context.registerReceiver(screenOff, filter);
         }
         screenReceiverRegistered = true;
-        voice = new VoiceInput(display, true);
-        handler.postDelayed(dismiss, 35000);
-        listen(display, card, transcript, status, activeWindow.getAsInt());
-        return true;
+        startCommand(display, card, transcript, status, WakeService.openingQuestion());
+        return panel == card;
     }
 
-    private void listen(Context display, View card, TextView transcript, TextView status, int windowId) {
-        // A follow-up confirmation must use the page captured before the first utterance.
-        if (session.waiting()) voice = new VoiceInput(display, false);
+    private void startCommand(Context display, View card, TextView transcript, TextView status, boolean combined) {
+        // A new explicit command discards the old page and every pending action.
+        cycle++;
+        if (voice != null) voice.close();
+        voice = null;
+        session.startTurn();
+        cancelPendingCommand.run();
+        turns.reset(PanelFollowUp.enabled(display));
+        localTopic = false;
+        localAction.setVisibility(View.GONE);
+        localTopics.setVisibility(View.GONE);
+        promptReply.setVisibility(View.GONE);
+        followUp.setVisibility(View.GONE);
+        transcript.setText("");
+        transcript.setVisibility(View.GONE);
+        status.setText("");
+        status.setVisibility(View.GONE);
+        resetDismiss(35_000);
+        origin = activeWindow.getAsInt();
+        listen(display, card, transcript, status, combined);
+    }
+
+    private boolean safeWindow() {
+        return origin >= 0 && canShow() && TikTokService.samePanelWindow(origin)
+                && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void indicate(int message) {
+        if (message != 0) phase.setText(message);
+        phase.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void resetDismiss(long delay) {
+        handler.removeCallbacks(dismiss);
+        handler.postDelayed(dismiss, delay);
+    }
+
+    private void listen(Context display, View card, TextView transcript, TextView status, boolean combined) {
+        if (panel != card) return;
+        boolean pending = session.waiting();
         boolean readingAtStart = ReaderActivity.isReading();
-        VoiceInput source = voice;
-        if (windowId < 0 || !canShow()) {
+        if (!safeWindow() || (pending && (compact || readingAtStart))
+                || (combined && (pending || readingAtStart || !WakeQuery.enabled(display)))) {
             close();
             return;
         }
+        int current = cycle;
+        // A confirmation keeps the original page. The optional Android provider is
+        // only for a new, explicit command, never a reply or a buffered wake query.
+        VoiceInput source = new VoiceInput(display, !pending && !readingAtStart);
+        voice = source;
+        indicate(combined ? R.string.voice_processing : R.string.voice_preparing);
         Runnable ready = () -> {
-            if (voice == source && panel == card && !session.waiting()) status.setText(R.string.listening);
-        };
-        Consumer<String> result = text -> {
-            if (panel != card || voice != source) return;
-            followUp.setVisibility(View.GONE);
-            if (!canShow()) {
+            if (voice != source || panel != card) return;
+            if (combined || !safeWindow()) {
                 close();
                 return;
             }
-            showTranscript(transcript, text);
-            String reply = CommandParser.command(text);
-            if (restrictToReadingStop(readingAtStart, ReaderActivity.isReading())) {
-                if (ReaderActivity.isStopCommand(reply) || CommandParser.isCancel(reply)) {
-                    ReaderActivity.run(display, "stop reading", response -> respond(display, card, status, response));
-                } else {
-                    close();
-                }
-                return;
-            }
-            handler.removeCallbacks(dismiss);
-            handler.postDelayed(dismiss, 15000);
-            session.receive(display, text, prompt -> {
-                if (panel != card || !canShow()) {
-                    close();
-                    return;
-                }
-                status.setText(prompt);
-                followUp.setVisibility(View.VISIBLE);
-                handler.removeCallbacks(dismiss);
-                handler.postDelayed(dismiss, session.promptTimeout());
-                speakThen(display, card, prompt, 30000,
-                        () -> listen(display, card, transcript, status, windowId));
-            }, response -> respond(display, card, status, response),
-                    prompt -> askGemini(display, card, status, prompt),
-                    confirmed -> commands.run(display, windowId, confirmed,
-                            response -> respond(display, card, status, response),
-                            prompt -> askGemini(display, card, status, prompt)));
+            indicate(pending ? R.string.panel_prompt_ready : R.string.listening);
+            SpeechPace.listening(card);
         };
         Consumer<String> failure = error -> {
             if (panel != card || voice != source) return;
+            voice = null;
+            localTopic = false;
             session.clear();
-            respond(display, card, status, error);
+            respond(display, card, transcript, status, error);
         };
-        // Android's PREFER_OFFLINE is advisory. Never give a follow-up or dictated reply
-        // to the system provider, even if it is enabled for initial commands.
-        if (useSystemSpeech(WakeAlias.systemSpeechEnabled(display), session.waiting(), readingAtStart)) {
-            source.listenInPanel(ready, text -> {
-                if (voice == source && panel == card) showTranscript(transcript, text);
-            }, result, failure);
-        } else {
-            source.listen(ready, result, failure);
+        Consumer<String> promptHandler = prompt -> {
+            if (panel != card || current != cycle) return;
+            if (!safeWindow()) {
+                close();
+                return;
+            }
+            localTopic = false;
+            status.setVisibility(View.VISIBLE);
+            status.setText(prompt);
+            resetDismiss(session.promptTimeout());
+            Runnable replyNow = () -> {
+                if (panel != card || current != cycle || !session.waiting()) return;
+                promptReply.setVisibility(View.GONE);
+                followUp.setVisibility(View.VISIBLE);
+                listen(display, card, transcript, status, false);
+            };
+            speakThen(display, card, prompt, 30_000, null, completed -> {
+                // A timeout, playback error or manual stop must never open a confirmation mic.
+                if (PanelFollowUp.mayReopen(completed, compact, VoiceInput.inUse())) replyNow.run();
+                else {
+                    promptReply.setOnClickListener(v -> { if (v.isShown()) replyNow.run(); });
+                    promptReply.setVisibility(View.VISIBLE);
+                    followUp.setVisibility(View.VISIBLE);
+                }
+            });
+        };
+        Consumer<String> result = text -> {
+            if (panel != card || voice != source) return;
+            if (!safeWindow() || pending != session.waiting()) {
+                close();
+                return;
+            }
+            if (combined) {
+                // A buffered question may originate before any panel was visible.
+                // Keep corrections, online lookup and the general dispatcher out of this path.
+                if (!WakeQuery.enabled(display) || ReaderActivity.isReading() || compact) {
+                    close();
+                    return;
+                }
+                if (WakeLaunch.target(text) != null) {
+                    voice = null;
+                    localTopic = false;
+                    indicate(0);
+                    showTranscript(transcript, text);
+                    WakeLaunch.review(display, session, text, promptHandler, response -> {
+                        if (current == cycle && panel == card && safeWindow())
+                            respond(display, card, transcript, status, response);
+                    });
+                    return;
+                }
+                if (!WakeQuery.allowed(text) || !session.receiveWakeTopic(display, text, answer -> {
+                    voice = null;
+                    localTopic = true;
+                    showTranscript(transcript, text);
+                    respond(display, card, transcript, status, answer);
+                })) failure.accept(display.getString(R.string.no_command));
+                return;
+            }
+            voice = null;
+            followUp.setVisibility(View.GONE);
+            indicate(0);
+            String stripped = pending ? text : WakeAlias.strip(display, text);
+            String reply = CommandParser.command(stripped);
+            if (restrictToReadingStop(readingAtStart, ReaderActivity.isReading())) {
+                if (ReaderActivity.isStopCommand(reply) || CommandParser.isCancel(reply)) {
+                    ReaderActivity.run(display, "stop reading",
+                            response -> respond(display, card, transcript, status, response));
+                } else close();
+                return;
+            }
+            if (PanelFollowUp.dismisses(stripped)) {
+                close();
+                return;
+            }
+            String command = pending ? text : SpeechCorrections.resolve(display, text);
+            if (text.equals(command)) showTranscript(transcript, text);
+            else showTranscript(transcript, display.getString(R.string.panel_corrected, text, command));
+            localTopic = !pending && session.resolvePanelTopic(
+                    WakeAlias.strip(display, command), SystemClock.elapsedRealtime()) != null;
+            resetDismiss(15_000);
+            Consumer<String> feedback = response -> {
+                if (current == cycle) respond(display, card, transcript, status, response);
+            };
+            Consumer<String> question = prompt -> {
+                if (current == cycle) askGemini(display, card, transcript, status, prompt);
+            };
+            session.receive(display, command, promptHandler, feedback, question, confirmed -> {
+                if (current == cycle && panel == card)
+                    commands.run(display, origin, confirmed, feedback, question);
+            });
+        };
+        Consumer<String> preview = text -> {
+            if (voice != source || panel != card) return;
+            if (display.getString(R.string.voice_processing).equals(text)) indicate(R.string.voice_processing);
+            else if (!combined) showTranscript(transcript, text);
+        };
+        if (pending || readingAtStart) source.listen(ready, result, failure);
+        else if (!combined && useSystemSpeech(WakeAlias.systemSpeechEnabled(display), pending, readingAtStart))
+            source.listenInPanel(ready, preview, result, failure);
+        else source.listenCommand(ready, preview, result, failure);
+    }
+
+    private void beginQuestion(Context display, View card, TextView transcript, TextView status) {
+        if (panel != card) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!safeWindow() || compact || !localTopic || session.waiting() || !session.hasPanelTopic(now)
+                || !turns.permitted(PanelFollowUp.enabled(display))
+                || ReaderActivity.isReading() || VoiceInput.inUse() || speechDeadline != null
+                || !turns.begin(now)) {
+            close();
+            return;
         }
+        cycle++;
+        session.startTurn();
+        handler.removeCallbacks(dismiss);
+        handler.postDelayed(stopQuestions, PanelFollowUp.LIMIT_MS);
+        followUp.setVisibility(View.GONE);
+        localTopics.setVisibility(View.GONE);
+        localAction.setText(R.string.panel_local_end);
+        localAction.setVisibility(View.VISIBLE);
+        indicate(R.string.voice_preparing);
+        VoiceInput source = new VoiceInput(display, true);
+        voice = source;
+        // Use the on-device command path even if Android speech is enabled. Never
+        // display partial ambient speech, apply corrections or execute an action.
+        source.listenCommand(() -> {
+            if (voice != source || panel != card) return;
+            if (!safeWindow() || compact || ReaderActivity.isReading()
+                    || !turns.permitted(PanelFollowUp.enabled(display))) {
+                close();
+                return;
+            }
+            phase.setText(display.getString(R.string.panel_local_listening, turns.currentTurn(), PanelFollowUp.MAX_TURNS));
+            phase.setVisibility(View.VISIBLE);
+            SpeechPace.listening(card);
+        }, preview -> {
+            if (voice == source && panel == card && display.getString(R.string.voice_processing).equals(preview))
+                indicate(R.string.voice_processing);
+        }, text -> {
+            if (panel != card || voice != source) return;
+            voice = null;
+            handler.removeCallbacks(stopQuestions);
+            if (!safeWindow() || compact || ReaderActivity.isReading()
+                    || !turns.permitted(PanelFollowUp.enabled(display)) || !turns.finish(SystemClock.elapsedRealtime())) {
+                close();
+                return;
+            }
+            String stripped = WakeAlias.strip(display, text);
+            if (PanelFollowUp.endsConversation(stripped)) {
+                close();
+                return;
+            }
+            // This is a dedicated read-only handler, with no fall-through to receive().
+            if (!session.receivePanelTopic(display, stripped, response -> {
+                showTranscript(transcript, text);
+                respond(display, card, transcript, status, response);
+            })) endQuestions(R.string.panel_local_unhandled);
+        }, error -> {
+            if (voice != source || panel != card) return;
+            // Silence is an ordinary end of conversation, never a spoken retry loop.
+            endQuestions(display.getString(R.string.no_command).equals(error) ? R.string.panel_local_ended : 0);
+            if (panel == card && phase.getVisibility() == View.GONE) {
+                phase.setText(error);
+                phase.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
+    private void endQuestions(int message) {
+        if (panel == null) return;
+        handler.removeCallbacks(stopQuestions);
+        turns.reset(false);
+        if (voice != null) voice.close();
+        voice = null;
+        session.clear();
+        localTopic = false;
+        localAction.setVisibility(View.GONE);
+        localTopics.setVisibility(View.GONE);
+        followUp.setVisibility(View.VISIBLE);
+        indicate(message);
+        resetDismiss(15_000);
     }
 
     static boolean useSystemSpeech(boolean enabled, boolean waiting, boolean reading) {
@@ -366,6 +632,14 @@ final class WakePanel {
     }
 
     void close() {
+        cycle++;
+        handler.removeCallbacks(stopQuestions);
+        turns.reset(false);
+        localTopic = false;
+        phase = null;
+        localAction = null;
+        localTopics = null;
+        promptReply = null;
         if (question != null) {
             question.cancel(true);
             question = null;
@@ -375,8 +649,9 @@ final class WakePanel {
         clearSpeechDeadline();
         followUp = null;
         stopSpeech = null;
+        interruptSpeech = null;
         handler.removeCallbacks(dismiss);
-        if (speechReady) speech.stop();
+        stopPlayback();
         releaseSpeechPause();
         if (screenReceiverRegistered) {
             context.unregisterReceiver(screenOff);
@@ -395,49 +670,94 @@ final class WakePanel {
         }
     }
 
-    private void askGemini(Context display, View card, TextView status, String prompt) {
+    private void askGemini(Context display, View card, TextView transcript, TextView status, String prompt) {
         if (panel != card || !canShow()) return;
         boolean online = GeminiQuestion.usesNetwork(prompt);
         if (online && !QuestionSettings.onlineEnabled(display)) {
-            respond(display, card, status, display.getString(R.string.online_disabled));
+            respond(display, card, transcript, status, display.getString(R.string.online_disabled));
             return;
         }
         if (question != null) question.cancel(true);
+        int current = cycle;
+        status.setVisibility(View.VISIBLE);
         status.setText(online ? R.string.ai_waiting : R.string.local_thinking);
         handler.removeCallbacks(dismiss);
         handler.postDelayed(dismiss, 40000);
         question = GeminiQuestion.ask(display, handler, prompt, response -> {
-            if (panel != card) return;
+            if (panel != card || current != cycle) return;
             question = null;
             if (!canShow() || (online && !QuestionSettings.onlineEnabled(display))) {
                 close();
                 return;
             }
-            respond(display, card, status, response.text());
+            respond(display, card, transcript, status, response.text());
         });
     }
 
     void destroy() {
         close();
-        if (speech != null) speech.shutdown();
+        try { if (speech != null) speech.shutdown(); }
+        catch (RuntimeException removed) { /* Engine was uninstalled. */ }
         speech = null;
         speechReady = false;
     }
 
-    private void respond(Context display, View card, TextView status, String response) {
-        if (panel != card || !canShow()) return;
+    private void respond(Context display, View card, TextView transcript, TextView status, String response) {
+        if (panel != card) return;
+        if (!canShow()) {
+            close();
+            return;
+        }
+        indicate(0);
         followUp.setVisibility(View.GONE);
+        localAction.setVisibility(View.GONE);
+        localTopics.setVisibility(View.GONE);
+        status.setVisibility(View.VISIBLE);
         status.setText(response);
         handler.removeCallbacks(dismiss);
-        long readingTime = Math.min(120000L, Math.max(15000L, response.length() * 95L));
-        speakThen(display, card, GeminiQuestion.spokenAnswer(response), readingTime, () -> {
-            if (!session.waiting() && !ReaderActivity.isReading()) followUp.setVisibility(View.VISIBLE);
-            handler.removeCallbacks(dismiss);
-            handler.postDelayed(dismiss, Math.min(60000L, readingTime));
+        long readingTime = Math.min(120_000L, Math.max(15_000L, response.length() * 95L));
+        Consumer<ShortDialogue.Topic> change = null;
+        if (canChangeLocalAnswer(display)) {
+            change = topic -> {
+                cycle++;
+                // Only a canonical local question crosses this boundary. A correction
+                // never goes through receive(), learned rewrites or an app dispatcher.
+                if (!session.receivePanelTopic(display, topic.query, answer -> {
+                    showTranscript(transcript, display.getString(R.string.voice_change_result, display.getString(switch (topic) {
+                        case BATTERY -> R.string.voice_change_battery;
+                        case VOLUME -> R.string.voice_change_volume;
+                        case DATE -> R.string.voice_change_date;
+                        case TIME -> R.string.voice_change_time;
+                    })));
+                    respond(display, card, transcript, status, answer);
+                })) endQuestions(R.string.panel_local_unhandled);
+            };
+        }
+        speakThen(display, card, GeminiQuestion.spokenAnswer(response), readingTime, change, completed -> {
+            if (!session.waiting() && !ReaderActivity.isReading()) {
+                if (localTopic && safeWindow() && session.hasPanelTopic(SystemClock.elapsedRealtime())) {
+                    if (turns.canBegin() && turns.permitted(PanelFollowUp.enabled(display))
+                            && PanelFollowUp.mayReopen(completed, compact, VoiceInput.inUse())) {
+                        beginQuestion(display, card, transcript, status);
+                        return;
+                    }
+                    localTopics.setVisibility(View.VISIBLE);
+                    localAction.setText(R.string.panel_local_offer);
+                    localAction.setVisibility(View.VISIBLE);
+                }
+                followUp.setVisibility(View.VISIBLE);
+            }
+            resetDismiss(Math.min(60_000L, readingTime));
         });
     }
 
-    private void speakThen(Context display, View card, String text, long timeoutMs, Runnable after) {
+    private boolean canChangeLocalAnswer(Context display) {
+        return localTopic && !compact && turns.canCorrect() && PanelInterrupt.changesEnabled(display)
+                && !ReaderActivity.isReading() && session.hasPanelTopic(SystemClock.elapsedRealtime()) && safeWindow();
+    }
+
+    private void speakThen(Context display, View card, String text, long timeoutMs,
+                           Consumer<ShortDialogue.Topic> change, Consumer<Boolean> after) {
         clearSpeechDeadline();
         int generation = ++promptGeneration;
         if (!speechPausesWake) {
@@ -445,29 +765,152 @@ final class WakePanel {
             speechPausesWake = true;
         }
         String id = "jovi-speech-" + generation;
-        Runnable next = () -> {
+        Consumer<Boolean> finish = completed -> {
             if (generation != promptGeneration || panel != card) return;
             promptGeneration++;
             clearSpeechDeadline();
-            if (speechReady) speech.stop();
-            releaseSpeechPause();
-            if (canShow()) after.run();
-            else close();
+            indicate(0);
+            stopPlayback();
+            // Transfer the pause to the new listener before releasing this one.
+            // Otherwise the wake worker can briefly reacquire the microphone.
+            try {
+                if (canShow()) after.accept(completed);
+                else close();
+            } finally {
+                if (speechDeadline == null) releaseSpeechPause();
+            }
         };
+        Runnable abort = () -> finish.accept(false);
+        // Once a correction starts, ignore both onStop and a queued onDone for
+        // this utterance. Only the final local result, cancel or timeout may finish.
+        Runnable next = () -> { if (!changingAnswer()) finish.accept(true); };
+        Runnable playbackFailed = () -> { if (!changingAnswer()) abort.run(); };
         if (speechReady) {
-            speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            try {
+                speechReady = speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String utterance) {}
-                @Override public void onDone(String utterance) { if (id.equals(utterance)) handler.postDelayed(next, 180); }
-                @Override public void onError(String utterance) { if (id.equals(utterance)) handler.post(next); }
-            });
+                @Override public void onDone(String utterance) {
+                    if (id.equals(utterance)) handler.postDelayed(next, 300);
+                }
+                @Override public void onError(String utterance) {
+                    if (id.equals(utterance)) handler.post(playbackFailed);
+                }
+                @Override public void onStop(String utterance, boolean interrupted) {
+                    if (id.equals(utterance)) handler.post(playbackFailed);
+                }
+                }) == TextToSpeech.SUCCESS;
+            } catch (RuntimeException unavailable) {
+                speechReady = false;
+            }
         }
-        speechDeadline = next;
         boolean audible = speak(display, text, id);
         stopSpeech.setVisibility(audible ? View.VISIBLE : View.GONE);
-        handler.postDelayed(next, audible ? timeoutMs : 1200);
+        // A missing or muted TTS engine must not open a confirmation microphone.
+        speechDeadline = audible || session.waiting() ? abort : next;
+        handler.postDelayed(speechDeadline, audible ? timeoutMs : 650);
+        if (audible) {
+            indicate(session.waiting() ? R.string.voice_interrupt_prompt : R.string.voice_interrupt_speaking);
+            if (!ReaderActivity.isReading()) interruptSpeech.setVisibility(View.VISIBLE);
+            if (safeWindow() && PanelInterrupt.mayBegin(PanelInterrupt.enabled(display), session.waiting(),
+                    compact, VoiceInput.inUse(), ReaderActivity.isReading(), text))
+                listenForStop(display, card, generation, change);
+        }
+    }
+
+    private void stopPlayback() {
+        if (!speechReady || speech == null) return;
+        try { speech.stop(); }
+        catch (RuntimeException removed) { speechReady = false; }
+    }
+
+    private boolean changingAnswer() { return interruptWindow != null && interruptWindow.changing(); }
+
+    // Stopping here never reopens a microphone. A caller who has separately
+    // opted in can replace the answer with one of the four local topic IDs.
+    private void listenForStop(Context display, View card, int generation, Consumer<ShortDialogue.Topic> change) {
+        var mic = new VoiceInput(display, false);
+        var window = new PanelInterrupt.Window(SystemClock.elapsedRealtime());
+        stopOnly = mic;
+        interruptWindow = window;
+        handler.postDelayed(interruptTimeout, PanelInterrupt.LIMIT_MS);
+        java.util.function.BooleanSupplier valid = () -> panel == card && generation == promptGeneration
+                && stopOnly == mic && speechDeadline != null;
+        java.util.function.BiConsumer<String, Boolean> check = (heard, complete) -> {
+            if (!valid.getAsBoolean()) return;
+            long now = SystemClock.elapsedRealtime();
+            if (!safeWindow()) {
+                close();
+                return;
+            }
+            if (compact || !PanelInterrupt.enabled(display) || session.waiting()
+                    || ReaderActivity.isReading() || window.left(now) == 0) {
+                finishInterrupt();
+                return;
+            }
+            String phrase = WakeAlias.strip(display, heard);
+            if (change != null && canChangeLocalAnswer(display) && ShortDialogue.changeStarted(phrase)) {
+                if (!complete) {
+                    if (window.beginChange(now)) {
+                        stopPlayback();
+                        indicate(R.string.voice_change_listening);
+                        handler.removeCallbacks(interruptTimeout);
+                        handler.postDelayed(interruptTimeout, window.left(now));
+                    }
+                    return;
+                }
+                var target = ShortDialogue.spokenChange(phrase);
+                if (target == null || !turns.consumeCorrection()) {
+                    speechDeadline.run();
+                    return;
+                }
+                promptGeneration++;
+                clearSpeechDeadline();
+                stopPlayback();
+                try {
+                    change.accept(target);
+                } finally {
+                    if (speechDeadline == null) releaseSpeechPause();
+                }
+                return;
+            }
+            if (PanelInterrupt.stop(phrase, complete)) speechDeadline.run();
+        };
+        mic.listenCommand(() -> {
+            if (!valid.getAsBoolean()) return;
+            if (!safeWindow()) {
+                close();
+                return;
+            }
+            if (!compact && PanelInterrupt.enabled(display) && !session.waiting() && !ReaderActivity.isReading())
+                indicate(change != null && canChangeLocalAnswer(display)
+                        ? R.string.voice_change_active : R.string.voice_interrupt_active);
+            else finishInterrupt();
+        }, heard -> check.accept(heard, false), heard -> {
+            check.accept(heard, true);
+            if (valid.getAsBoolean()) finishInterrupt();
+        }, ignored -> {
+            if (valid.getAsBoolean()) finishInterrupt();
+        });
+    }
+
+    private void finishInterrupt() {
+        if (changingAnswer() && speechDeadline != null) speechDeadline.run();
+        else endStopOnly();
+    }
+
+    private void endStopOnly() {
+        handler.removeCallbacks(interruptTimeout);
+        interruptWindow = null;
+        if (stopOnly == null) return;
+        var previous = stopOnly;
+        stopOnly = null;
+        previous.close();
+        if (phase != null && speechDeadline != null) indicate(R.string.voice_interrupt_speaking);
     }
 
     private void clearSpeechDeadline() {
+        endStopOnly();
+        if (interruptSpeech != null) interruptSpeech.setVisibility(View.GONE);
         if (speechDeadline != null) handler.removeCallbacks(speechDeadline);
         speechDeadline = null;
         if (stopSpeech != null) stopSpeech.setVisibility(View.GONE);
@@ -510,6 +953,7 @@ final class WakePanel {
     private static void showTranscript(TextView transcript, String text) {
         if (text == null || text.trim().isEmpty()) return;
         transcript.setText(text);
+        transcript.setContentDescription(transcript.getContext().getString(R.string.panel_heard, text));
         transcript.setVisibility(View.VISIBLE);
     }
 

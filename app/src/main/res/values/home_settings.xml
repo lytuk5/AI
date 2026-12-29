@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_communication">Calls and messages</string>
+    <string name="settings_personal">Personalization and device</string>
+    <string name="settings_profile">Rename assistant, avatar and theme</string>
+    <string name="settings_storage">Storage and battery</string>
+    <string name="settings_policy">Policies and permissions</string>
+</resources>

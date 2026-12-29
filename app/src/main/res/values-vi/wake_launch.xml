@@ -1,0 +1,4 @@
+<resources>
+    <string name="one_breath_with_apps">Gọi và nói lệnh trong một câu · Thử nghiệm</string>
+    <string name="one_breath_details_with_apps">Thử “Jovi ơi, pin còn bao nhiêu?” hoặc “Jovi ơi, mở Zalo”. Khi máy mở khóa, Jovi xử lý phần sau tên gọi ngay trên máy để trả lời về giờ, ngày, pin hoặc đề nghị mở một số ứng dụng đã được cấp quyền. Bạn phải xác nhận riêng trước khi mở ứng dụng. Cần Trợ năng, mic tiếng Việt trên máy 64 bit và tắt mic hệ thống cho khung nổi.</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="follow_on">Hands-free follow-ups in the panel</string>
+    <string name="follow_details">After a battery, volume, time or date answer, Jovi listens locally for up to two more questions. Say “stop” while listening to close.</string>
+    <string name="one_breath_retry">I missed that. Call again and wait for the listening prompt before asking.</string>
+    <string name="pause_selected">End of speech · %1$s</string>
+    <string name="pause_choose">Pause after a Vietnamese command</string>
+    <string name="pause_info">Choose a longer pause if you stop mid-sentence. The Android mic may use its own timing.</string>
+    <string name="mic_interrupted">Microphone muted or in use by another app. Check microphone access and repeat the entire request.</string>
+    <string name="mic_empty">No input signal. Check microphone access in Android Quick Settings and try again.</string>
+    <string name="voice_draft">Hearing “%1$s”</string>
+    <string name="voice_options">Voice commands</string>
+    <string-array name="pause_options">
+        <item>Fast · 1.4 s</item>
+        <item>Default · 1.7 s</item>
+        <item>Moderate · 1.95 s</item>
+        <item>Long · 2.7 s</item>
+    </string-array>
+</resources>

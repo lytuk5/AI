@@ -1,0 +1,10 @@
+<resources>
+    <string name="sequence_launch_review">mở %1$s (%2$s)</string>
+    <string name="sequence_limit">Chưa thực hiện bước nào. Mỗi lần bạn có thể yêu cầu tối đa %1$d bước.</string>
+    <string name="sequence_unavailable_step">Chưa thực hiện bước nào vì bước %1$d cần %2$s. %3$s</string>
+    <string name="sequence_failed_step">Mình đã dừng ở bước %1$d trên %2$d. %3$s</string>
+    <string name="sequence_target_changed">Ứng dụng đã thay đổi. Bạn hãy yêu cầu lại để kiểm tra.</string>
+    <string name="sequence_ambiguous_app">Có nhiều lựa chọn để mở ứng dụng. Hãy yêu cầu mở riêng ứng dụng này.</string>
+    <string name="sequence_bluetooth_manual">Mình đã mở Cài đặt. Bạn hãy tìm Bluetooth và tự bật hoặc tắt.</string>
+    <string name="sequence_volume_limited">Android chưa đặt được mức bạn yêu cầu. Âm lượng đa phương tiện hiện là %1$d%%.</string>
+</resources>

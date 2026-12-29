@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wake_service_retry_action">Thử lại mic</string>
+    <string name="wake_service_preparing">Đang chuẩn bị nghe câu gọi…</string>
+    <string name="wake_service_muted">Mic đang tắt. Jovi sẽ nghe lại khi bạn bật mic.</string>
+    <string name="wake_service_busy">Android đang tạm ngắt mic. Jovi sẽ tự nghe lại khi mic khả dụng.</string>
+    <string name="wake_service_retry">Chưa kết nối được với mic. Jovi đang thử lại.</string>
+    <string name="wake_service_locked">Đã tạm dừng nghe. Mở khóa điện thoại để tiếp tục.</string>
+    <string name="wake_service_command">Jovi sẽ tiếp tục chờ câu gọi sau khi xử lý xong yêu cầu này.</string>
+</resources>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="voice_processing">Đang nhận dạng giọng nói…</string>
     <string name="voice_preparing">Đang chuẩn bị micrô…</string>
     <string name="listening">Đang nghe…</string>
     <string name="home_settings_show">Mở cài đặt</string>
@@ -9,7 +10,7 @@
     <string name="accessibility_button">Mở cài đặt Trợ năng</string>
     <string name="accessibility_service">Điều khiển giọng nói Jovi</string>
     <string name="no_sms">Máy chưa có ứng dụng SMS.</string>
-    <string name="opened">Đã mở ứng dụng.</string>
+    <string name="opened">Mình đã yêu cầu Android mở ứng dụng.</string>
     <string name="unsupported">Jovi nghe thấy “%1$s”. Bạn thử nói lại lệnh nhé.</string>
     <string name="app_missing">Chưa tìm thấy ứng dụng.</string>
     <string name="recognizer_missing">Máy chưa có dịch vụ nhận dạng giọng nói.</string>
@@ -31,9 +32,9 @@
     <string name="wake_voice_prompt">Jovi đang nghe. Bạn nói lệnh nhé.</string>
     <string name="wake_close">Đóng khung giọng nói</string>
     <string name="wake_setup">Thiết lập gọi Jovi bằng giọng nói</string>
-    <string name="wake_accessibility">Bật dịch vụ Trợ năng của Jovi để gọi ứng dụng bằng giọng nói.</string>
+
     <string name="wake_title">Từ khóa đánh thức Jovi</string>
-    <string name="wake_waiting">Đang chờ bạn gọi “Jovi Jovi”</string>
+    <string name="wake_waiting">Đang chờ câu gọi “Jovi ơi” hoặc “Jovi Jovi”</string>
     <string name="wake_failed">Không bật được chế độ nghe nền.</string>
     <string name="wake_unlock">Mở khóa điện thoại để thực hiện lệnh.</string>
     <string name="health_setup">Kết nối dữ liệu sức khỏe</string>
@@ -71,8 +72,8 @@
     <string name="health_settings_failed">Không thể mở màn hình cấp quyền của Health Connect.</string>
     <string name="health_privacy">Số bước, giấc ngủ và nhịp tim là dữ liệu cá nhân nhạy cảm. Chọn một chỉ số và đồng ý xem một lần để hiển thị trên máy. Jovi không lưu kết quả. Chỉ khi bạn chọn Đọc to kết quả, Jovi mới dùng giọng ngoại tuyến của thiết bị. Người gần bạn có thể nghe thấy. Thu hồi quyền trong Health Connect.</string>
     <string name="call_setup">Cho phép gọi điện sau khi xác nhận</string>
-    <string name="wake_screen_off_toggle">Nghe “Jovi Jovi” khi tắt màn hình (tốn pin hơn)</string>
-    <string name="wake_screen_off_notification">Đang nghe “Jovi Jovi”, kể cả khi màn hình tắt.</string>
+    <string name="wake_screen_off_toggle">Nghe cả khi tắt màn hình (tốn pin hơn)</string>
+    <string name="wake_screen_off_notification">Đang chờ câu gọi, kể cả khi màn hình tắt.</string>
     <string name="wake_unlock_prompt">Jovi đã nghe bạn gọi. Hãy mở khóa điện thoại để ra lệnh.</string>
     <string name="reader_retry">Thử lại</string>
     <string name="health_steps_title">Số bước hôm nay</string>

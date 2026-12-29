@@ -1,0 +1,11 @@
+<resources>
+    <string name="voice_change_title">Correct a local answer while I speak</string>
+    <string name="voice_change_hint">Turn on hands-free follow-ups and spoken stop first. Say “I meant volume” while I answer about battery, volume, time or date. Each correction uses one of two follow-ups. No actions or confirmations.</string>
+    <string name="voice_change_active">Speaking · Say “Stop” or “I meant…”</string>
+    <string name="voice_change_listening">Listening for the corrected topic…</string>
+    <string name="voice_change_result">Corrected question · %1$s</string>
+    <string name="voice_change_battery">Battery level</string>
+    <string name="voice_change_volume">Media volume</string>
+    <string name="voice_change_time">Current time</string>
+    <string name="voice_change_date">Today’s date</string>
+</resources>

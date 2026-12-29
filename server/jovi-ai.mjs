@@ -90,11 +90,12 @@ function restrictedIntent(text) {
 // before reserving provider quota, including requests sent without the app.
 const credentials = new RegExp(
   '\\b(?:password|passcode|passphrase|verification|one ?time(?: password| code)?|(?:security'
-  + '|activation|login|verification|authentication|confirmation|recovery|payment|access|your) code'
+  + '|activation|login|verification|authentication|confirmation|recovery|payment|backup|unlock|access|your) code'
   + '|my pin|pass word|pass code|mat khau wifi|refresh token|session token|client secret|two factor|authenticator|api ?key|secret key|seed phrase|recovery phrase|private key'
   + '|(?:bearer|access) token|mat khau|ma (?:pin|kich hoat|xac minh|xac thuc|bao mat|dang nhap'
-  + '|giao dich|xac nhan|thanh toan|khoi phuc|dung mot lan|truy cap|cua ban|cua toi|cua minh)'
-  + '|khong chia se ma|khoa bi mat|sensitive notification content hidden'
+  + '|giao dich|xac nhan|thanh toan|khoi phuc|dung mot lan|truy cap|cua ban|cua toi|cua minh'
+  + '|mo khoa|bao ve|du phong|dung 1 lan)|mat ma|ma khoa man hinh|cum tu khoi phuc|khoa rieng tu'
+  + '|2fa|mfa code|totp|one time pin|khong chia se ma|khoa bi mat|sensitive notification content hidden'
   + '|noi dung thong bao nhay cam)\\b', 'u');
 const financial = new RegExp(
   '\\b(?:so du|so (?:tai khoan|the)|chuyen khoan|chuyen tien|the tin dung|vi dien tu|bank account'
@@ -116,10 +117,30 @@ const localData = new RegExp(
   + '|dia chi nha rieng|home address|gan toi|near me|nguoi nhan cua toi|noi toi o|noi minh o|ten cua toi|ten cua minh|toi ten la|minh ten la'
   + '|my name|my date of birth|my birthday|my id|my diagnosis|my medical records|my prescriptions|my medications'
   + '|ngay sinh cua toi|ngay sinh cua minh|ho so benh an|benh an cua toi|don thuoc cua toi|so bao hiem xa hoi|vi tri cua toi)\\b', 'u');
-const spokenDigits = new RegExp(
-  '\\b(?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four|five|six|seven'
-  + '|eight|nine)(?: (?:khong|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|zero|one|two|three|four|five'
-  + '|six|seven|eight|nine)){5}\\b', 'u');
+const spokenDigits = new Set(('khong mot hai ba bon tu nam lam sau bay tam chin '
+  + 'zero oh one two three four five six seven eight nine').split(' '));
+const calendar = /\b(?:(?:[01]?\d|2[0-3]):[0-5]\d|nam (?:19|20)\d{2})\b/gu;
+
+// Match Android's on-device transcription, including mixed sequences such as "12 ba 456".
+function spokenSequence(plain, labelled) {
+  const text = labelled ? plain : plain.replace(calendar, ' date ');
+  let count = 0, parts = 0, spoken = false;
+  for (const token of text.match(/[\p{L}\p{N}]+/gu) ?? []) {
+    if (spokenDigits.has(token)) {
+      spoken = true;
+      count++;
+    } else if (/^\p{Nd}+$/u.test(token)) {
+      count += Array.from(token).length;
+    } else {
+      count = parts = 0;
+      spoken = false;
+      continue;
+    }
+    parts++;
+    if (spoken && count >= (labelled ? 4 : 6) && parts >= (labelled ? 2 : 3)) return true;
+  }
+  return false;
+}
 
 const toWords = text => text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -129,18 +150,23 @@ const cityPrefix = /(?<![\p{L}\p{N}])o +(?=tp(?: +|\. *)(?:hcm|ho +chi +minh|ha 
 
 function hasPrivateCode(plain, words) {
   const label = /\b(?:code|ma|pin|otp)\b/u.test(words);
+  if (spokenSequence(plain, label)) return true;
   const digits = /(?:\p{Nd} ?){4}/u.test(words);
   if (!otp.test(words)) return label && digits;
   // Accent folding turns "ở TP.HCM" into "o tp hcm". Ignore the preposition
   // only for known cities, then recheck for other OTP labels in the same text.
-  return label || digits || otp.test(toWords(plain.replace(cityPrefix, '')));
+  const otherDigits = digits && /(?:\p{Nd} ?){4}/u.test(toWords(plain.replace(calendar, ' date ')));
+  return label || otherDigits || otp.test(toWords(plain.replace(cityPrefix, '')));
 }
+
+const protectedValue = /\b(?:bearer\s+\S{8,}|(?:token|secret|session[_-]?id|authorization|(?:access|auth|id|refresh)[_-]?token|(?:api|secret)[_-]?key|client[_-]?secret|password|passcode)["']?\s*[:=]\s*\S+|(?:ftp|file|content):\/\/)|[?&#;](?:auth|code|key|sig|signature|session|x-(?:amz|goog)-(?:credential|signature))=/u;
+const escapedKey = /(?:[?&#;]|%26|%3f)[a-z0-9_.-]*%[a-f0-9]{2}[a-z0-9_.%-]*(?:=|%3d)/u;
 
 function matchesPrivateData(plain) {
   const words = toWords(plain);
   return !words || /@|https?:\/\/|\baq\.[a-z0-9_-]{16,}|\b(?:sk-|gh[pousr]_|github_pat_|aiza|xox[baprs]-|akia|eyj)[a-z0-9_-]{12,}/u.test(plain)
-    || /\b(?:bearer\s+\S{8,}|(?:token|secret|sessionid|authorization)\s*[:=]\s*\S+|(?:ftp|file|content):\/\/)/u.test(plain)
-    || /\p{Nd}(?:[\s\p{Pd}().,_/:·•−]*\p{Nd}){5}/u.test(plain) || spokenDigits.test(words)
+    || protectedValue.test(plain) || escapedKey.test(plain)
+    || /\p{Nd}(?:[\s\p{Pd}().,_/:·•−]*\p{Nd}){5}/u.test(plain)
     || hasPrivateCode(plain, words) || credentials.test(words)
     || financial.test(words) || personal.test(words) || localData.test(words);
 }
@@ -198,7 +224,8 @@ const invalidProse = /[\p{Cs}\p{Cf}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028
 function webSource(chunk) {
   const { uri, title } = chunk?.web ?? {};
   if (typeof uri !== 'string' || uri.length > 2048 || !/^https:\/\/[a-zA-Z0-9.-]+(?:[/?#][^\s\\<>"\p{Cc}\p{Cf}\p{Cs}]*)?$/u.test(uri)
-      || /%(?![a-f0-9]{2})|%(?:00|0a|0d)/iu.test(uri)) return;
+      || /%(?![a-f0-9]{2})|%(?:00|0a|0d)/iu.test(uri)
+      || protectedValue.test(uri.toLowerCase()) || escapedKey.test(uri.toLowerCase())) return;
   let link;
   try {
     link = new URL(uri);
@@ -208,7 +235,7 @@ function webSource(chunk) {
   if (link.href.length > 2048 || link.username || link.password || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(link.hostname) || isIP(link.hostname)
       || link.port || /\.(?:local|localhost|internal)\.?$/i.test(link.hostname)) return;
   const label = typeof title === 'string' && title.trim() && title.length <= 120
-    && !invalidProse.test(title) && !/[\n\t<>]/u.test(title) ? title : link.hostname;
+    && !invalidProse.test(title) && !/[\n\t<>]/u.test(title) && !isPrivate(title) ? title : link.hostname;
   if (label.length <= 120) return { title: label, url: uri };
 }
 
@@ -227,7 +254,7 @@ function groundedAnswer(result) {
   const visible = parts.map(part => part && !part.thought && typeof part.text === 'string' ? part.text : '');
   const answer = visible.join('');
   if (!/[\p{L}\p{N}]/u.test(answer) || answer.length > 3200 || Array.from(answer).length > 1800
-      || invalidProse.test(answer)) return noAnswer;
+      || invalidProse.test(answer) || isPrivate(answer.replace(/[\n\t]/gu, ' '))) return noAnswer;
   const bytes = visible.map(text => Buffer.from(text));
   const uncovered = bytes.map(buffer => Buffer.from(buffer));
   const sources = new Map();

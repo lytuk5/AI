@@ -4,6 +4,19 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NaturalPhrasesTest {
+    @Test public void indirectLightRequestsStillUseTheExistingTorchCommand() {
+        for (String request : new String[]{"Tối quá, mở đèn giúp mình.", "Cho mình chút ánh sáng đi.",
+                "Tối quá bật cái đèn pin lên cho tôi với", "Jovi ơi, cho tui một xíu ánh sáng nhé!"}) {
+            assertEquals(request, "bật đèn pin", NaturalPhrases.rewrite(request));
+        }
+        for (String other : new String[]{"Tối quá", "Đừng bật đèn pin", "Tối quá đừng mở đèn giúp mình",
+                "Nhắn An là cho mình chút ánh sáng đi", "Cho mình chút ánh sáng đi rồi gọi An",
+                "Tìm bài hát cho mình chút ánh sáng đi", "Tối quá, mở đèn phòng ngủ giúp mình",
+                "Ánh sáng là gì?", "Không cho mình chút ánh sáng đi", "Cho mình chút ánh sáng xanh"}) {
+            assertNotEquals(other, "bật đèn pin", NaturalPhrases.rewrite(other));
+        }
+    }
+
     @Test public void musicAlwaysUsesAnExplicitSearchWithNoAutomaticSelection() {
         String[][] cases = {
                 {"Tao muốn nghe nhạc chill.", "nhạc chill"},
