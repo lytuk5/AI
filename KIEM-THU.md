@@ -1,10 +1,14 @@
 # Kiểm thử Jovi
 
+## 3.0.0 · mã 53
+
+Xem [kết quả và giới hạn của bản 3.0.0](BAO-CAO-3.0.md) cùng [cách chạy phép đo giọng nói](qa/voice25/README.md). Mã phiên bản của APK đã ký là 53.
+
 ## Jovi 3.0.0 Beta 25 · mã 52
 
 APK Lite đa kiến trúc qua 927/927 kiểm thử đơn vị và kiểm tra cấu hình riêng tư của manifest phát hành. Máy chủ qua 38 bài thử cục bộ. Các trình kiểm tra Android có 34 bài thử Python. Kết quả kiểm tra nhận dạng khi chạy riêng trên máy tính không đại diện cho độ trễ của điện thoại.
 
-Trong lượt đầu trên bản tích hợp đang phát triển, khi Gradle còn biên dịch, nhóm gọi rồi nói lệnh đạt 6/6, độ trễ 2,191 đến 3,718 giây. Bản này chưa chứa các sửa đổi cuối cùng cho nhận dạng tiếng Việt. Dùng báo cáo của bản đã ký để đối chiếu kết quả bàn giao.
+Trong lượt đầu trên bản tích hợp đang phát triển, khi Gradle còn biên dịch, nhóm gọi rồi nói lệnh đạt 6/6, độ trễ 2,191 đến 3,718 giây. Bản tích hợp chép đúng 25/25 câu mẫu. Tệp thử khác mã SHA-256 với bản Beta 25 đóng gói lại, nên kết quả chỉ áp dụng cho bản tích hợp. Dùng báo cáo của bản đã ký để đối chiếu kết quả bàn giao.
 
 ## Kết quả kiểm thử Jovi 3.0.0 Beta 18 · mã 45
 

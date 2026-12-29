@@ -1,8 +1,26 @@
-# Jovi 3.0.0-beta.25
+# Jovi 3.0.0 cho Android
 
-Jovi là trợ lý giọng nói cho Android 10 trở lên. Bản thử nghiệm mã 52 bổ sung các thay đổi từ Beta 19 đến Beta 25. Dùng Trang chủ để ra lệnh, dùng Trò chuyện AI trên máy để hỏi đáp. Tra cứu mạng, ghi nhớ sở thích, nghe nền và sửa lời khi đang đọc đều cần người dùng bật.
+Phiên bản **3.0.0** · mã **53** · Android 10 trở lên · gói **vn.jovi.assistant**
 
-## Những điểm cần thử
+Jovi là trợ lý giọng nói tiếng Việt và tiếng Anh. Dùng Trang chủ để ra lệnh và Trò chuyện AI trên máy để hỏi đáp.
+
+## Chọn một APK
+
+| Tệp cài đặt | Dung lượng | Dùng khi |
+| --- | ---: | --- |
+| [Lite ARM64](https://github.com/lytuk5/AI/releases/download/v3.0.0/Jovi-Lite-ARM64-3.0.0.apk) | 222,3 MB | Điện thoại Android chạy hệ điều hành ARM64, ưu tiên gói nhỏ. |
+| [Lite đa kiến trúc](https://github.com/lytuk5/AI/releases/download/v3.0.0/Jovi-Lite-3.0.0.apk) | 316,7 MB | Chưa rõ kiến trúc máy hoặc muốn thử trên máy ảo. |
+| [Full](https://github.com/lytuk5/AI/releases/download/v3.0.0/Jovi-Full-3.0.0.apk) | 841,2 MB | Muốn cài sẵn Qwen3 để chat trên thiết bị ARM64 hoặc x86-64. |
+
+Lệnh cơ bản trên Trang chủ dùng được ngay. Để trò chuyện tự do trên bản Lite với máy ARM64 hoặc x86-64, [tải Qwen3, 525 MB](https://github.com/lytuk5/AI/releases/download/v3.0.0-beta.11/Jovi-Qwen3-0.6B.onnx) rồi chọn **Trò chuyện AI trên máy → Nạp mô hình AI → Chọn tệp**. Chừa thêm khoảng 560 MB cho bản sao của mô hình.
+
+Cả ba APK dùng chung mã gói, chỉ cài một bản. Nếu đã dùng Beta 25, cài đè để giữ dữ liệu. Nếu Android báo xung đột chữ ký, giữ bản cũ và sao lưu dữ liệu quan trọng trước khi cân nhắc gỡ. Tránh cài lại Beta sau khi đã nâng cấp.
+
+Nghe nền, lưu sở thích, hỏi tiếp và tra cứu mạng là các tùy chọn. Mở khóa máy, gọi tên rồi chờ **Đang nghe** trước khi ra lệnh. Chỉ bật Trợ năng khi cần thao tác trên màn hình. Kiểm tra người nhận và nội dung trước khi xác nhận.
+
+[Xem bản phát hành](https://github.com/lytuk5/AI/releases/tag/v3.0.0) · [Báo cáo kiểm thử](BAO-CAO-3.0.md) · [Mã kiểm tra SHA-256](https://github.com/lytuk5/AI/releases/download/v3.0.0/Jovi-3.0.0-SHA256.txt) · [Quyền riêng tư](QUYEN-RIENG-TU.md)
+
+## Tính năng từ Beta 19 đến Beta 25
 
 | Phiên bản | Thay đổi | Thử trên máy |
 | --- | --- | --- |
@@ -16,19 +34,7 @@ Jovi là trợ lý giọng nói cho Android 10 trở lên. Bản thử nghiệm 
 
 Câu “như hôm qua” cần nêu rõ nhạc hoặc âm lượng và cần lựa chọn đã lưu đúng ngày hôm qua. Chức năng sửa ý bằng giọng chỉ áp dụng cho giờ, ngày, pin và âm lượng. Tính năng nghe liền câu sau tên gọi vẫn đang thử nghiệm. Với lệnh quan trọng, chờ **Đang nghe** rồi mới nói.
 
-## Cài đặt
-
-| Bản | Khi nào nên chọn | Chuẩn bị lần đầu |
-| --- | --- | --- |
-| Full | Muốn cài một APK có sẵn Qwen3, dùng máy ARM64 hoặc x86-64 để chat | Để trống thêm khoảng 560 MB sau khi cài. Jovi chuẩn bị AI khi có câu hỏi cần mô hình. |
-| Lite ARM64 | Điện thoại Android ARM64, muốn cài gói nhẹ khoảng 232 MB | Giờ, ngày, phép tính cơ bản và lệnh Trang chủ có thể dùng trước khi nạp AI. Trò chuyện tự do cần thêm tệp Qwen3. |
-| Lite đa kiến trúc | Dùng máy ảo hoặc chưa rõ kiến trúc CPU, khoảng 335 MB | Hỗ trợ lệnh giọng nói. Nạp Qwen3 riêng để trò chuyện tự do trên thiết bị tương thích. |
-
-**Nạp AI cho Lite**. Chép Jovi-Qwen3-0.6B.onnx vào Tải xuống. Mở **Trò chuyện AI trên máy → Nạp mô hình AI → Chọn tệp**. Chọn tệp 525 MB và đợi thông báo mô hình đã có trên máy. Chừa thêm khoảng 560 MB cho bản sao riêng. Nút bánh răng trong Chat AI cho phép gỡ bản sao này. Jovi giữ nguyên tệp gốc. Nếu máy đã có bản sao đúng từ lần cài trước thì không cần nạp lại. Tệp khác phiên bản sẽ bị từ chối.
-
-**Cập nhật**. Cài đè khi cùng mã gói và chữ ký. Không gỡ bản cũ nếu chưa sao lưu dữ liệu quan trọng. Không cài đồng thời Full và Lite. Ứng dụng không yêu cầu quyền quản lý toàn bộ tệp để chọn mô hình.
-
-### Gọi khi đang dùng ứng dụng khác
+## Gọi khi đang dùng ứng dụng khác
 
 1. Chọn tiếng Việt, cấp quyền micro và thông báo, chọn **Bật nghe nền khi đã mở khóa**. Nếu đồng ý cho Jovi đọc và thao tác trên màn hình, bật Trợ năng của Jovi để hiện khung nổi. Bạn cũng có thể dùng thông báo.
 2. Về màn hình chính, nói “Jovi ơi” hoặc gọi tên được hỗ trợ bạn đã chọn. Chờ **Đang nghe** rồi nói “Pin còn bao nhiêu?”. Nếu thấy thông báo **Thử lại mic**, hãy kết thúc cuộc gọi hoặc đóng ứng dụng đang chiếm mic rồi thử lại.
@@ -44,7 +50,7 @@ Có thể bật **Hỏi tiếp rảnh tay** cho tối đa hai câu hỏi ngắn 
 
 Xem [kết quả kiểm thử](KIEM-THU.md) và [quyền riêng tư](QUYEN-RIENG-TU.md).
 
-### Dựng Beta 25 trên Windows
+## Dựng 3.0.0 trên Windows
 
 Dùng JDK 21, Android SDK 36.1, Build Tools 36.0.0 và Node.js 22 trở lên. Cần Internet lần đầu để lấy thư viện, dữ liệu nhận giọng nói và tệp AI. Bản Lite chỉ lấy tokenizer và thư viện AI cần thiết ở bước dựng. Các lệnh chạy tại thư mục có settings.gradle.
 
@@ -54,6 +60,8 @@ Dùng JDK 21, Android SDK 36.1, Build Tools 36.0.0 và Node.js 22 trở lên. C�
 .\gradlew.bat -PjoviLite=true :app:assembleDebug
 node --test "server/*.test.mjs"
 ~~~
+
+Để dựng APK phát hành chưa ký, dùng :app:assembleRelease :app:verifyJoviReleasePrivacy với các cờ tương ứng. Khóa phát hành được giữ riêng.
 
 Mỗi lệnh assembleDebug lưu riêng một bản APK trong **app/build-packages**. Dùng các tệp này khi chuyển đổi cấu hình vì Gradle có thể dọn tệp tạm của lệnh trước.
 
@@ -68,6 +76,10 @@ Mỗi lệnh assembleDebug lưu riêng một bản APK trong **app/build-package
 Xem [đội phát triển](.codex/README.md), [kết quả kiểm thử](KIEM-THU.md), [thử giao diện](qa/README.md), [quyền riêng tư](QUYEN-RIENG-TU.md) và [lịch sử thay đổi](CHANGELOG.md).
 
 ## Ghi chú các bản trước
+
+<details>
+<summary>Mở lịch sử và hướng dẫn dành cho các phiên bản thử nghiệm</summary>
+
 
 ## Jovi 3.0.0 Beta 18 · mã 45
 
@@ -260,3 +272,5 @@ node --test server/jovi-ai.test.mjs server/defense.test.mjs
 APK ở `app/build/outputs/apk/debug/app-debug.apk`. Bản tiêu chuẩn không cần máy chủ riêng. [Máy chủ tùy chọn](server/README.md) hỗ trợ thử nghiệm Gemini với Google Search. Không nhúng khóa vào Android. Trước khi phát hành cần bảo vệ máy chủ và hoàn thiện cách hiển thị gợi ý tìm kiếm theo yêu cầu của Google. Bản APK bàn giao sử dụng Wikipedia và Open-Meteo.
 
 Xem [đội phát triển Jovi](.codex/README.md) và [nhật ký thay đổi](CHANGELOG.md).
+
+</details>

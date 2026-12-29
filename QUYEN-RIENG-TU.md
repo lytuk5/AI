@@ -1,6 +1,6 @@
 # Quyền riêng tư của Jovi
 
-## Beta 25 · Sở thích và mic
+## 3.0.0 · Sở thích và mic
 
 Ghi nhớ sở thích mặc định tắt. Khi bật, Jovi chỉ lưu thể loại nhạc, mức âm lượng được xác nhận và ngày lưu trên thiết bị. Có thể xem, sửa hoặc xóa từng mục trong phần cá nhân hóa. Tắt ghi nhớ sẽ xóa cả hai mục. Nếu đã có thể loại từ bản cũ, Jovi tạm ngưng dùng cho đến khi người dùng bật lại tính năng. Việc quên sở thích không thay đổi âm lượng hiện tại.
 

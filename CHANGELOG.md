@@ -1,5 +1,11 @@
 # Bản vá Jovi
 
+## 3.0.0 · mã 53
+
+Bản phát hành dùng chữ ký APK v3. Lần nâng cấp thử đầu tiên bị Android từ chối vì xung đột quyền nội bộ của AndroidX. Chuỗi chuyển khóa ký đã được chỉnh để Android nhận ra quyền từ Beta. Khóa cũ không được phép ký bản cập nhật thay thế 3.0.0. Đã nâng cấp từ Lite Beta 25 lên Lite 3.0.0 trên Android 16. Tên trợ lý Luna vẫn hiển thị sau khi nâng cấp. Tra cứu mạng và lưu lịch sử vẫn tắt. Android có thể từ chối nâng cấp từ bản được ký bằng khóa khác.
+
+Jovi cần nghe rõ “Gọi đi” để tránh nhầm với “Gởi đi” khi bỏ dấu. Kiểm tra [báo cáo 3.0](BAO-CAO-3.0.md) trước khi cập nhật.
+
 ## Jovi 3.0.0 Beta 25 · mã 52
 
 | Phiên bản | Thay đổi | Thử trên máy |
@@ -289,4 +295,3 @@ Các thư viện ARM64 và x86-64 trong APK vượt qua kiểm tra căn chỉnh 
 - Bạn có thể tìm từ ứng dụng Jovi hoặc qua nút Jovi khi đang ở trong YouTube. Cụm từ đã đọc được chuyển vào ô tìm kiếm của YouTube.
 - YouTube hiển thị danh sách kết quả để bạn chọn video muốn phát.
 - Chế độ gọi “Jovi” khi khóa máy và các lệnh YouTube khác chưa có trong bản này.
-

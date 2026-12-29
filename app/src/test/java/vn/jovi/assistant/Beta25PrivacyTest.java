@@ -62,10 +62,10 @@ public final class Beta25PrivacyTest {
     }
 
     @Test public void sendingInSouthernVietnameseCannotAccidentallyApproveACall() {
-        for (String phrase : List.of("Gởi đi", "Gợi đi", "Gói đi", "Gọi dì", "Gửi đi", "Gửi SMS")) {
+        for (String phrase : List.of("Gởi đi", "goi di", "goi đi", "Gợi đi", "Gói đi", "Gọi dì", "Gửi đi", "Gửi SMS")) {
             assertFalse(phrase, Communication.confirms(false, CommandParser.command(phrase)));
         }
-        for (String phrase : List.of("Gọi đi", "Gọi di", "goi di", "Jovi, call now!")) {
+        for (String phrase : List.of("Gọi đi", "Gọi di", "Jovi, call now!")) {
             String command = CommandParser.command(phrase);
             assertTrue(phrase, Communication.confirms(false, command));
             assertFalse(phrase, Communication.confirmsSms(command));

@@ -87,10 +87,10 @@ final class Communication {
 
     static boolean confirms(boolean sending, String command) {
         // Folding all accents turns “gởi đi” (send it) into “gọi đi” (call now).
-        // Still accept unaccented recognition, but never reinterpret a different verb.
+        // An unaccented verb is ambiguous. Require the call verb or the English phrase.
         return switch (command) {
             case "gửi đi", "gui di", "gui đi", "gửi di", "send it" -> sending;
-            case "gọi đi", "goi di", "goi đi", "gọi di", "call now" -> !sending;
+            case "gọi đi", "gọi di", "call now" -> !sending;
             default -> false;
         };
     }

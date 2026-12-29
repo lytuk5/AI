@@ -40,8 +40,8 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 52
-        versionName '3.0.0-beta.25'
+        versionCode 53
+        versionName '3.0.0'
         buildConfigField 'boolean', 'LITE', liteBuild.toString()
         if (onlyArm) {
             ndk { abiFilters.add('arm64-v8a') }

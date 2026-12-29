@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.view.children
+import androidx.core.view.isVisible
 import kotlinx.coroutines.launch
 
 /**
@@ -28,11 +29,11 @@ internal fun SettingsJumpMenu(card: LinearLayout, scroll: ScrollState, narrow: B
         }.toList()
     }
     if (headings.isEmpty()) return
-    var available by remember(panel) { mutableStateOf(panel.visibility == View.VISIBLE) }
+    var available by remember(panel) { mutableStateOf(panel.isVisible) }
     var expanded by remember(panel) { mutableStateOf(false) }
     DisposableEffect(card) {
         val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            available = panel.visibility == View.VISIBLE
+            available = panel.isVisible
             if (!available) expanded = false
         }
         card.addOnLayoutChangeListener(listener)
