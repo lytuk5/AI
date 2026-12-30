@@ -1,4 +1,4 @@
-"""Jovi 4.0 beta, Beta 25 and 3.0 synthetic voice trials. Only for JoviQA29Dec on emulator-5592."""
+"""Jovi 4.2.0-beta, 4.1.1-beta, 4.0 beta, Beta 25 and 3.0 synthetic voice trials. Only for JoviQA29Dec on emulator-5592."""
 import argparse
 from array import array
 import datetime
@@ -31,6 +31,8 @@ SERVICE = APP + "/" + APP + ".TikTokService"
 ACCESS = "enabled_accessibility_services"
 ON = "accessibility_enabled"
 BETA4 = (54, "4.0.0-beta01")
+BETA411 = (56, "4.1.1-beta")
+BETA42 = (57, "4.2.0-beta")
 VERSIONS = {False: (52, "3.0.0-beta.25"), True: (53, "3.0.0")}
 RELEASE_CERT = "a2e2bce35eef5cc1c88a6f04d2b7d2f23ee4fde7e5106ca091b487381b7bc07a"
 SIGNER = BUILD / "apksigner.bat"
@@ -57,6 +59,44 @@ def check(ok, why):
         raise RuntimeError(why)
 
 
+def speed_up(pcm, numerator, denominator):
+    """Linear interpolation changes both duration and pitch."""
+    faster = array("h")
+    for j in range((len(pcm) * denominator + numerator - 1) // numerator):
+        left, frac = divmod(j * numerator, denominator)
+        right = min(len(pcm) - 1, left + 1)
+        faster.append(round((pcm[left] * (denominator - frac) + pcm[right] * frac) / denominator))
+    return faster
+
+
+def compress_tempo(pcm):
+    """1.25x time compression by waveform similarity overlap-add at 16 kHz."""
+    # Move forward 25 ms in the input per 20 ms of output. Match waveforms
+    # within 8 ms of that absolute position and crossfade over 10 ms.
+    hop, overlap, radius = 320, 160, 128
+    target = (len(pcm) * 4 + 4) // 5
+    output = pcm[:min(target, hop + overlap)]
+    for pos in range(hop, target - overlap + 1, hop):
+        nominal = pos * 5 // 4
+        size = min(hop + overlap, target - pos)
+        lo = max(0, nominal - radius)
+        hi = min(len(pcm) - size, nominal + radius)
+        tail = output[pos:pos + overlap]
+
+        def score(start, stride):
+            error = sum((tail[i] - pcm[start + i]) ** 2 for i in range(0, overlap, stride))
+            return error, abs(start - nominal)
+
+        # Search at quarter resolution first, then refine to a single sample.
+        coarse = min(range(lo, hi + 1, 4), key=lambda start: score(start, 4))
+        best = min(range(max(lo, coarse - 3), min(hi, coarse + 3) + 1),
+                   key=lambda start: score(start, 1))
+        for i in range(overlap):
+            output[pos + i] = round((tail[i] * (overlap - i) + pcm[best + i] * i) / overlap)
+        output.extend(pcm[best + overlap:best + size])
+    return output
+
+
 def transform(audio, mode, seed):
     """16 kHz mono signed PCM16 LE. Strong hiss and hum can exceed the base gate."""
     check(len(audio) > 0 and len(audio) % 2 == 0, "Invalid PCM")
@@ -67,10 +107,23 @@ def transform(audio, mode, seed):
         pcm.byteswap()
     if mode == "low":
         pcm = array("h", (round(x / 4) for x in pcm))
-    elif mode in ("distant", "fan", "hiss", "late"):
+    elif mode in ("distant", "fan", "hiss", "late", "padded", "fast", "rapid", "tempo", "drop"):
         import math
         rng = random.Random(seed)
-        if mode == "distant":
+        if mode in ("padded", "fast", "rapid", "tempo", "drop"):
+            # Simulate a driver returning zeros, or hiss cutting out before
+            # a quiet request. Keep the final pause long enough to measure
+            # the configured endpoint and use identical noise across speeds.
+            lead = array("h", (rng.randint(-410, 410) for _ in range(6500))) if mode == "drop" else array("h", [0]) * 3200
+            if mode in ("fast", "rapid", "tempo"):
+                if mode == "tempo":
+                    faster = compress_tempo(pcm)
+                else:
+                    faster = speed_up(pcm, 5, 4) if mode == "fast" else speed_up(pcm, 57, 50)
+                faster.extend([0] * (len(pcm) - len(faster)))
+                pcm = faster
+            pcm = lead + array("h", (round(x / 110) + rng.randint(-13, 13) for x in pcm))
+        elif mode == "distant":
             pcm = array("h", (round(x / 110) + rng.randint(-13, 13) for x in pcm))
         elif mode == "late":
             pcm = array("h", (round(x / 6 + (730 * math.sin(i*2*math.pi*90/16000) if i >= 8000 else 0)) + rng.randint(-30, 30) for i,x in enumerate(pcm)))
@@ -172,8 +225,17 @@ def shell(*args):
     return adb("shell", *args)
 
 
-def guard(release=False, beta4=False):
-    check(not (release and beta4), "Conflicting target versions")
+def target_version(release=False, beta4=False, beta411=False, beta42=False):
+    check(sum((release, beta4, beta411, beta42)) <= 1, "Conflicting target versions")
+    if beta42:
+        return BETA42
+    if beta411:
+        return BETA411
+    return BETA4 if beta4 else VERSIONS[release]
+
+
+def guard(release=False, beta4=False, beta411=False, beta42=False):
+    code, version = target_version(release, beta4, beta411, beta42)
     check(adb("emu", "avd", "name").splitlines()[:1] == ["JoviQA29Dec"], "Unexpected AVD")
     check(any(shell("getprop", k) == "1" for k in ("ro.boot.qemu", "ro.kernel.qemu")), "Emulator required")
     check(shell("getprop", "sys.boot_completed") == "1" and shell("getprop", "ro.build.version.sdk") == "36",
@@ -181,10 +243,10 @@ def guard(release=False, beta4=False):
     check(shell("am", "get-current-user") == "0", "Expected primary QA user")
     check(shell("getprop", "ro.product.cpu.abi") == "x86_64", "Expected x86_64 AVD")
     package = shell("dumpsys", "package", APP)
-    code, version = BETA4 if beta4 else VERSIONS[release]
-    check(re.search(rf"\bversionCode={code}\b", package)
+    check(re.search(rf"\bversionCode={code}(?:\s|$)", package)
           and re.search(rf"\bversionName={re.escape(version)}(?:\s|$)", package)
-          and ("DEBUGGABLE" in package) == (not release), f"Install the {'release' if release else 'debug'} {version} APK")
+          and bool(re.search(r"\bDEBUGGABLE\b", package)) == (not release),
+          f"Install the {'release' if release else 'debug'} {version} APK")
     check(not shell("pm", "list", "packages", INS), "Test package already present")
 
 
@@ -236,7 +298,8 @@ def summarize(profile, events):
     report = {"total": len(rows)}
     if profile in ASR:
         check(kinds == ["ready", *(["command"] * len(rows)), "ready", "done"], "Invalid ASR trace")
-        report.update(exact=sum(r["exact"] for r in rows), review=sum(r["review"] for r in rows),
+        report.update(complete=sum(r["complete"] for r in rows),
+                      exact=sum(r["exact"] for r in rows), review=sum(r["review"] for r in rows),
                       abbreviated=sum(r["abbreviated"] for r in rows), empty=sum(r["empty"] for r in rows),
                       missed=[r["id"] for r in rows if not r["exact"]])
         report["abbreviated_ids"] = [r["id"] for r in rows if r["abbreviated"]]
@@ -355,17 +418,26 @@ def run(profile, events):
             check((state(ACCESS), state(ON)) == old, "Accessibility state mismatch")
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=["build", "all", *PLAN])
     parser.add_argument("--disposable", action="store_true", help="Allow trials on the dedicated AVD")
     version_flags = parser.add_mutually_exclusive_group()
     version_flags.add_argument("--beta4", action="store_true", help="Require Jovi 4.0.0-beta01 debug and Silero VAD")
+    version_flags.add_argument("--beta411", action="store_true", help="Require Jovi 4.1.1-beta debug and Silero VAD")
+    version_flags.add_argument("--beta42", action="store_true", help="Require Jovi 4.2.0-beta debug and Silero VAD")
     version_flags.add_argument("--release", action="store_true", help="Require official signed non-debuggable 3.0.0")
     parser.add_argument("--apk", type=Path, help="Local target APK matching installed bytes (else pull from AVD)")
-    parser.add_argument("--audio", choices=["clean", "low", "noise", "distant", "fan", "hiss", "late"], default="clean")
+    parser.add_argument("--audio", choices=["clean", "low", "noise", "distant", "fan", "hiss", "late",
+                                            "padded", "fast", "rapid", "tempo", "drop"], default="clean",
+                        help="very quiet speech after silence (padded), faster playback (fast 1.25x, rapid 1.14x), "
+                             "time compression (tempo 1.25x, similar pitch) or after hiss (drop)")
     parser.add_argument("--repeat", type=int, choices=range(1, 11), default=1)
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     os.environ.update(JAVA_HOME=str(DEV / "android-studio/jbr"), ANDROID_HOME=str(SDK),
                       ANDROID_USER_HOME=str(DEV / "JoviUser"), TEMP=str(DEV / "Temp"), TMP=str(DEV / "Temp"))
@@ -377,21 +449,22 @@ def main():
             build(tests, args.release, args.audio)
             return 0
         check(args.disposable, "Specify --disposable only for JoviQA29Dec")
-        guard(args.release, args.beta4)
+        guard(args.release, args.beta4, args.beta411, args.beta42)
         remote, digest = installed()
         local = directory / "target.apk" if args.apk is None else args.apk
         if args.apk is None:
             adb("pull", remote, local, timeout=180)
         cert = verify_target(local, digest, args.release)
         check(cert == build(tests, args.release, args.audio), "Test and target certificates differ")
-        guard(args.release, args.beta4)
+        guard(args.release, args.beta4, args.beta411, args.beta42)
         check(installed() == (remote, digest), "Installed APK changed before test")
         return trials(args, tests, digest, cert)
 
 
 def trials(args, tests, digest, cert):
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    code, version = BETA4 if getattr(args, "beta4", False) else VERSIONS[args.release]
+    code, version = target_version(args.release, getattr(args, "beta4", False), getattr(args, "beta411", False),
+                                   getattr(args, "beta42", False))
     report = OUT / f"{stamp}-{code}-{args.audio}-{args.action}.json"
     results = {"version": version, "version_code": code, "installed_sha256": digest, "signer_sha256": cert,
                "audio": args.audio, "action": args.action, "repeat": args.repeat, "profiles": {}, "completed": False}

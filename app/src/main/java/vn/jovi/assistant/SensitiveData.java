@@ -76,6 +76,10 @@ final class SensitiveData {
     private static final Pattern LOCAL_DATA = Pattern.compile(
             "\\b(?:my passport|my social security|so ho chieu|ma so thue ca nhan|ma sinh vien cua toi|phone number|so dien thoai|tin nhan|danh ba|thong bao cua|lich su cuoc goi"
                     + "|dia chi nha rieng|home address|gan toi|near me|nguoi nhan cua toi|noi toi o|noi minh o|ten cua toi|ten cua minh|toi ten la|minh ten la"
+                    + "|(?:lich hoc|lich lam viec|lich hen|thoi khoa bieu|thoi quen|so thich|ghi chu|ky uc|loi nhac|bo nho rieng) (?:cua )?(?:toi|minh|tui|em|anh|chi)"
+                    + "|(?:toi|minh|tui) (?:thich gi|thich mon gi|hoc luc nao|hoc truong nao|dang hoc o dau|ten gi|lam viec o dau)"
+                    + "|(?:nho|ghi nho|luu) (?:giup )?(?:toi|minh|tui) (?:rang|la|ten)|ban (?:con )?nho gi ve (?:toi|minh|tui)"
+                    + "|my (?:schedule|routines?|notes?|preferences?|memories|reminders?|favorite|favourite|class schedule|work schedule)|what do (?:you (?:know|remember) about me|i like)"
                     + "|my name|my date of birth|my birthday|my id|my diagnosis|my medical records|my prescriptions|my medications"
                     + "|ngay sinh cua toi|ngay sinh cua minh|ho so benh an|benh an cua toi|don thuoc cua toi|so bao hiem xa hoi|vi tri cua toi)\\b");
 

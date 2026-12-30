@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="revise_reminder_hint">Try “change to 8 pm tomorrow”</string>
+    <string name="revise_reminder_check">Review time</string>
+</resources>

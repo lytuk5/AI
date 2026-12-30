@@ -20,6 +20,7 @@ final class CommandSession {
             "^(?:đừng|chớ|không được|khỏi|khoan|hổng|hông|do not|don['’]t|never|cancel|hủy|huỷ|huy)(?:[ ,.!?:]|$)"
                     + "|^(?:khong|không|dung|hong|khoi|thoi) (?:xac nhan|goi|nhan|mo|phat|chon|bam|gui|bat|tat|dat|doc|lam|tim|tra loi|chan|nghe|chay|thuc hien|ghi|them|tao|phan tich|vao|xem|tu dong hoa)\\b");
     private final ShortDialogue dialogue = new ShortDialogue();
+    private final LocalCommandAnswer localAnswers = new LocalCommandAnswer();
     private final WeatherContext weather = new WeatherContext();
     private final Communication conversation = new Communication();
     private final Confirmation confirmation = new Confirmation();
@@ -49,13 +50,26 @@ final class CommandSession {
         private String command;
         private long deadline;
         private boolean videoResult;
+        private ReminderCommands.Review reminder;
 
         void request(String original, long now, Action next) {
             action = next;
             command = original;
             deadline = now + 45_000;
             videoResult = false;
+            reminder = null;
         }
+
+        void requestReminder(String text, long now, ReminderCommands.Review review) {
+            request(text, now, review::open);
+            reminder = review;
+        }
+
+        boolean reviseReminder(String answer, long now) {
+            return active(now) && reminder != null && reminder.revise(answer);
+        }
+
+        boolean editingReminder() { return reminder != null; }
 
         void requestVideoResult(String original, long now, Action next) {
             request(original, now, next);
@@ -79,6 +93,7 @@ final class CommandSession {
             action = null;
             command = null;
             videoResult = false;
+            reminder = null;
         }
 
         boolean pending() { return action != null; }
@@ -116,6 +131,7 @@ final class CommandSession {
     }
 
     void clear() {
+        localAnswers.clear();
         weather.clear();
         dialogue.clear();
         startTurn();
@@ -132,6 +148,8 @@ final class CommandSession {
         clockField = null;
         needsQuery = false;
     }
+
+    boolean editingReminder() { return confirmation.editingReminder(); }
 
     boolean confirming() { return confirmation.pending(); }
 
@@ -198,7 +216,11 @@ final class CommandSession {
 
     // Strip a courtesy prefix only in a new request. Never rewrite a dictated reply.
     static String request(String text) {
-        return REQUEST_PREFIX.matcher(CommandParser.stripWakeWord(text)).replaceFirst("");
+        String fresh = CommandParser.stripWakeWord(text);
+        if (text != null && !fresh.equals(text.trim()) && text.trim().matches("(?iu)^(?:jovi|giô vi|giôvi|joby)[, ].*")) {
+            fresh = fresh.replaceFirst("(?iu)^(?:ơi|oi)[, ]+", "");
+        }
+        return REQUEST_PREFIX.matcher(fresh).replaceFirst("");
     }
 
     static boolean negated(String command) {
@@ -290,6 +312,7 @@ final class CommandSession {
             return;
         }
         if (confirmation.pending()) {
+            if (confirmation.reviseReminder(text, now)) return;
             String revised = confirmation.reviseVideoResult(text, now);
             if (revised != null) {
                 ask.accept(context.getString(R.string.action_confirm, revised));
@@ -364,6 +387,14 @@ final class CommandSession {
             if (QuestionRoute.greetsAssistant(text, AssistantProfile.name(context))) {
                 clear();
                 feedback.accept(AssistantProfile.intro(context));
+                return;
+            }
+            boolean vi = context.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("vi");
+            String answer = localAnswers.resolve(text, vi, now);
+            if (answer != null) {
+                dialogue.clear();
+                weather.clear();
+                feedback.accept(answer);
                 return;
             }
             var hint = NaturalPhrases.suggestion(text);

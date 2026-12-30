@@ -6,7 +6,8 @@
     <string name="routine_media">Set media volume to %1$d%%</string>
     <string name="routine_pick">Change time · %1$s</string>
     <string name="routine_when">Request an alarm for %1$s on %2$s.</string>
-    <string name="routine_partial">Each step runs independently. Check any requested alarm in the Clock app.</string>
+    <string name="routine_partial">Jovi will stop if a step fails. Check any requested alarm in the Clock app. Earlier volume changes will stay in effect.</string>
+    <string name="routine_alarm_skipped">Jovi stopped before requesting the alarm.</string>
     <string name="routine_empty">Choose at least one step.</string>
     <string name="routine_note">Media volume does not change alarm volume. Review and confirm each run.</string>
     <string name="routine_review">Review steps</string>

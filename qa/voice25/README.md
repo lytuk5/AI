@@ -1,4 +1,4 @@
-# Kiểm tra giọng nói Jovi 4.0 beta, Beta 25 và 3.0
+# Kiểm tra giọng nói Jovi 4.2.0 Beta, 4.1.1 Beta, 4.0 beta, Beta 25 và 3.0
 
 Chạy bằng Python 3.12 tại D:\AI\AI-main. Bộ thử dùng Android SDK 36 trong D:\AndroidDev cùng các mẫu PCM tổng hợp cục bộ ở work\qa13\e2e13, work\qa13\probeE và work\combo14. Các mẫu nằm ngoài Git. Trình chạy kiểm tra SHA-256 của từng nhóm và bảng câu gốc trước khi đóng gói.
 
@@ -8,6 +8,47 @@ Chạy bằng Python 3.12 tại D:\AI\AI-main. Bộ thử dùng Android SDK 36 t
     python -B -u qa\voice25\run.py build
 
 Lệnh đầu kiểm tra logic bằng dữ liệu mô phỏng. Lệnh sau biên dịch, ký, xác minh và xóa APK kiểm thử tạm. Hai lệnh này không cần ADB hoặc Gradle. Có thể thêm --audio low hoặc --audio noise vào lệnh build để kiểm tra việc đóng gói âm thanh đã biến đổi.
+
+## Jovi 4.2.0 Beta
+
+Dùng cờ **--beta42** với APK debug 4.2.0-beta mã 57 hỗ trợ x86-64. Trình chạy kiểm tra phiên bản trước và sau khi tạo APK kiểm thử. Bên trong máy ảo, nhóm commands và focus yêu cầu Silero hoạt động. Cờ này loại trừ --beta411, --beta4 và --release. Khi bỏ toàn bộ cờ phiên bản, mặc định vẫn là bản debug 3.0.0-beta.25 mã 52 và âm thanh clean. Lệnh build chỉ tạo gói thử tạm trên máy tính, chưa kiểm tra APK Jovi đã cài.
+
+Ví dụ dùng bản Full Universal debug trên máy ảo đã thiết lập theo mục “Chạy trên Android” bên dưới. Sau khi cài, mở ứng dụng và kiểm tra lại cấu hình thử trước khi chạy các lệnh Python.
+
+~~~powershell
+.\gradlew.bat :app:assembleDebug
+$apk = 'app\build\outputs\apk\debug\app-debug.apk'
+adb -s emulator-5592 install -r $apk
+python -B -u qa\voice25\run.py commands --disposable --beta42 --audio clean --apk $apk
+python -B -u qa\voice25\run.py commands --disposable --beta42 --audio tempo --apk $apk
+python -B -u qa\voice25\run.py commands --disposable --beta42 --audio rapid --apk $apk
+~~~
+
+Để so sánh tốc độ và cao độ, phát cùng nhóm commands với bốn chế độ sau. Cả bốn đều chèn 200 ms yên lặng, chia biên độ cho 110 và thêm cùng chuỗi nhiễu ±13 đơn vị PCM16 theo mã mẫu. Sau khi tăng tốc, phần thời gian còn lại được đệm về độ dài gốc trước khi thêm nhiễu để Jovi có đủ khoảng nghỉ chốt câu.
+
+| Chế độ | Tốc độ | Cao độ |
+| --- | --- | --- |
+| padded | 1× | Gốc |
+| rapid | 1,14× | Tăng 14% khi phát nhanh |
+| fast | 1,25× | Tăng 25%, giữ nguyên phép thử cũ |
+| tempo | 1,25× | Gần với bản gốc nhờ ghép chồng các đoạn có dạng sóng tương tự |
+
+Chế độ tempo dùng thuật toán WSOLA bằng Python, tìm trong khoảng ±8 ms, ghép chồng 10 ms và dịch 20 ms trên đầu ra sau mỗi bước. Cách này có thể làm biến dạng một số âm ngắn. So sánh tempo với padded để đánh giá nén thời gian, với fast để xem ảnh hưởng khi cao độ cũng tăng. Các mẫu tổng hợp chưa phản ánh hết cách người thật nói nhanh hay đặc tính mic điện thoại.
+
+Trong báo cáo JSON, đọc riêng **complete** (số câu chốt được), **exact** (số câu khớp nguyên văn) và **missed** (mã các câu chưa khớp) ở phần summary. Giữ cả báo cáo có mã thoát 2 để đối chiếu. Các phép thử này chỉ đo nhận dạng tiếng Việt trong APK debug.
+
+## Jovi 4.1.1 Beta
+
+Trên máy ảo thử nghiệm mô tả bên dưới, dùng Lite Universal **debug** mã 56. Chỉ chạy sau khi thiết lập dữ liệu thử và tắt tra cứu, nhận dạng bên ngoài, lịch sử. Cấu hình nhận lệnh tiếng Việt. Gói APK giao cho người dùng đã tối ưu R8, không hỗ trợ bộ đo debug này.
+
+~~~powershell
+.\gradlew.bat -PjoviLite=true :app:assembleDebug
+$apk = 'app\build-lite-universal\outputs\apk\debug\app-debug.apk'
+adb -s emulator-5592 install -r $apk
+python -B -u qa\voice25\run.py commands --disposable --beta411 --audio clean --apk $apk
+~~~
+
+Thay clean bằng distant, fan, late, hiss, padded, fast hoặc drop để đo thêm. **padded** đặt 200 ms yên lặng trước tiếng rất nhỏ. **fast** còn tăng tốc phát 1,25 lần và làm thay đổi cao độ. **drop** mô phỏng tiếng xì rồi chuyển sang giọng rất nhỏ. Đây là phép thử dữ liệu PCM tổng hợp. Tách số câu khớp nguyên văn, câu rút gọn, câu chốt đủ và các trường hợp phải xem lại. Giữ báo cáo JSON cho cả lần chạy chưa đạt trong work/r25/voiceqa.
 
 ## Chạy trên Android
 

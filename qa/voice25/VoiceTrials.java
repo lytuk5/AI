@@ -126,11 +126,14 @@ public final class VoiceTrials extends Instrumentation {
         try {
             ctx = getTargetContext();
             var info = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
-            beta4 = info.getLongVersionCode() == 54;
+            long code = info.getLongVersionCode();
+            beta4 = code == 54 || code == 56 || code == 57;
             boolean debug = (ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-            require((debug && info.getLongVersionCode() == 54 && "4.0.0-beta01".equals(info.versionName))
-                    || (debug && info.getLongVersionCode() == 52 && "3.0.0-beta.25".equals(info.versionName))
-                    || (!debug && info.getLongVersionCode() == 53 && "3.0.0".equals(info.versionName)), "wrong_apk");
+            require((debug && code == 57 && "4.2.0-beta".equals(info.versionName))
+                    || (debug && code == 56 && "4.1.1-beta".equals(info.versionName))
+                    || (debug && code == 54 && "4.0.0-beta01".equals(info.versionName))
+                    || (debug && code == 52 && "3.0.0-beta.25".equals(info.versionName))
+                    || (!debug && code == 53 && "3.0.0".equals(info.versionName)), "wrong_apk");
             require(android.os.Build.VERSION.SDK_INT == 36 && android.os.Build.SUPPORTED_ABIS[0].equals("x86_64")
                     && android.os.Process.is64Bit(), "wrong_device");
             if ("restore".equals(profile)) {

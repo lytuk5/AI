@@ -17,10 +17,12 @@ final class SpeechBackground {
     private final int[] blocks = new int[WINDOW / BLOCK];
     long floor;
     boolean hum;
+    boolean quietRoom;
 
     void reset() {
         floor = 0;
         hum = false;
+        quietRoom = false;
     }
 
     boolean measure(short[] data, int end, long gate) {
@@ -39,25 +41,35 @@ final class SpeechBackground {
             power += frame;
             if (high > 2 * low || high > 1400L * 1400 * FRAME) return false;
         }
-        // Re-open a raised gate when a fan switches off, even for a nearly
-        // silent room. Keep the original weak-input calibration on quiet runs.
-        if (high <= 40L * 40 * FRAME && gate > VietnameseSpeech.QUIET_POWER) return true;
+        boolean broadband = change * 10 >= power * 18 && change * 10 <= power * 22;
+        // Some recorders start with zero padding. A later measured quiet room
+        // can calibrate weak speech, but zeros, dither and DC bias cannot.
+        if (high <= 40L * 40 * FRAME && gate >= VietnameseSpeech.QUIET_POWER) {
+            if (low > 4L * 4 * FRAME && broadband) {
+                quietRoom = true;
+                floor = high;
+                return true;
+            }
+            return gate > VietnameseSpeech.QUIET_POWER;
+        }
         if (high < gate && (gate <= VietnameseSpeech.QUIET_POWER || high * 2 >= gate)) return false;
         // Noisy airflow is broadband and nearly uncorrelated sample to sample.
         // Ignore steady vowels, DC offsets and sharp transients.
-        if (change * 10 >= power * 18 && change * 10 <= power * 22
-                && high <= 400L * 400 * FRAME) {
+        if (broadband) {
             floor = high * 3 / 2;
             return true;
         }
-        if (change > power || !narrowTone(data, start, power)) return false;
+        // A stationary motor can coexist with hiss. For uncorrelated noise
+        // the first difference has twice its power. Discount that component
+        // only while the correlated component still carries half the power.
+        if (change > power || !narrowTone(data, start, power - change / 2)) return false;
         hum = true;
         floor = high * 3 / 2;
         return true;
     }
 
     // Look for a stable low-frequency tone using the Goertzel recurrence over
-    // 1 ms blocks. Compare to the full-band energy so fricatives and speech with
+    // 1 ms blocks. Compare to the correlated energy so fricatives and speech with
     // a low fundamental cannot be mistaken for a motor merely by their pitch.
     private boolean narrowTone(short[] data, int start, long power) {
         for (int i = 0; i < blocks.length; i++) {

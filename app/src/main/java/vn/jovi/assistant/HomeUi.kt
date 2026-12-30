@@ -25,6 +25,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -219,19 +220,23 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
             }
         }
         trailing()
-        if(chat && (!narrow || short)) ChatActions(a,m)
+        if(chat) ChatActions(a,m,narrow)
         if(s.page!=3 && s.page!=6 && (!narrow || chat)) {
             IconButton(onClick={a.go(3)}){Icon(Icons.Default.Settings,settingsLabel,tint=palette.onSurfaceVariant)}
         }
     }
-    if(chat && narrow && !short) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-        ChatActions(a,m)
-    }
 }
 
-@Composable private fun ChatActions(a:MainActivity,m:HomeModel) {
-    TextButton(onClick={a.openAiChat()},contentPadding=PaddingValues(horizontal=8.dp)) {
-        Text(l("Chat AI","AI chat"),fontWeight=titleWeight)
+@Composable private fun ChatActions(a:MainActivity,m:HomeModel,narrow:Boolean) {
+    val label = l("Chat AI","AI chat")
+    if (narrow) {
+        IconButton(onClick={a.openAiChat()}) {
+            Icon(painterResource(R.drawable.policy_bot),label,tint=palette.primary)
+        }
+    } else {
+        TextButton(onClick={a.openAiChat()},contentPadding=PaddingValues(horizontal=8.dp)) {
+            Text(label,fontWeight=titleWeight)
+        }
     }
     IconButton(onClick={a.stopTurn();m.page(5)}) { Icon(Icons.Default.DateRange,l("Lịch sử","History")) }
 }
@@ -247,13 +252,16 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
 @Composable internal fun voiceState(mode:String) = when(mode) {
     "preparing" -> l("Đang chuẩn bị mic","Preparing microphone")
     "speaking" -> l("Đang đọc","Speaking")
+    "recognizing" -> l("Đang nhận dạng","Recognizing speech")
     "listening" -> l("Đang nghe","Listening")
     else -> l("Đang xử lý","Thinking")
 }
 
 @Composable private fun WakeStatus(a:MainActivity,s:HomeState) {
-    val warning = s.wakeStatus==R.string.wake_no_signal || s.wakeStatus==R.string.wake_needs_access
+    val warning = s.wakeStatus == R.string.wake_no_signal || s.wakeStatus == R.string.wake_needs_access ||
+        s.wakeStatus == R.string.mini_pack_required
     val caption = when(s.wakeStatus){
+        R.string.mini_pack_required -> l("Thiếu gói giọng nói","Voice pack needed")
         R.string.wake_no_signal -> l("Mất tín hiệu","No input")
         R.string.wake_needs_access -> l("Thiếu quyền","Permissions needed")
         R.string.wake_paused -> l("Nghe nền tạm dừng","Wake paused")
@@ -261,20 +269,20 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
         R.string.wake_notification_ready -> l("Qua thông báo","Via notification")
         else -> l("Nghe nền tắt","Wake off")
     }
-    val tint = if (warning) palette.error else palette.primary
+    val tint = if (warning) palette.onErrorContainer else palette.primary
     val action = l("Mở cài đặt đánh thức","Open wake settings")
-    Surface(shape=corners,color=if(warning) palette.errorContainer else palette.primaryContainer,
+    Surface(shape=corners,color=if(warning) palette.errorContainer else palette.surface,
         modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).clip(corners)
             .clickable(role=Role.Button,onClickLabel=action){a.go(3)}) {
-        Row(Modifier.padding(horizontal=14.dp,vertical=12.dp),
+        Row(Modifier.padding(horizontal=14.dp,vertical=8.dp),
             horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-            Icon(if(warning) Icons.Default.Warning else Icons.Default.Settings,null,
-                modifier=Modifier.size(21.dp),tint=tint)
+            if (warning) Icon(Icons.Default.Warning,null,modifier=Modifier.size(20.dp),tint=tint)
+            else Icon(painterResource(R.drawable.ic_ai_mic),null,modifier=Modifier.size(20.dp),tint=tint)
             Column(Modifier.weight(1f)) {
-                Text(caption, style = MaterialTheme.typography.titleSmall, fontWeight = titleWeight,
-                    color = if (warning) palette.onErrorContainer else palette.onSurface)
-                Text("Mic · " + s.language, style = MaterialTheme.typography.bodySmall,
-                    color = if (warning) palette.onErrorContainer else palette.onSurfaceVariant)
+                Text(caption,style=MaterialTheme.typography.titleSmall,fontWeight=titleWeight,
+                    color=if (warning) palette.onErrorContainer else palette.onSurface)
+                Text("Mic · " + s.language,style=MaterialTheme.typography.bodySmall,
+                    color=if (warning) palette.onErrorContainer else palette.onSurfaceVariant)
             }
             Icon(Icons.AutoMirrored.Filled.ArrowForward,null,tint=tint,modifier=Modifier.size(18.dp))
         }
@@ -295,16 +303,20 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
             else -> 160.dp
         }
         val scroll = rememberScrollState()
+        LaunchedEffect(s.busy) { if (s.busy) scroll.scrollTo(0) }
         val body = Modifier.verticalScroll(scroll).padding(vertical = if (compact) 4.dp else 12.dp)
         if (split) {
             Row(body.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Box(Modifier.weight(1f)) { VoiceControls(a, s, compact, diameter) }
-                Box(Modifier.weight(1f)) { HomeActions(a, oneColumn) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VoiceControls(a, s, compact, diameter)
+                    if (!s.busy) WakeStatus(a, s)
+                }
+                Box(Modifier.weight(1f)) { HomeActions(a, s, oneColumn, split = true) }
             }
         } else {
             Column(body.widthIn(max = 660.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VoiceControls(a, s, compact, diameter)
-                HomeActions(a, oneColumn)
+                HomeActions(a, s, oneColumn, split = false)
             }
         }
     }
@@ -319,7 +331,7 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
             modifier=Modifier.semantics { heading(); liveRegion=LiveRegionMode.Polite })
         val hint = when {
             s.mode=="preparing" -> l("Chờ tín hiệu rồi nói nhé.","Wait for the cue to speak.")
-            s.mode=="speaking" -> ""
+            s.mode=="speaking" || s.mode=="recognizing" -> ""
             s.mode=="listening" && s.status==a.getString(R.string.listening) ->
                 l("Nói lệnh của bạn.","Say your command.")
             s.status.isNotBlank() && s.status!=s.turns.lastOrNull()?.answer -> s.status
@@ -328,6 +340,8 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
             s.wakeStatus==R.string.wake_needs_access -> l("Chạm bên dưới để kiểm tra quyền mic và thông báo.","Tap below to check mic and notification permissions.")
             else -> a.wakeLabel(s.wakeStatus,s.wakeName)
         }
+        // Keep the stop control in place while the transcript wraps onto new lines.
+        if (busy) VoicePad(a, s, diameter)
         if (hint.isNotBlank()) Text(hint,color=palette.onSurfaceVariant,textAlign=TextAlign.Center,
             style=MaterialTheme.typography.bodyLarge,
             maxLines=if(s.mode=="listening") 3 else Int.MAX_VALUE, overflow=TextOverflow.Ellipsis,
@@ -335,17 +349,20 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
                 // Do not interrupt dictation by reading every partial recognition aloud.
                 if (!busy) liveRegion=LiveRegionMode.Polite
             })
-        Orb(s, diameter) {
-            if(busy) a.stopTurn() else a.startListeningWithPermission()
-        }
-        if (!busy) {
-            Spacer(Modifier.height(10.dp))
-            WakeStatus(a,s)
+        if (!busy) VoicePad(a, s, diameter)
+    }
+}
+
+@Composable private fun VoicePad(a: MainActivity, s: HomeState, diameter: Dp) {
+    Orb(s, diameter) { a.tapMic(s.mode, s.page) }
+    if (s.mode == "speaking") {
+        OutlinedButton(onClick = { a.stopTurn() }, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
+            Text(l("Dừng đọc", "Stop speaking"))
         }
     }
 }
 
-@Composable private fun HomeActions(a: MainActivity, oneColumn: Boolean) {
+@Composable private fun HomeActions(a: MainActivity, s: HomeState, oneColumn: Boolean, split: Boolean) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(onClick={a.input(null,"")},shape=corners,modifier=Modifier.fillMaxWidth(),
             border=BorderStroke(1.dp,palette.outlineVariant)) {
@@ -356,14 +373,20 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
                 Icon(Icons.AutoMirrored.Filled.Send,null,tint=palette.primary,modifier=Modifier.size(20.dp))
             }
         }
-        Button(onClick={a.openAiChat()},shape=corners,
+        FilledTonalButton(onClick={a.openAiChat()},shape=corners,
+            colors=ButtonDefaults.filledTonalButtonColors(containerColor=palette.primaryContainer,
+                contentColor=palette.onPrimaryContainer),
             modifier=Modifier.fillMaxWidth().padding(top=10.dp).heightIn(min=52.dp)) {
             Icon(painterResource(R.drawable.policy_bot),null)
             Spacer(Modifier.width(10.dp))
             Text(l("Trò chuyện AI trên máy","On-device AI chat"),style=MaterialTheme.typography.titleMedium,
                 fontWeight=titleWeight,textAlign=TextAlign.Center)
         }
-        Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
+        if (!split && !s.busy) {
+            Spacer(Modifier.height(10.dp))
+            WakeStatus(a,s)
+        }
+        Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically) {
             Text(l("Thao tác nhanh","Quick actions"),Modifier.weight(1f).semantics { heading() },
                 fontWeight=titleWeight,style=MaterialTheme.typography.titleMedium)
             TextButton(onClick={a.go(2)}){Text(l("Xem thêm","More"))}
@@ -385,7 +408,7 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
                 }
             }
         }
-        TextButton(onClick={a.startSystemVoice()}) {
+        TextButton(onClick={a.startSystemVoice()},modifier=Modifier.heightIn(min=48.dp)) {
             Icon(painterResource(R.drawable.ic_ai_mic),null,Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(l("Dùng mic Android · Có thể dùng mạng","Use Android mic · May use network"),textAlign=TextAlign.Center)
@@ -438,8 +461,12 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(16.dp)){
         Text(l("Chỉ chạm màn hình khi đã đỗ xe an toàn.","Only touch the screen when safely parked."),
             color=palette.onSurfaceVariant)
-        Orb(s){if(s.mode=="idle")a.startListeningWithPermission() else a.stopTurn()}
-        if(s.status.isNotBlank()) Status(s.status)
+        VoicePad(a, s, 180.dp)
+        if (s.status.isNotBlank()) {
+            // Never auto-read partial speech into an open microphone.
+            if (s.mode == "listening" || s.mode == "speaking") Text(s.status)
+            else Status(s.status)
+        }
         Button(onClick={a.submit("driving mode")},modifier=Modifier.fillMaxWidth().heightIn(min=64.dp)){
             Text(l("Thiết lập chuyến đi","Set up drive"),fontSize=19.sp)
         }
@@ -546,7 +573,11 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
                 horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     val listening = s.mode == "listening"
-                    val progress = if (s.mode != "speaking" && s.status.isNotBlank()) s.status else voiceState(s.mode)
+                    val progress = when {
+                        s.mode == "speaking" -> l("Đang đọc · Chạm mic để nói", "Speaking · Tap mic to interrupt")
+                        s.status.isNotBlank() -> s.status
+                        else -> voiceState(s.mode)
+                    }
                     Text(progress, color = palette.primary, fontWeight = titleWeight,
                         maxLines = if (listening) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics {
@@ -554,17 +585,23 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
                             if (!listening) liveRegion = LiveRegionMode.Polite
                         })
                     if (voiceMotionAllowed(s.profile.reduceMotion)) {
-                        if (listening) ChatMicTrace() else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        when (s.mode) {
+                            "listening" -> ChatMicTrace()
+                            "speaking" -> PlaybackTrace()
+                            else -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
                     }
                 }
                 OutlinedButton(onClick={a.stopTurn()}) { Text(l("Dừng","Stop")) }
             }
         }
-        ChatInput(a,m,busy)
+        ChatInput(a,m,s)
     }
 }
 
-@Composable private fun ChatInput(a:MainActivity,m:HomeModel,busy:Boolean) {
+@Composable private fun ChatInput(a:MainActivity,m:HomeModel,s:HomeState) {
+    val busy = s.busy
+    val focus = LocalFocusManager.current
     var draft by m::draft
     val vi=LocalVi.current
     // A suggestion only updates the editable draft. Nothing is submitted by tapping it.
@@ -585,25 +622,34 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
     }
     guess?.let { proposal ->
         TextButton(onClick={if (draft==typed) draft=proposal},modifier=Modifier.fillMaxWidth()){
-            Text(a.getString(R.string.local_guess,proposal))
+            Text(a.getString(R.string.local_guess,proposal),maxLines=2,overflow=TextOverflow.Ellipsis)
         }
     }
     val tooLong = draft.trim().length > CommandSession.MAX_REQUEST
     fun send(){
-        if(!tooLong && draft.isNotBlank() && a.submit(draft)) draft=""
+        if(!tooLong && draft.isNotBlank() && a.submit(draft)) {
+            draft = ""
+            focus.clearFocus()
+        }
     }
     if (tooLong) Text(l("Tối đa 500 ký tự. Hãy rút gọn yêu cầu.",
         "Use at most 500 characters."), color=palette.error)
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
         OutlinedTextField(value=draft,onValueChange={draft=it},singleLine=true,isError=tooLong,
-            modifier=Modifier.weight(1f),shape=corners,placeholder={ Text(l("Nhập yêu cầu","Ask anything")) },
+            modifier=Modifier.weight(1f).sendOnEnter { send() },shape=corners,
+            placeholder={ Text(l("Nhập yêu cầu","Ask anything"),maxLines=1,overflow=TextOverflow.Ellipsis) },
             colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=palette.surface,focusedContainerColor=palette.surface),
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send,autoCorrectEnabled=false),
             keyboardActions=KeyboardActions(onSend={send()}),
             trailingIcon={IconButton(onClick={send()},enabled=!tooLong && draft.isNotBlank()){Icon(Icons.AutoMirrored.Filled.Send,l("Gửi","Send"))}})
         Spacer(Modifier.width(6.dp))
-        FilledIconButton(onClick={a.startListeningWithPermission()},modifier=Modifier.size(50.dp)) {
-            Icon(painterResource(R.drawable.ic_ai_mic),l("Nói","Speak"))
+        val speaking = s.mode == "speaking"
+        val micLabel = if (speaking) l("Ngắt lời và nói", "Interrupt and speak") else l("Nói", "Speak")
+        // Stop is already available in the progress row. Keep this slot stable
+        // while recognizing so a second tap cannot unexpectedly re-open the mic.
+        FilledIconButton(onClick = { focus.clearFocus(); a.tapMic(s.mode, s.page) }, enabled = !busy || speaking,
+            modifier = Modifier.size(50.dp)) {
+            Icon(painterResource(R.drawable.ic_ai_mic), micLabel)
         }
     }
 }

@@ -56,7 +56,6 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         val remember = useContext
         val context = history
         val owner = session
-        val profile = pack.active
         pending = question
         draft = ""
         error = null
@@ -69,15 +68,16 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
                 val notice = decision.text
                 val passage = if (notice == null) withContext(Dispatchers.Default) {
                     val prior = if (remember && AiPrompt.contextAllowed(question))
-                        context.takeLastWhile { it.useAsContext || it.skipForContext }.lastOrNull { it.useAsContext }?.answer
+                        context.takeLastWhile { it.useAsContext || it.skipForContext }.lastOrNull { it.useAsContext }?.let { it.reference ?: it.answer }
                     else null
                     OfflineReference.retrieve(question, prior, vi)
                 } else null
-                val canGenerate = LocalLanguageModel.deviceSupported() &&
-                        (profile.bundled(BuildConfig.LITE) || pack.installed)
+                val profile = if (notice == null) pack.forTurn(owner) else pack.active
+                val canGenerate = LocalLanguageModel.deviceSupported() && pack.canGenerate
                 val local = notice ?: passage?.takeUnless { canGenerate }
                 val answer = if (local != null) AiExchange(question, local) else withTimeout(180_000L) {
-                    streamReply({ if (id == sequence) partial = it }) { update ->
+                    // A sourced response is shown only after OfflineReference has validated its complete text.
+                    streamReply({ if (id == sequence && passage == null) partial = it }) { update ->
                         LocalLanguageModel.answer(getApplication(), owner, context, question, vi, remember, profile, update)
                     }
                 }

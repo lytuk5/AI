@@ -6,7 +6,8 @@
     <string name="routine_media">Đặt âm lượng đa phương tiện ở mức %1$d%%</string>
     <string name="routine_pick">Đổi giờ · %1$s</string>
     <string name="routine_when">Yêu cầu đặt báo thức lúc %1$s ngày %2$s.</string>
-    <string name="routine_partial">Các bước chạy độc lập. Nếu đã yêu cầu báo thức, hãy kiểm tra trong ứng dụng Đồng hồ.</string>
+    <string name="routine_partial">Jovi sẽ dừng nếu có lỗi. Hãy kiểm tra báo thức trong ứng dụng Đồng hồ. Âm lượng đã chỉnh sẽ được giữ nguyên.</string>
+    <string name="routine_alarm_skipped">Jovi đã dừng và chưa gửi yêu cầu đặt báo thức.</string>
     <string name="routine_empty">Hãy chọn ít nhất một việc.</string>
     <string name="routine_note">Âm lượng đa phương tiện không ảnh hưởng đến âm lượng báo thức. Bạn sẽ xem lại và xác nhận trước mỗi lần chạy.</string>
     <string name="routine_review">Xem lại các bước</string>

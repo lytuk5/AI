@@ -1,5 +1,21 @@
 # Jovi cho Android
 
+## Jovi 4.2.0 Beta · mã 57
+
+**[Tải Jovi 4.2 Beta cho Android · APK 804,9 MB](https://github.com/lytuk5/AI/releases/download/v4.2.0-beta/Jovi-4.2.0-beta-FullUniversal.apk)** · [Ghi chú phát hành](https://github.com/lytuk5/AI/releases/tag/v4.2.0-beta) · [SHA-256](https://github.com/lytuk5/AI/releases/download/v4.2.0-beta/Jovi-4.2.0-beta-SHA256.txt)
+
+Bản thử này gộp các tính năng vào **một APK Full Universal** cho Android 10 trở lên. Trên Android 64 bit, Jovi có sẵn Qwen3 0.6B, nhận dạng tiếng Việt và tiếng Anh. Trang chủ nhận lệnh, Chat AI dùng cho hỏi đáp. Xem [hướng dẫn cài đặt và kiểm thử 4.2](JOVI-4.2.0-beta.md).
+
+Thử nhập “Mua 2 ly trà sữa mỗi ly 25k giảm 10% thêm phí ship 5k hết bao nhiêu?”, rồi hỏi “Còn 20%?” và “Giải thích cách tính”. Trong Chat AI, có thể mở **Ghi nhớ**, bật tính năng, thêm **Thói quen** và hỏi lại theo buổi.
+
+## Bản trước · Jovi 4.1.1 Beta · mã 56
+
+Bản thử cục bộ cho Android 10 trở lên. Xem [cách cài, câu lệnh mẫu và kết quả kiểm thử](JOVI-4.1.1-beta.md). Trên điện thoại ARM64, chọn **Full** nếu muốn có sẵn cả hai giọng nói và Qwen3 0.6B. **Lite** có sẵn nhận dạng tiếng Việt và tiếng Anh. **Mini** phù hợp khi muốn cài gọn rồi tự nạp từng gói.
+
+Sau khi cài, mở **Trò chuyện AI trên máy → Ghi nhớ** để tự thêm, sửa hoặc xóa thông tin. Tính năng này mặc định tắt. Trong **Quản lý mô hình AI**, chọn **Tự chọn theo RAM** để Jovi cân nhắc RAM và nhiệt độ khi chọn giữa các gói có sẵn.
+
+## Bản đã phát hành trước đó
+
 [Tải Jovi 4.0.0-beta02 cho Android](https://github.com/lytuk5/AI/releases/tag/v4.0.0-beta02) · [Mini ARM64 · 49,9 MB](https://github.com/lytuk5/AI/releases/download/v4.0.0-beta02/Jovi-4.0.0-beta02-MiniArm64.apk) · [Gói tiếng Việt · 91,7 MB](https://github.com/lytuk5/AI/releases/download/v4.0.0-beta02/Jovi-Voice-vi-v1.zip)
 
 ## Bản thử 4.0.0-beta02 · mã 55

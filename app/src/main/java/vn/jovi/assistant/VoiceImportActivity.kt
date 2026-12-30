@@ -49,11 +49,11 @@ class VoiceImportActivity : ComponentActivity() {
         }
     }
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         if (!BuildConfig.MINI || !PolicyConsent.accepted(this)) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        pending = VoicePack.forTag(state?.getString("tag"))
+        pending = VoicePack.forTag(savedInstanceState?.getString("tag"))
         val pad = (20 * resources.displayMetrics.density).toInt()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -135,9 +135,9 @@ class VoiceImportActivity : ComponentActivity() {
         if (::status.isInitialized) refresh()
     }
 
-    override fun onSaveInstanceState(state: Bundle) {
-        super.onSaveInstanceState(state)
-        state.putString("tag", pending?.tag)
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("tag", pending?.tag)
     }
 
     private fun refresh() {

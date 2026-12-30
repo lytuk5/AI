@@ -16,13 +16,23 @@ internal object OfflineReference {
             ?: source?.let { OfflineKnowledge.followUp(inner, it, vi) }
     }
 
+    private val attributed = Regex(
+        """(?:https?://|www\.|(?:^|\s)(?:nguồn|nguon|sources?|references?|tài liệu tham khảo)\s*:|<\||</?tool_call>)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val number = Regex("""\p{Nd}+(?:[.,]\p{Nd}+)*(?:\s*(?:%|°[CF]?))?""")
+
     fun present(generated: AiExchange, source: String?, vi: Boolean): AiExchange {
-        if (source == null) return generated
+        if (source == null || !OfflineKnowledge.isGrounded(source)) return generated
         val heading = if (vi) "Dữ kiện từ kho ngoại tuyến" else "Offline reference"
         val explanation = if (vi) "Diễn giải của AI" else "AI explanation"
         val summary = generated.answer.trim()
-        if (summary.isEmpty() || source.startsWith(summary)) return generated.copy(answer=source)
-        return generated.copy(answer="$heading\n$source\n\n$explanation\n$summary")
+        val figures = number.findAll(source.substringBefore("\n\n")).map { it.value }.toSet()
+        if (summary.isEmpty() || source.startsWith(summary) || attributed.containsMatchIn(summary)
+            || number.findAll(summary).any { it.value !in figures })
+            return generated.copy(answer=source, capped=false)
+        // Keep only the exact library fact as the basis for local follow-ups.
+        return generated.copy(answer="$heading\n$source\n\n$explanation\n$summary", reference=source)
     }
 }
 

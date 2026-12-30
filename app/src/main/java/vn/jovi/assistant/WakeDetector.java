@@ -4,6 +4,8 @@ import org.json.JSONObject;
 import org.vosk.Model;
 import org.vosk.Recognizer;
 
+import java.util.function.BooleanSupplier;
+
 /** Only a completed, validated phrase can open the microphone or transfer a question. */
 final class WakeDetector implements AutoCloseable {
     private final Model model;
@@ -13,13 +15,16 @@ final class WakeDetector implements AutoCloseable {
     private final String defaultGrammar;
     private final WakeAudio audio;
     private final boolean questions;
+    private final BooleanSupplier mediaActive;
+    private boolean playingAtOnset;
     private Recognizer configured;
     private Recognizer defaults;
 
-    WakeDetector(Model model, WakeAlias alias, boolean questions) {
+    WakeDetector(Model model, WakeAlias alias, boolean questions, BooleanSupplier mediaActive) {
         this.model = model;
         this.alias = alias;
         this.questions = questions;
+        this.mediaActive = mediaActive;
         fallback = alias.separateDefault();
         grammar = alias.grammar();
         defaultGrammar = fallback == null ? null : fallback.grammar();
@@ -50,25 +55,35 @@ final class WakeDetector implements AutoCloseable {
             return null;
         }
         if (configured == null) {
+            playingAtOnset = mediaActive.getAsBoolean();
             configured = create(grammar);
             if (fallback != null) defaults = create(defaultGrammar);
         }
         boolean ended = configured.acceptWaveForm(audio.block(), size);
         if (defaults != null) ended |= defaults.acceptWaveForm(audio.block(), size);
-        if (!audio.ended(ended)) return null;
+        if (!audio.ended(ended && !playingAtOnset)) return null;
+        // A restricted decoder can declare an endpoint mid-sentence. During
+        // playback wait for a physical pause even on the wake-only path.
+        boolean playing = playingAtOnset || mediaActive.getAsBoolean();
+        if (playing && !audio.ended(false)) {
+            playingAtOnset = true;
+            return null;
+        }
 
         try {
             if (!audio.hasSpeech()) return null;
+            int samples = audio.verificationSamples();
             JSONObject primary = new JSONObject(configured.getFinalResult());
             JSONObject builtin = defaults == null ? null : new JSONObject(defaults.getFinalResult());
             if (questions) {
-                double end = alias.commandStartSeconds(primary);
-                if (end < 0 && builtin != null) end = fallback.commandStartSeconds(builtin);
-                if (end < 0) end = retryBoundary(builtin == null ? primary : builtin);
+                double end = alias.liveBoundary(primary, true, samples, playing);
+                if (end < 0 && builtin != null) end = fallback.liveBoundary(builtin, true, samples, playing);
+                if (end < 0) end = retryBoundary(builtin == null ? primary : builtin, playing);
                 short[] tail = audio.questionAfter(end);
                 if (tail != null) return MicHandoff.question(tail);
             }
-            if (alias.detected(primary) || (builtin != null && fallback.detected(builtin))) {
+            if (alias.liveBoundary(primary, false, samples, playing) >= 0
+                    || (builtin != null && fallback.liveBoundary(builtin, false, samples, playing) >= 0)) {
                 return new MicHandoff(mic);
             }
             return null;
@@ -77,7 +92,7 @@ final class WakeDetector implements AutoCloseable {
         }
     }
 
-    private double retryBoundary(JSONObject original) throws Exception {
+    private double retryBoundary(JSONObject original, boolean playing) throws Exception {
         double estimate = WakeAlias.retryCandidate(original);
         if (estimate < 0) return -1;
         short[] segment = audio.verificationBuffer();
@@ -86,7 +101,8 @@ final class WakeDetector implements AutoCloseable {
             verify.acceptWaveForm(segment, audio.verificationSamples());
             var result = new JSONObject(verify.getFinalResult());
             if (!result.optString("text", "").startsWith("chô vi ơi ")) return -1;
-            double verified = (fallback == null ? alias : fallback).commandStartSeconds(result);
+            double verified = (fallback == null ? alias : fallback).liveBoundary(result, true,
+                    audio.verificationSamples(), playing);
             return WakeAlias.aligned(estimate, verified) ? verified : -1;
         }
     }

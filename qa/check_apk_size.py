@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Jovi release APK contents. Pass one or more signed beta02 files."""
+"""Check Jovi release APK contents. Pass one or more signed Jovi APKs."""
 import argparse
 import hashlib
 from pathlib import Path

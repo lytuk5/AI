@@ -34,4 +34,23 @@ public class SignalClarityTest {
         }
         assertTrue(changed>0);
     }
+
+    @Test public void fastWeakBurstsUseLongerInterpolationOnlyWithBroadbandNoise() {
+        for (int span : new int[]{3, 30}) {
+            float[] data = new float[160 * 120 + 11];
+            var random = new Random(1717);
+            for (int i = 0; i < data.length; i++) {
+                double voice = i / 160 / span % 2 != 0 ? 2300 * Math.sin(0.14 * i) : 0;
+                data[i] = (float) ((voice + random.nextInt(321) - 160) / 32768.0);
+            }
+            float first = data[0], last = data[data.length - 1];
+            float[] out = SignalClarity.enhance(data);
+            int width = span == 3 ? 6 : 20;
+            assertEquals((data.length * width + width - 2) / (width - 1), out.length);
+            assertEquals(first, out[0], 0f);
+            assertEquals(last, out[out.length - 1], 0f);
+            assertArrayEquals(new float[data.length], data, 0f);
+            for (float sample : out) assertTrue(Float.isFinite(sample) && Math.abs(sample) <= 1f);
+        }
+    }
 }

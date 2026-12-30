@@ -297,11 +297,42 @@ internal object OfflineKnowledge {
 
     fun isGrounded(answer: String): Boolean = answer in byAnswer
 
+    private val citation = Regex(
+        """(?:nguon(?: thong tin| tham khao)?(?: cua (?:cau tra loi|thong tin) (?:nay|do))?(?: la gi| o dau| tu dau| nao)?""" +
+            """|ban lay (?:thong tin|du kien)(?: nay| do)? (?:o|tu) dau|ban co chac (?:chan )?khong""" +
+            """|(?:what is |what's )?(?:your |the )?sources?|where did you get (?:that|this)|are you sure)"""
+    )
+    private val shapes = setOf(Subject.SQUARE, Subject.RECTANGLE, Subject.TRIANGLE, Subject.CIRCLE)
+    private val measurement = Regex("""(dien tich|chu vi)(?: (?:thi sao|la gi|tinh the nao))?""")
+    private val computingTopic = Regex("""(cpu|api|css|html|http|url)(?: thi sao)?""")
+    private val omittedPerson = Regex("""(?:sinh|mat|qua doi|que)\b.*""")
+    private val omittedLocation = Regex("""(?:nam o dau|thuoc (?:mien|vung|chau luc|khu vuc) nao|o dau)""")
+
     /** Caller is responsible for crossing neither disabled nor private turns. */
     fun followUp(question: String, previousAnswer: String, vi: Boolean): String? {
         val context = byAnswer[previousAnswer] ?: return null
         val normalized = normal(question) ?: return null
-        return retrieve(normalized, context.focus)?.text(vi)
+        if (citation.matches(normalized)) return context.text(vi)
+        retrieve(normalized, context.focus)?.let { return it.text(vi) }
+        // Ellipsis is allowed only for a compatible fact category. Never fill a
+        // pronoun using a city or person merely mentioned in generated prose.
+        val focus = context.focus
+        if (focus in shapes) {
+            val term = measurement.matchEntire(normalized)?.groupValues?.get(1) ?: return null
+            return index[focus]?.singleOrNull { it.relation.matches("$term @") }?.text(vi)
+        }
+        if (context in computing) {
+            val term = computingTopic.matchEntire(normalized)?.groupValues?.get(1) ?: return null
+            return retrieve("$term la gi")?.text(vi)
+        }
+        val relation = normalized.removeSuffix(" thi sao")
+        val implicit = when {
+            focus == Subject.POET && omittedPerson.matches(relation) -> "ong $relation"
+            focus == Subject.HANOI && omittedLocation.matches(relation) -> "thanh pho do $relation"
+            focus == Subject.VIETNAM && omittedLocation.matches(relation) -> "nuoc do $relation"
+            else -> return null
+        }
+        return retrieve(implicit, focus)?.text(vi)
     }
 
     // The generative model is still available for reasoning, explanations,
@@ -312,10 +343,20 @@ internal object OfflineKnowledge {
             """|(?:dan so|dien tich) (?:cua )?(?:viet nam|ha noi) .+""" +
             """|(?:nuoc|dau an|con) .*(?:soi|dong bang|dong dac).*(?:bao nhieu|may do).*""" +
             """|.+ (?:co|gom) (?:may|bao nhieu) (?:ve tinh|hanh tinh|mat trang).*""" +
-            """|(?:what is the capital of|who wrote) .+"""
+            """|(?:what is the capital of|who wrote) .+|how many (?:natural satellites|moons|planets) .+""" +
+            """|(?:.+ (?:la|do) (?:tac pham )?(?:cua )?ai (?:viet|sang tac)|ai (?:da )?sang tac .+)""" +
+            """|(?:ong|ba|nguoi|tac gia|nha tho) (?:ay|do|nay) (?:la ai|que o dau|sinh o dau|ten gi)""" +
+            """|(?:ngay|nam) (?:sinh|mat) (?:cua )?.+|.+ (?:sinh o dau|sinh nam may|qua doi nam nao)""" +
+            """|(?:dan so|dien tich) (?:cua )?.+ (?:la )?(?:bao nhieu|may)(?: .+)?""" +
+            """|(?:when (?:was .+ born|did .+ die)|what is the population of .+)"""
     )
-    fun insufficient(question: String, vi: Boolean): String? {
-        val query = normal(question, requireExactName = false) ?: return null
+    fun insufficient(question: String, vi: Boolean, previous: String? = null): String? {
+        val normalized = normal(question, requireExactName = false) ?: return null
+        if (citation.matches(normalized)) return if (vi)
+            "Mình chưa có nguồn đã kiểm chứng cho câu trả lời này. Bạn gửi tài liệu hoặc nêu lại thông tin cần kiểm tra nhé."
+        else "I have no verified source for that answer. Please provide a reference or specify the claim to check."
+        val query = normalized.removePrefix("giai thich ").removePrefix("explain ")
+        if (query != normalized && OfflineReference.retrieve(question, previous, vi) != null) return null
         if (!unsupported.matches(query)) return null
         return if (vi) "Mình chưa có đủ thông tin đã kiểm chứng trong kho ngoại tuyến để trả lời câu này."
         else "I don’t have enough verified information in the offline library to answer that question."

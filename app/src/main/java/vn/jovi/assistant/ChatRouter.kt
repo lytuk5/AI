@@ -17,28 +17,64 @@ internal object ChatRouter {
         """|(?:tinh|giai) (?:the nao|nhu the nao|kieu gi|tung buoc)|show (?:me )?(?:the )?steps|how did you (?:calculate|get) (?:that|this)|explain (?:the |that )?(?:result|calculation))"""
     )
     private val shortSteps = Regex("""(?:giai thich|giai thich (?:them|di|ky hon)|tai sao|vi sao|explain|why)""")
+    private fun isRevision(key: String) = QuickAnswer.needsBase(key) || QuantityConversion.needsSource(key)
+
+    private fun revise(question: String, original: String) = QuickAnswer.replaceRate(question, original)
+        ?: QuantityConversion.followUp(question, original)
+
+    // Recover only an eligible question, never text supplied by the generator.
+    // A revision changes a single parameter of the original calculation.
+    private fun lastCalculation(recent: List<AiExchange>, vi: Boolean, crossingTopics: Boolean): String? {
+        var revision: String? = null
+        for (item in recent.asReversed()) {
+            if (!item.skipForContext) {
+                if (vi && OfflineKnowledge.isGrounded(item.answer) && QuantityConversion.solve(item.question) != null)
+                    return if (revision == null) item.question else revise(revision, item.question)
+                if (!crossingTopics || revision != null) return null
+                continue
+            }
+            val key = CommandParser.foldAccents(CommandParser.command(item.question))
+            if (steps.matches(key) || shortSteps.matches(key)) continue
+            if (vi && isRevision(key)) {
+                if (revision == null) revision = item.question
+                continue
+            }
+            return if (revision == null) item.question else revise(revision, item.question)
+        }
+        return null
+    }
 
     fun route(question: String, vi: Boolean, assistant: String, history: List<AiExchange>, remember: Boolean): Decision {
         QuickAnswer.resolve(question, vi)?.let { return Decision(Origin.CALCULATION, it) }
-        val safe = remember && history.isNotEmpty() && AiPrompt.contextAllowed(question)
-        val recent = if (safe) history.takeLastWhile { it.skipForContext || it.useAsContext } else emptyList()
+        OfflineKnowledge.answer(question, vi)?.let { return Decision(Origin.KNOWLEDGE, it) }
+        if (vi) QuantityConversion.solve(question)?.let { return Decision(Origin.CALCULATION, it) }
+        val recent = if (remember && history.isNotEmpty() && AiPrompt.contextAllowed(question))
+            AiPrompt.recent(history) else emptyList()
         val key = CommandParser.foldAccents(CommandParser.command(question))
+        if (vi && isRevision(key)) {
+            val prior = lastCalculation(recent, true, crossingTopics = false)
+            val changed = prior?.let { revise(question, it) }
+            if (changed != null) (QuickAnswer.resolve(changed, true) ?: QuantityConversion.solve(changed))?.let {
+                return Decision(Origin.CALCULATION, it)
+            }
+            return Decision(Origin.LIMIT, "Bạn gửi lại số ban đầu và phép tính hoặc đơn vị muốn đổi nhé.")
+        }
         val explicit = steps.matches(key)
         if (explicit || (recent.lastOrNull()?.skipForContext == true && shortSteps.matches(key))) {
-            val expression = recent.lastOrNull { it.skipForContext && QuickAnswer.resolve(it.question, vi) != null }
-            if (expression != null) QuickAnswer.explain(expression.question, vi)?.let {
+            val expression = lastCalculation(recent, vi, crossingTopics = true)
+            if (expression != null) (QuickAnswer.explain(expression, vi)
+                ?: if (vi) QuantityConversion.solve(expression, steps = true) else null)?.let {
                 return Decision(Origin.CALCULATION, it)
             }
             if (explicit) return Decision(Origin.LIMIT, if (vi)
                 "Mình chưa có phép tính để giải thích. Bạn gửi lại đề bài nhé."
                 else "Please send the calculation you want me to explain.")
         }
-        OfflineKnowledge.answer(question, vi)?.let { return Decision(Origin.KNOWLEDGE, it) }
-        val previous = recent.lastOrNull { it.useAsContext }?.answer
+        val previous = recent.lastOrNull { it.useAsContext }?.let { it.reference ?: it.answer }
         if (previous != null) OfflineKnowledge.followUp(question, previous, vi)?.let {
             return Decision(Origin.KNOWLEDGE, it)
         }
-        OfflineKnowledge.insufficient(question, vi)?.let { return Decision(Origin.LIMIT, it) }
+        OfflineKnowledge.insufficient(question, vi, previous)?.let { return Decision(Origin.LIMIT, it) }
         AiPrompt.capabilityReply(question, vi, assistant)?.let { return Decision(Origin.LIMIT, it) }
         return Decision(Origin.MODEL)
     }

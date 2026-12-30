@@ -13,6 +13,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.view.View;
@@ -24,6 +27,7 @@ import android.widget.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
@@ -38,6 +42,8 @@ public final class PlannerActivity extends Activity {
     private static final int MIC = 81, NOTIFY = 82;
     private static final int GREEN = 0xff17604e, PALE = 0xffe0f0e8, INK = 0xff172d29;
     private static final String DRAFT = "planner_draft";
+    private static final String REMINDER = "planner_reminder";
+    private PlannerReminder reminder;
     private final List<Item> items = new ArrayList<>();
     private LocalDate day = LocalDate.now();
     private boolean all, saving, asked, notificationPrompt;
@@ -53,7 +59,7 @@ public final class PlannerActivity extends Activity {
     // Search terms and note drafts stay in process memory, never in saved state.
     private record Editing(Item original, String id, String body, LocalDateTime start,
                            PlannerSchedule.Repeat repeat, boolean done, boolean remind) {}
-    private record Retained(Editing editing, String search, boolean unfinished) {}
+    private record Retained(Editing editing, String search, boolean unfinished, PlannerReminder reminder) {}
     private Editing pending;
     private String search = "";
     private boolean unfinished;
@@ -62,6 +68,16 @@ public final class PlannerActivity extends Activity {
     public static void open(Context context, String draft) {
         Intent intent = new Intent(context, PlannerActivity.class);
         if (draft != null && !draft.trim().isEmpty()) intent.putExtra(DRAFT, draft);
+        if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(intent);
+    }
+
+    static void openReminder(Context context, ReminderCommands.Draft draft, PlannerReminder.Recent previous) {
+        String token = PlannerReminder.offer(draft, previous, SystemClock.elapsedRealtime());
+        // The delayed task holds only an opaque token, never the draft, Context or activity.
+        new Handler(Looper.getMainLooper()).postDelayed(
+                () -> PlannerReminder.take(token, SystemClock.elapsedRealtime()), 45_000L);
+        Intent intent = new Intent(context, PlannerActivity.class).putExtra(REMINDER, token);
         if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(intent);
     }
@@ -100,6 +116,11 @@ public final class PlannerActivity extends Activity {
             pending = last.editing();
             search = last.search();
             unfinished = last.unfinished();
+            reminder = last.reminder();
+        } else if (getIntent().hasExtra(REMINDER)) {
+            reminder = PlannerReminder.take(getIntent().getStringExtra(REMINDER), SystemClock.elapsedRealtime());
+            getIntent().removeExtra(REMINDER);
+            if (reminder == null) toast(R.string.command_cancelled);
         }
     }
 
@@ -111,7 +132,7 @@ public final class PlannerActivity extends Activity {
 
     @Override public Object onRetainNonConfigurationInstance() {
         if (!saving && restore != null) restore.run();
-        return new Retained(pending, search, unfinished);
+        return new Retained(pending, search, unfinished, reminder);
     }
 
     @Override protected void onResume() {
@@ -161,19 +182,14 @@ public final class PlannerActivity extends Activity {
             try {
                 PlannerStore store = new PlannerStore(app);
                 List<Item> rows = store.read();
-                if (old != null) {
-                    Item latest = find(rows, old.id);
-                    if (latest == null || !latest.sameContent(old)) {
-                        failure(token, R.string.planner_changed);
-                        return;
-                    }
-                    rows.remove(latest);
-                    if (replacement != null && latest.schedule.start.equals(replacement.schedule.start)
-                            && latest.schedule.repeat == replacement.schedule.repeat
-                            && latest.remind == replacement.remind) replacement.delivered = latest.delivered;
+                if (!PlannerStore.replace(rows, old, replacement)) {
+                    failure(token, R.string.planner_changed);
+                    return;
                 }
-                if (replacement != null) rows.add(replacement);
-                if (mutation) store.write(rows);
+                if (mutation) {
+                    store.write(rows);
+                    PlannerReminder.saved(replacement, ZonedDateTime.now(), SystemClock.elapsedRealtime());
+                }
                 int warning = 0;
                 try {
                     if (old != null) app.getSystemService(NotificationManager.class)
@@ -213,6 +229,12 @@ public final class PlannerActivity extends Activity {
                             pending = null;
                             // Preserve the original snapshot, so rotation cannot bypass the conflict check.
                             edit(cached);
+                        } else if (reminder != null) {
+                            var request = reminder;
+                            reminder = null;
+                            Item proposed = request.proposed(rows, ZonedDateTime.now(), SystemClock.elapsedRealtime());
+                            if (proposed == null) toast(R.string.planner_changed);
+                            else edit(request.original(rows), proposed);
                         } else if (focus != null) edit(focus, focus);
                         else if (draft != null) edit(null, fresh(draft));
                     }

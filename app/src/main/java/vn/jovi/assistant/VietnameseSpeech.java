@@ -67,7 +67,16 @@ final class VietnameseSpeech {
             if (processed >= CALIBRATION_FRAMES * FRAME && processed % (4 * FRAME) == 0) {
                 // A fan can start halfway through the command or after a quiet
                 // calibration. Only re-estimate the floor on stationary audio.
-                if (background.measure(audio, processed + FRAME, gate)) {
+                boolean measured = background.measure(audio, processed + FRAME, gate);
+                if (measured && background.quietRoom) {
+                    // Recover from a zero-filled startup or a fan switching
+                    // off. Do not change gain in the middle of a command.
+                    if (!hasSpeech()) calibrateQuiet(background.floor);
+                    else {
+                        quietStart = true;
+                        gate = SOFT_POWER;
+                    }
+                } else if (measured) {
                     if (background.hum && !filtered) {
                         int start = processed + FRAME - SpeechBackground.WINDOW;
                         for (int i = start; i <= processed; i += FRAME) removeHum(i);
@@ -93,7 +102,7 @@ final class VietnameseSpeech {
             // A soft correction still invalidates a tentative command. Do not
             // lower the onset threshold for microphone zeros or unmeasured noise.
             if (quietStart && hasSpeech()) gate = Math.min(gate, SOFT_POWER);
-            if (power >= gate) {
+            if (power >= gate && (hasSpeech() || sustained(processed, power))) {
                 if (first < 0) first = processed;
                 activeFrames++;
                 last = processed + FRAME;
@@ -113,6 +122,22 @@ final class VietnameseSpeech {
         long power = 0;
         for (int i = start; i < start + FRAME; i++) power += audio[i] * audio[i];
         return power;
+    }
+
+    // A brief click can dominate an entire 10 ms frame. Exclude isolated
+    // impulses from the onset count only. Keep every sample for decoding,
+    // and let even short corrections invalidate an existing hypothesis.
+    private boolean sustained(int start, long power) {
+        long strongest = 0, second = 0;
+        for (int block = start; block < start + FRAME; block += FRAME / 8) {
+            long energy = 0;
+            for (int i = block; i < block + FRAME / 8; i++) energy += audio[i] * audio[i];
+            if (energy > strongest) {
+                second = strongest;
+                strongest = energy;
+            } else if (energy > second) second = energy;
+        }
+        return (strongest + second) * 8 < power * 7;
     }
 
     // Only enable rumble removal for a steady, low-frequency AC signal. A loud
@@ -161,10 +186,7 @@ final class VietnameseSpeech {
         long high = calibration[CALIBRATION_FRAMES - 2];
         quietStart = high <= 40L * 40 * FRAME;
         if (quietStart && low > 4L * 4 * FRAME) {
-            // Measurable, very quiet noise floor. Require a 12 dB rise over it,
-            // and retain the normal gate for digital silence and dither.
-            gate = Math.min(SOFT_POWER, Math.max(30L * 30 * FRAME, 16 * high));
-            weakInput = gate < SOFT_POWER;
+            calibrateQuiet(high);
         } else if (high >= QUIET_POWER * 2 / 3 && high <= 400L * 400 * FRAME
                 && high <= 2 * low) {
             // A steady fan can hover just below the old threshold and cross
@@ -174,6 +196,12 @@ final class VietnameseSpeech {
             last = activeFrames = 0;
         }
         Arrays.fill(calibration, 0);
+    }
+
+    private void calibrateQuiet(long high) {
+        quietStart = true;
+        gate = Math.min(SOFT_POWER, Math.max(30L * 30 * FRAME, 16 * high));
+        weakInput = gate < SOFT_POWER;
     }
 
     int nextReadDelayMs() {
@@ -236,11 +264,33 @@ final class VietnameseSpeech {
         return peak == 0 ? 1 : Math.max(1, Math.min(32, 12000 / peak));
     }
 
+    // Keep a little more room for the first consonant
+    // only when a noisy start has given way to quiet, low-level input.
+    private int commandLeadFrames(int gain) {
+        if (gain <= 1 || first < (CALIBRATION_FRAMES + 14) * FRAME) return 7;
+        for (int i = first - 14 * FRAME; i < first; i += FRAME) {
+            if (powerAt(i) >= 40L * 40 * FRAME) return 7;
+        }
+        long[] startPower = new long[CALIBRATION_FRAMES];
+        for (int i = 0; i < startPower.length; i++) startPower[i] = powerAt(i * FRAME);
+        Arrays.sort(startPower);
+        long low = startPower[1], high = startPower[CALIBRATION_FRAMES - 2];
+        return low >= QUIET_POWER && high <= 400L * 400 * FRAME && high <= 2 * low ? 14 : 7;
+    }
+
+    float[] commandWaveform() {
+        int gain = decoderGain();
+        return waveform(commandLeadFrames(gain), gain);
+    }
+
     float[] waveform() {
-        int start = Math.max(0, first - 7 * FRAME);
+        return waveform(7, decoderGain());
+    }
+
+    private float[] waveform(int leadFrames, int gain) {
+        int start = Math.max(0, first - leadFrames * FRAME);
         int end = Math.min(length, last + 16 * FRAME);
         float[] waveform = new float[end - start];
-        int gain = decoderGain();
         for (int i = start; i < end; i++) waveform[i - start] = audio[i] * gain / 32768f;
         return waveform;
     }

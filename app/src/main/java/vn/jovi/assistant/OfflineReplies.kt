@@ -53,7 +53,7 @@ internal object OfflineReplies {
     }
 
     private val recent = Regex(
-        """\b(?:hom nay|hien tai|luc nay|ngay mai|ngay kia|ngay mot|mai|bay gio|(?:sang|trua|chieu|toi|dem) nay|tuan nay|tuan sau|moi nhat|today|tonight|now|current|tomorrow|this week|latest|live)\b"""
+        """\b(?:hom nay|hien tai|hien nay|duong nhiem|luc nay|ngay mai|ngay kia|ngay mot|mai|bay gio|(?:sang|trua|chieu|toi|dem) nay|tuan nay|tuan sau|thang nay|nam nay|moi nhat|today|tonight|now|current(?:ly)?|tomorrow|this week|this year|latest|live)\b"""
     )
     // Reuse Home's bilingual weather parser, narrowing it to forecast questions in chat.
     private val forecast = Regex(
@@ -65,7 +65,13 @@ internal object OfflineReplies {
         """\b(?:anh huong|khac|hoat dong|trong van hoc|trung binh|affects?|measured|average|balloons?|idiom)\b"""
     )
     private val liveTopic = Regex(
-        """\b(?:gia vang|ty gia|ty so tran|ket qua tran|doi nao (?:se |da )?thang|(?:ai|doi nao) (?:vo dich|ghi ban)|who (?:won|wins)|live score|match score|gia (?:usd|bitcoin|xang|dau|co phieu)|tin tuc|tin moi|ket qua xo so|news|exchange rates?|(?:gold|bitcoin|stock|oil) prices?|price of (?:gold|bitcoin|oil))\b"""
+        """\b(?:gia vang|t[yi] gia|t[yi] so tran|ket qua tran|doi nao (?:se |da )?thang|(?:ai|doi nao) (?:vo dich|ghi ban)|who (?:won|wins)|live score|match score|gia (?:usd|bitcoin|xang|dau|co phieu)|tin tuc|tin moi|ket qua xo so|news|exchange rates?|(?:gold|bitcoin|stock|oil) prices?|price of (?:gold|bitcoin|oil)""" +
+            """|tong thong|thu tuong|chu tich nuoc|prime minister|president|lai suat|interest rates?|bang xep hang|lich thi dau|lich bay|gia ve|gia dien|chi so aqi|air quality)\b"""
+    )
+    private val quote = Regex(
+        """(?:gia (?:vang|bitcoin|xang|dau|co phieu|usd)|t[yi] gia)(?: [a-z0-9]+){0,6} (?:bao nhieu|may)(?: [a-z0-9]+){0,4}""" +
+            """|(?:doi )?(?:\d+(?:[.,]\d+)? )?(?:usd|eur|vnd|yen|do la|bitcoin|btc) (?:bang |sang |ra )?(?:bao nhieu )?(?:vnd|usd|eur|tien viet|dong|do la|yen)""" +
+            """|(?:how much is |convert )?\d+(?:\.\d+)? (?:usd|eur|vnd|btc) (?:in|to) (?:usd|eur|vnd|btc)"""
     )
 
     fun reply(question: String, vi: Boolean, now: LocalDateTime = LocalDateTime.now(),
@@ -113,7 +119,7 @@ internal object OfflineReplies {
             else "AI chat cannot read your phone's status. Ask on Home."
         }
         val current = recent.containsMatchIn(request)
-        if (current && liveTopic.containsMatchIn(request)) return if (vi)
+        if ((current && liveTopic.containsMatchIn(request)) || quote.matches(request)) return if (vi)
             "Chat AI ngoại tuyến không có dữ liệu mới nhất. Hãy kiểm tra nguồn có ghi thời điểm cập nhật."
         else "Offline chat has no live updates. Check a source that shows when it was updated."
         if ((current || forecast.containsMatchIn(request)) && !aboutWeather.containsMatchIn(request)

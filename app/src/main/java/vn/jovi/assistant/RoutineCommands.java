@@ -9,9 +9,9 @@ import java.util.regex.Pattern;
 /** Voice only opens the editor. Each run requires a fresh on-screen confirmation. */
 final class RoutineCommands {
     private static final Pattern BEDTIME = Pattern.compile(
-            "(?:(?:toi|minh|tao|to|em|anh) )?(?:chuan bi |sap )?di ngu(?: thoi| nhe| day)?"
+            "(?:(?:toi|minh|tao|to|tui|em|anh|chi) )?(?:chuan bi |sap )?di ngu(?: roi)?(?: thoi| nhe| nha| day)?"
             + "|(?:(?:mo|bat|chay) )?(?:che do ngu|kich ban di ngu|thoi quen di ngu)"
-            + "|(?:start |open )?(?:my )?bedtime(?: routine)?|good night|i(?: am|'m) going to bed");
+            + "|(?:start |open )?(?:my )?bedtime(?: routine)?|good night|i(?: am|[’']m) going to bed");
 
     static boolean handles(String phrase) {
         return phrase != null && BEDTIME.matcher(

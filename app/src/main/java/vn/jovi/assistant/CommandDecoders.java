@@ -119,7 +119,7 @@ final class CommandDecoders {
             appContext = context.getApplicationContext();
             var app = appContext;
             revision = capture.revision();
-            float[] signal = dictating ? capture.waveform() : SignalClarity.enhance(capture.waveform());
+            float[] signal = dictating ? capture.waveform() : SignalClarity.enhance(capture.commandWaveform());
             best = PRIMARY.submit(() -> {
                 try {
                     if (stale) return "";

@@ -1,6 +1,10 @@
 <resources>
     <string name="reminder_format">Thử nói “Nhắc tôi mang áo mưa lúc 7 giờ sáng mai”. Hãy nêu việc cần làm và giờ sắp tới, tránh thông tin riêng tư.</string>
-    <string name="reminder_review">Mở bản nháp “%1$s” vào %2$s trong ứng dụng Lịch (%3$s)? Kiểm tra tài khoản và chọn thông báo trước khi lưu.</string>
+    <string name="reminder_review">Mở bản nháp “%1$s” vào %2$s trong ứng dụng Lịch (%3$s)? Nói “đổi thành 8 giờ tối mai” hoặc xác nhận. Hãy kiểm tra tài khoản và thông báo trước khi lưu.</string>
     <string name="reminder_calendar_missing">Hãy đặt một ứng dụng Lịch được Jovi cho phép làm ứng dụng tạo sự kiện mặc định rồi thử lại.</string>
     <string name="reminder_editor_opened">Đã yêu cầu mở bản nháp. Hãy chọn thông báo và nhấn Lưu trong Lịch.</string>
+    <string name="reminder_local_review">Mở bản nháp “%1$s” vào %2$s trong Sổ tay Jovi? Nói “đổi thành 8 giờ tối mai” hoặc xác nhận. Nhấn Lưu trong Sổ tay để đặt lời nhắc.</string>
+    <string name="reminder_local_opened">Kiểm tra giờ và thông báo rồi nhấn Lưu trong Sổ tay Jovi.</string>
+    <string name="reminder_reschedule">Đổi lời nhắc vừa lưu trong Jovi từ %1$s sang %2$s? Xác nhận để xem lại trong Sổ tay rồi nhấn Lưu.</string>
+    <string name="reminder_no_recent">Không có lời nhắc Jovi vừa lưu để sửa. Mở Sổ tay để chọn mục cần sửa hoặc vào ứng dụng Lịch nếu đã lưu ở đó.</string>
 </resources>

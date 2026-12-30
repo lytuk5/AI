@@ -1,5 +1,21 @@
 # Quyền riêng tư của Jovi
 
+## 4.2.0-beta · Thói quen và sở thích
+
+Ghi nhớ mặc định tắt khi cài mới. Jovi chỉ lưu thông tin bạn tự nhập và xác nhận tại **Chat AI → Ghi nhớ**. Không tự học từ lịch sử. Bạn có thể thêm thói quen theo buổi, xem lại, sửa và xóa. Thói quen không tạo lịch hay tự thực hiện thao tác. Mở Chat mới hoặc tắt ngữ cảnh không xóa các mục đã lưu.
+
+Câu trả lời lấy từ Ghi nhớ được hiển thị riêng, không đưa vào lời nhắc cho Qwen, lịch sử trò chuyện, chức năng đọc to hay truy vấn mạng. Dữ liệu đã lưu vẫn dùng định dạng mã hóa cũ. Mục cũ không còn đạt bộ lọc riêng tư sẽ bị ẩn cho tới khi người dùng chọn xóa. Không nhập bí mật. Bàn phím có thể áp dụng chính sách mạng riêng.
+
+Các điều chỉnh tín hiệu cho lệnh tiếng Việt chỉ dùng bản sao tạm trong bộ nhớ. Chúng không thay đổi quyền mic, bộ nhận dạng kiểm tra chéo hay đường đọc chính tả của Chat AI.
+
+## 4.1.1-beta · Ghi nhớ trong Chat AI
+
+Mặc định tắt. Mở **Trò chuyện AI trên máy → Ghi nhớ → Bật ghi nhớ** để lưu tên gọi, sở thích hoặc thông tin chung. Bạn tự chọn **Lưu** trong trình sửa. Tin nhắn trong chat không tự tạo hay cập nhật mục ghi nhớ. Đừng nhập mật khẩu, mã xác thực, địa chỉ hoặc thông tin nhạy cảm. Bộ lọc có thể bỏ sót và bàn phím của thiết bị có thể dùng mạng.
+
+Jovi lưu tối đa 12 mục dưới dạng mã hóa AES-256-GCM trong vùng dữ liệu không sao lưu của ứng dụng. Android Keystore quản lý khóa. Chat dùng các mục này để chào, hiển thị thông tin khi bạn hỏi và gợi ý theo sở thích. Jovi không đưa các mục đã lưu vào lời nhắc cho Qwen, đọc to hay gửi lên mạng. Khóa bảo vệ trong cài đặt cũng áp dụng cho ghi nhớ.
+
+**Chat mới** và tắt **Ngữ cảnh** vẫn giữ các mục đã lưu. Trong **Ghi nhớ**, bấm **Sửa** hoặc **Xóa** ở từng mục. **Tắt và xóa tất cả ghi nhớ** xóa cả dữ liệu ghi nhớ và khóa sau khi bạn xác nhận. Hồ sơ, tùy chọn nhạc, âm lượng và lựa chọn cho thói quen đi ngủ được quản lý riêng.
+
 ## 4.0.0-beta01 · Ngữ cảnh và gói AI
 
 Chat dùng tối đa bốn lượt gần nhất và tóm tắt tối đa ba chủ đề cũ trong phiên. Nội dung được nhận diện là nhạy cảm bị loại khỏi ngữ cảnh dùng lại. Bộ lọc có thể bỏ sót. Tránh nhập thông tin bí mật. Tắt **Ngữ cảnh** để ngừng dùng các lượt trước, kể cả khi bật lại. **Chat mới** xóa phiên. Tính năng này độc lập với sở thích trên Trang chủ.

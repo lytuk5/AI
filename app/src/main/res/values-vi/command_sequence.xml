@@ -1,3 +1,12 @@
 <resources>
     <string name="sequence_review">Bước %1$d trên %2$d. Bạn muốn thực hiện “%3$s” chứ? Nói “Xác nhận” để làm bước này hoặc “Hủy” để dừng tại đây.</string>
+    <string name="sequence_title">Xem lại chuỗi lệnh</string>
+    <string name="sequence_bluetooth_on">Mở Cài đặt để bạn tự bật Bluetooth</string>
+    <string name="sequence_bluetooth_off">Mở Cài đặt để bạn tự tắt Bluetooth</string>
+    <string name="sequence_review_hint">Hãy kiểm tra các bước trên màn hình và xác nhận từng bước.</string>
+    <string name="sequence_manual">Bạn tự chỉnh Bluetooth trong Cài đặt rồi quay lại Jovi. Mỗi bước cần xác nhận trong 45 giây. Hủy sẽ dừng các bước còn lại và giữ nguyên thay đổi đã thực hiện.</string>
+    <string name="sequence_open_settings">Mở Cài đặt Bluetooth</string>
+    <string name="sequence_review_step">Bước %1$d trên %2$d. Bạn muốn thực hiện “%3$s” chứ?</string>
+    <string name="sequence_checked">Đã kiểm tra Bluetooth, thực hiện bước 2</string>
+    <string name="sequence_approve">Xác nhận bước này</string>
 </resources>

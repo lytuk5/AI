@@ -5,6 +5,6 @@
     <string name="automation_limited_light">Android did not apply the requested brightness. The current level is %1$d%%.</string>
     <string name="sequence_request_sent">I asked Android to open %1$s.</string>
     <string name="sequence_settings_sent">I asked Android to show settings. Use the switch there to make the change.</string>
-    <string name="sequence_unsupported_end">I could not combine step %1$d, so no steps ran. Only the final step can open an app, Bluetooth settings or Wi-Fi settings.</string>
+    <string name="sequence_unsupported_end">I could not combine step %1$d, so no steps ran. Bluetooth settings can come first or last. Keep apps and Wi-Fi settings last.</string>
     <string name="youtube_actions_separate">Please give other commands separately. No search was sent.</string>
 </resources>

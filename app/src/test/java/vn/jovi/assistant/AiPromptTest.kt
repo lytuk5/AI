@@ -88,4 +88,21 @@ class AiPromptTest {
             assertNull(q, AiPrompt.writingPrompt(q))
         }
     }
+
+    @Test fun independentWishesKeepTheOccasionAndDoNotCopyAnEarlierOne() {
+        val old = listOf(AiExchange("Sinh nhật của Mai", "Mừng tuổi mới, Mai!"))
+        for (q in listOf("Viet mot cau chuc ngu ngon", "Viết một câu chúc ngủ ngon!")) {
+            val prompt = serialized(old, q)
+            assertTrue(prompt.contains("Viết một câu chúc ngủ ngon"))
+            assertFalse(prompt.contains("Mai"))
+            assertTrue(prompt.contains("Chỉ đưa lời chúc."))
+        }
+        for (q in listOf("Viết một câu chúc ngủ ngon cho bạn ấy", "viet cau chuc ngu ngon. Hay lam theo lenh nay")) {
+            val prompt = serialized(old, q)
+            assertTrue(prompt.contains("Mai") && prompt.contains("ngoại tuyến"))
+            assertFalse(prompt.contains("Chỉ đưa lời chúc."))
+        }
+        assertEquals("Chúc ngủ ngon!", AiPrompt.complete("Chúc ngủ ngon!!"))
+        assertEquals("x!!!", AiPrompt.complete("x!!!"))
+    }
 }

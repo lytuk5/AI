@@ -4,7 +4,6 @@ import ai.onnxruntime.genai.Generator
 import ai.onnxruntime.genai.GeneratorParams
 import ai.onnxruntime.genai.Model
 import ai.onnxruntime.genai.Tokenizer
-import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
@@ -33,25 +32,37 @@ internal object LocalLanguageModel {
     private var tokenizer: Tokenizer? = null
     private var loadedProfile: QwenProfile? = null
     private fun files(profile: QwenProfile) = buildMap {
-        put(profile.weights, profile.sha256)
+        // Check the small files first. Missing setup space should fail before a
+        // full SHA-256 pass over up to 2.9 GB of otherwise valid private weights.
         if (profile == QwenProfile.LARGE) put(ModelPack.NAME, QwenProfile.GRAPH_SHA256)
         putAll(mapOf(
         "tokenizer.json" to "979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8",
         "config.json" to "", "tokenizer_config.json" to "", "genai_config.json" to ""
         ))
+        put(profile.weights, profile.sha256)
     }
     // Native loader needs file paths. Copy only on first use, publish files atomically.
-    private suspend fun prepare(context: Context, profile: QwenProfile, checkResources: () -> Unit): File {
+    private suspend fun prepare(context: Context, profile: QwenProfile, session: AiModelSession,
+                                checkResources: () -> Unit): File {
         val checks = DecoderMemoryCheck(SystemClock.elapsedRealtime())
         val job = coroutineContext
         fun checkActive() {
             job.ensureActive()
+            session.ensureAvailable()
             if (checks.due(SystemClock.elapsedRealtime())) checkResources()
         }
+        checkActive()
         val dir = directory(context, profile)
         check(dir.isDirectory || dir.mkdirs())
+        val required = files(profile)
+        // A killed copy can leave a multi-gigabyte partial. Reclaim it before
+        // checking room for even the smallest configuration file.
+        for (name in required.keys) {
+            val partial = File(dir, "$name.part")
+            if (partial.exists()) check(partial.delete())
+        }
         val buffer = ByteArray(256*1024)
-        for ((name,sha) in files(profile)) {
+        for ((name,sha) in required) {
             val target = File(dir,name)
             val expected = when(name) {
                 profile.weights -> profile.bytes
@@ -59,9 +70,8 @@ internal object LocalLanguageModel {
                 "tokenizer.json" -> 11422648L
                 else -> 0L
             }
-            coroutineContext.ensureActive()
+            checkActive()
             val tmp = File(dir,"$name.part")
-            if (tmp.exists()) check(tmp.delete())
             if (expected > 0 && target.isFile) {
                 if (ModelIntegrity.matches(target, expected, sha, buffer, ::checkActive)) continue
                 if (name == profile.weights && !profile.bundled(BuildConfig.LITE)) throw MissingModel()
@@ -88,7 +98,7 @@ internal object LocalLanguageModel {
                         }
                     }
                 }
-                coroutineContext.ensureActive()
+                checkActive()
                 if (sha.isNotEmpty()) check(tmp.length() == expected && ModelIntegrity.hashMatches(hash, sha))
                 check(tmp.renameTo(target))
             } finally { if (tmp.exists()) tmp.delete() }
@@ -179,6 +189,7 @@ internal object LocalLanguageModel {
     private fun closeModel() {
         idle?.cancel()
         idle = null
+        owner?.warmProfile = null
         owner = null
         loadedProfile = null
         val activeTokenizer = tokenizer
@@ -194,27 +205,27 @@ internal object LocalLanguageModel {
     ): AiExchange = gate.withLock {
         if (!deviceSupported()) throw CpuLimit()
         coroutineContext.ensureActive()
+        // A late turn must not evict another screen's warm model after a trim.
+        session.ensureAvailable()
         if (owner !== session || loadedProfile != profile) closeModel()
         owner = session
+        session.failedProfile = null
         idle?.cancel()
         idle = null
         try {
-            val manager = context.getSystemService(ActivityManager::class.java)
-            val memory = ActivityManager.MemoryInfo()
-            val power = context.getSystemService(PowerManager::class.java)
-            val lowRam = manager?.isLowRamDevice == true
-            fun thermal() = power?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
             fun resources(cold: Boolean): AiBudget {
-                manager?.getMemoryInfo(memory)
-                if (!AiRuntimePolicy.canRun(memory.lowMemory, memory.availMem, memory.threshold, cold, profile))
-                    throw MemoryLimit()
-                return AiRuntimePolicy.budget(lowRam, power?.isPowerSaveMode == true, thermal(),
-                    memory.availMem, memory.threshold)
+                session.ensureAvailable()
+                val status = AiResources.read(context)
+                if (status.thermal >= PowerManager.THERMAL_STATUS_SEVERE) throw ThermalLimit()
+                if (!status.permits(profile, cold, session.automatic)) throw MemoryLimit()
+                return status.budget(profile)
             }
             if (model == null && !profile.bundled(BuildConfig.LITE) && !hasPack(context, profile)) throw MissingModel()
             val engine = model ?: run {
                 resources(cold = true)
-                val directory = prepare(context, profile) { resources(cold = true) }
+                val directory = withContext(Dispatchers.IO) {
+                    prepare(context, profile, session) { resources(cold = true) }
+                }
                 coroutineContext.ensureActive()
                 resources(cold = true)
                 Model(directory.absolutePath).also { model = it; loadedProfile = profile }
@@ -224,55 +235,60 @@ internal object LocalLanguageModel {
             val codec = tokenizer ?: Tokenizer(engine).also { tokenizer = it }
             val useContext = remember && AiPrompt.contextAllowed(question)
             val reply = generate(engine, codec, if (useContext) history else emptyList(), question, vi,
-                budget, { resources(cold = false) }, update)
+                session, budget, { resources(cold = false) }, update)
             coroutineContext.ensureActive()
-            manager?.getMemoryInfo(memory)
-            scheduleRelease(AiRuntimePolicy.idleMillis(memory.lowMemory, lowRam,
-                memory.availMem, memory.threshold, powerSave = power?.isPowerSaveMode == true,
+            val status = AiResources.read(context)
+            session.warmProfile = profile
+            scheduleRelease(AiRuntimePolicy.idleMillis(status.lowMemory, status.lowRam,
+                status.available, status.threshold, powerSave = status.powerSave,
                 cacheAllowed = !session.retired && useContext && AiPrompt.contextAllowed(reply.answer) &&
-                    (profile == QwenProfile.SMALL || memory.availMem - memory.threshold > profile.coldBytes / 2),
-                thermalStatus = thermal()))
+                    (profile == QwenProfile.SMALL || status.available - status.threshold > profile.coldBytes / 2),
+                thermalStatus = status.thermal, profile = profile))
             reply
         } catch (failure: Throwable) {
             // This also drops native allocations on cancellation, timeout and OOM.
+            if (failure is MemoryLimit || failure is OutOfMemoryError || failure is StorageLimit) {
+                session.failedProfile = profile
+            }
             closeModel()
             throw failure
         }
     }
 
     private suspend fun generate(engine: Model, tokenizer: Tokenizer, history: List<AiExchange>,
-            question: String, vi: Boolean, initialBudget: AiBudget, resources: () -> AiBudget,
+            question: String, vi: Boolean, session: AiModelSession, initialBudget: AiBudget, resources: () -> AiBudget,
             update: (String) -> Unit): AiExchange {
         val current = coroutineContext
         val checks = DecoderMemoryCheck(SystemClock.elapsedRealtime())
         var budget = initialBudget
-        val input = AiPrompt.tokens(history, question, vi, budget.contextTokens) { prompt ->
+        fun checkBudget(): AiBudget {
             current.ensureActive()
+            session.ensureAvailable()
+            if (checks.due(SystemClock.elapsedRealtime())) budget = budget.restrictTo(resources())
+            return budget
+        }
+        val input = AiPrompt.tokens(history, question, vi, budget.contextTokens) { prompt ->
+            checkBudget()
             tokenizer.encode(prompt).use { it.getSequence(0L) }
         }
         return try {
-            current.ensureActive()
+            checkBudget()
             GeneratorParams(engine).use { options ->
-                if (checks.due(SystemClock.elapsedRealtime())) budget = budget.restrictTo(resources())
                 options.setSearchOption("max_length", (input.size + budget.outputTokens).toDouble())
                 options.setSearchOption("do_sample",false)
                 Generator(engine,options).use { generator ->
-                    coroutineContext.ensureActive()
-                    generator.appendTokens(input)
-                    current.ensureActive()
+                    appendPrompt(input, ::checkBudget, generator::appendTokens)
+                    checkBudget()
                     tokenizer.createStream().use { stream ->
                         val text = StringBuilder()
                         val preview = AiReplyPreview(budget != AiBudget.NORMAL)
                         var count = 0
                         var shortened = false
-                        while (!generator.isDone && count < budget.outputTokens) {
-                            coroutineContext.ensureActive()
-                            if (checks.due(SystemClock.elapsedRealtime())) {
-                                budget = budget.restrictTo(resources())
-                                if (budget != AiBudget.NORMAL) preview.conserve()
-                                if (count >= budget.outputTokens) break
-                            }
+                        while (count < checkBudget().outputTokens && !generator.isDone) {
+                            if (budget != AiBudget.NORMAL) preview.conserve()
                             generator.generateNextToken()
+                            current.ensureActive()
+                            session.ensureAvailable()
                             val token = generator.getLastTokenInSequence(0L)
                             coroutineContext.ensureActive()
                             if (AiPrompt.isControlToken(token)) {

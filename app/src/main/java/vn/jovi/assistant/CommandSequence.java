@@ -13,7 +13,7 @@ import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
-/** Local steps followed by at most one explicitly approved destination. */
+/** Up to three approved steps. A leading Bluetooth handoff requires an on-screen review. */
 record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep) {
     private static final int LIMIT = 3;
     private static final String JOIN = "(?:(?:va |roi )?sau do|va roi|roi va|xong roi|roi|va|xong|tiep theo|and then|after that|then|and)";
@@ -26,6 +26,9 @@ record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep)
     }
 
     record Step(String text, ShortDialogue.Topic topic, DeviceInput change, String app) {
+        boolean bluetooth() {
+            return change != null && change.kind() == DeviceInput.Kind.BLUETOOTH_SETTINGS;
+        }
         boolean needsConfirmation() { return change != null || app != null; }
         boolean opensSettings() {
             return change != null && (change.kind() == DeviceInput.Kind.BLUETOOTH_SETTINGS
@@ -34,11 +37,28 @@ record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep)
         boolean external() { return app != null || opensSettings(); }
 
         String review(Context context, DeviceTarget target) {
+            if (bluetooth()) {
+                String folded = CommandParser.foldAccents(CommandParser.command(text));
+                if (folded.startsWith("bat ") || folded.startsWith("turn on "))
+                    return context.getString(R.string.sequence_bluetooth_on);
+                if (folded.startsWith("tat ") || folded.startsWith("turn off "))
+                    return context.getString(R.string.sequence_bluetooth_off);
+            }
             if (opensSettings()) return context.getString(change.kind() == DeviceInput.Kind.WIFI_SETTINGS
                     ? R.string.confirm_wifi : R.string.confirm_bluetooth);
             if (app != null) return context.getString(R.string.sequence_launch_review, app,
                     target.available() ? target.packageName() : AppNames.official(app));
             return text;
+        }
+
+        DeviceCommands.Result local(Context context) {
+            if (topic == null) return DeviceCommands.local(context, change);
+            return switch (topic) {
+                case TIME -> new DeviceCommands.Result(true, GeminiQuestion.localCalendar(context, QuestionRoute.TIME));
+                case DATE -> new DeviceCommands.Result(true, GeminiQuestion.localCalendar(context, QuestionRoute.DATE));
+                case BATTERY -> DeviceCommands.local(context, new DeviceInput(DeviceInput.Kind.BATTERY, -1));
+                case VOLUME -> DeviceCommands.local(context, new DeviceInput(DeviceInput.Kind.VOLUME_READ, -1));
+            };
         }
 
         DeviceTarget destination(Context context) {
@@ -93,13 +113,20 @@ record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep)
             String clause = raw.substring(start, split.start()).trim();
             if (CommandParser.isCancel(clause) || CommandSession.negated(clause)) return CANCELLED;
             var next = step(clause, false);
+            if (next == null && parsed.isEmpty()) {
+                // Only Bluetooth may interrupt a plan. Never promote a partial app name,
+                // a bare setting name or a Wi-Fi toggle into an external action.
+                var first = step(clause, true);
+                if (first != null && first.opensSettings()) {
+                    if (!first.bluetooth() || CommandParser.foldAccents(CommandParser.command(clause)).equals("bluetooth"))
+                        return unsupported(1);
+                    next = first;
+                }
+            }
             if (next == null) {
                 // Preserve hesitation commas, addresses and existing single-command parsers.
                 if (split.group().trim().equals(",")) continue;
-                if (parsed.isEmpty()) {
-                    var first = step(clause, true);
-                    return first != null && first.opensSettings() ? unsupported(1) : null;
-                }
+                if (parsed.isEmpty()) return null;
                 return unsupported(parsed.size() + 1);
             }
             if (parsed.size() == LIMIT - 1) return unsupported(LIMIT + 1);
@@ -112,10 +139,15 @@ record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep)
         String tail = raw.substring(start).trim();
         if (CommandParser.isCancel(tail) || CommandSession.negated(tail)) return CANCELLED;
         var last = step(tail, true);
-        if (last == null || SensitiveData.privateQuery(phrase) || AppPolicy.financialName(phrase))
+        if (last == null || (parsed.get(0).bluetooth() && last.opensSettings())
+                || SensitiveData.privateQuery(phrase) || AppPolicy.financialName(phrase))
             return unsupported(parsed.size() + 1);
         parsed.add(last);
         return new CommandSequence(Collections.unmodifiableList(parsed), false, 0);
+    }
+
+    boolean startsInSettings() {
+        return steps.size() > 1 && steps.get(0).bluetooth();
     }
 
     void runOnDevice(Context context, CommandSession.Confirmation gate,
@@ -131,29 +163,44 @@ record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep)
             else feedback.accept(context.getString(R.string.sequence_unsupported_end, unsupportedStep));
             return;
         }
-        // Validate the destination before changing volume, brightness or torch. Recheck
-        // the same component and installation at launch, after its own confirmation.
-        Step last = steps.get(steps.size() - 1);
-        DeviceTarget target = last.external() ? last.destination(context) : null;
-        if (target != null && !target.available()) {
-            feedback.accept(context.getString(R.string.sequence_unavailable_step,
-                    steps.size(), last.review(context, target), context.getString(target.problem())));
+        if (startsInSettings()) {
+            // The voice session is cleared when Settings takes focus. Carry only the
+            // validated plan to the private review screen, never an active approval.
+            feedback.accept(context.getString(SequenceReview.open(context, this)));
             return;
         }
+        runReviewed(context, gate, local, (index, report) -> {
+            String review = context.getString(R.string.sequence_review, index + 1, steps.size(), report.label());
+            ask.accept(report.prior().isEmpty() ? review : report.prior() + "\n" + review);
+        }, feedback);
+    }
+
+    record Review(String label, String prior, String plan) {}
+
+    void runReviewed(Context context, CommandSession.Confirmation gate,
+                     Function<Step, DeviceCommands.Result> local, BiConsumer<Integer, Review> ask,
+                     Consumer<String> feedback) {
+        // Pin each external component before performing any step and check it again at dispatch.
+        var targets = new DeviceTarget[steps.size()];
+        var labels = new String[steps.size()];
+        var summary = new StringBuilder();
         for (int i = 0; i < steps.size(); i++) {
             var step = steps.get(i);
-            if (step.change() == null || step.external()) continue;
-            var prepared = AutomationActions.prepare(context, step.change());
-            if (prepared.problem() != 0) {
-                feedback.accept(context.getString(R.string.sequence_unavailable_step, i + 1,
-                        step.review(context, target), context.getString(prepared.problem())));
+            var target = targets[i] = step.external() ? step.destination(context) : null;
+            int problem = target != null ? target.problem()
+                    : step.change() != null ? AutomationActions.prepare(context, step.change()).problem() : 0;
+            String label = labels[i] = step.review(context, target);
+            if (problem != 0) {
+                feedback.accept(context.getString(R.string.sequence_unavailable_step, i + 1, label, context.getString(problem)));
                 return;
             }
+            if (summary.length() > 0) summary.append('\n');
+            summary.append(i + 1).append(". ").append(label);
         }
         runIndexed(gate, SystemClock::elapsedRealtime, (index, step) -> {
             if (!WakeService.canHearCommand(context)) return DeviceCommands.Result.failed(context, R.string.wake_unlock);
             var result = step.external()
-                    ? step.destination(context).checkedAgainst(target).open(context) : local.apply(step);
+                    ? step.destination(context).checkedAgainst(targets[index]).open(context) : local.apply(step);
             if (result.success() && step.external()) {
                 // A successful startActivity is a handoff. It does not prove the app became visible.
                 return new DeviceCommands.Result(true, step.app() != null
@@ -169,9 +216,7 @@ record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep)
                 feedback.accept(context.getString(R.string.wake_unlock));
                 return;
             }
-            String review = context.getString(R.string.sequence_review, index + 1,
-                    steps.size(), steps.get(index).review(context, target));
-            ask.accept(report.isEmpty() ? review : report + "\n" + review);
+            ask.accept(index, new Review(labels[index], report, summary.toString()));
         }, response -> feedback.accept(WakeService.canHearCommand(context)
                 ? response : context.getString(R.string.wake_unlock)));
     }
@@ -193,7 +238,8 @@ record CommandSequence(List<Step> steps, boolean cancelled, int unsupportedStep)
 
             void advance() {
                 var next = steps.get(index);
-                if (!next.needsConfirmation()) {
+                // After the manual switch even a read must wait for the user to return.
+                if (!startsInSettings() && !next.needsConfirmation()) {
                     perform(next);
                     return;
                 }

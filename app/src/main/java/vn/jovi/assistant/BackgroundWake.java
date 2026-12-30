@@ -30,11 +30,34 @@ final class BackgroundWake {
         return optedIn && !interactive && !blocked;
     }
 
-    // Each read fits 100 ms. Stay below that while idle and shorten the poll
-    // once speech begins so the final pause is observed promptly.
+    static boolean commandInProgress(int sessions, boolean offlineWorker) {
+        // A cancelled UI session can finish before the native worker releases its recorder.
+        return sessions > 0 || offlineWorker;
+    }
+
+    static boolean holdCpu(boolean optedIn, boolean interactive, boolean privacyBlocked,
+                           boolean command, Input input) {
+        // Digital silence alone is inconclusive. Some devices gate an otherwise
+        // functional microphone to zeros in a quiet room.
+        return holdCpu(optedIn, interactive, privacyBlocked || command
+                || input == Input.SILENCED || input == Input.RETRYING);
+    }
+
     static int pollDelay(boolean inPhrase, boolean silenced) {
-        if (silenced) return 100;
+        return pollDelay(inPhrase, silenced, false);
+    }
+
+    // AudioRecord buffers two seconds. Drain all queued 100 ms packets before
+    // waiting again, so idle batching never skips parts of a spoken phrase.
+    static int pollDelay(boolean inPhrase, boolean silenced, boolean savePower) {
+        if (silenced) return savePower ? 250 : 100;
+        if (savePower && !inPhrase) return 160;
         return inPhrase ? 30 : 80;
+    }
+
+    static int silenceCheckDelay(boolean inPhrase, boolean silenced) {
+        // Probe more often during a possible wake. Recheck again before handoff.
+        return silenced || inPhrase ? 100 : 400;
     }
 
     static boolean lostStream(int samples, long lastRead, long now) {

@@ -1,6 +1,10 @@
 <resources>
     <string name="reminder_format">Try “Remind me to bring an umbrella at 7 am tomorrow”. Include a title and a future time. Leave out private details.</string>
-    <string name="reminder_review">Open “%1$s” for %2$s in Calendar (%3$s)? Check the calendar account and alert before saving.</string>
+    <string name="reminder_review">Open “%1$s” for %2$s in Calendar (%3$s)? Say “Change it to 8 pm tomorrow” or confirm. Check the account and alert before saving.</string>
     <string name="reminder_calendar_missing">Set an allowed calendar app as the default event editor, then try again.</string>
     <string name="reminder_editor_opened">Calendar draft requested. Choose an alert and tap Save in Calendar.</string>
+    <string name="reminder_local_review">Open “%1$s” for %2$s in Jovi Planner? Say “Change it to 8 pm tomorrow” or confirm. Tap Save in Planner.</string>
+    <string name="reminder_local_opened">Check the time and alert, then tap Save in Jovi Planner.</string>
+    <string name="reminder_reschedule">Move the reminder you just saved in Jovi from %1$s to %2$s? Confirm to review it in Planner, then tap Save.</string>
+    <string name="reminder_no_recent">No recent Jovi reminder to edit. Open Planner to choose one, or edit a calendar event in its calendar app.</string>
 </resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="revise_reminder_hint">Ví dụ, đổi thành 8 giờ tối mai</string>
+    <string name="revise_reminder_check">Xem giờ mới</string>
+</resources>

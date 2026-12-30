@@ -1,6 +1,18 @@
-# Đội phát triển Jovi gồm 18 trợ lý trong Codex
+# Đội phát triển Jovi gồm 19 trợ lý trong Codex
 
 Mở thư mục gốc chứa `settings.gradle` và `.codex` trong Codex. Khi dự án được tin cậy, bắt đầu một phiên mới. Gọi tên từng thành viên trong yêu cầu để Codex phân công việc. Các thành viên này hỗ trợ phát triển và kiểm thử mã nguồn. Chúng không chạy trên điện thoại sau khi cài APK.
+
+## Gọi đội AI và ứng dụng di động
+
+Trong phiên Codex mới ở thư mục gốc của Jovi, gõ `$jovi-ai-mobile` rồi mô tả mục tiêu. [Quy trình của đội](../.agents/skills/jovi-ai-mobile/SKILL.md) phân công tám thành viên theo nhiệm vụ. Phiên chính tổng hợp kết quả và tích hợp thay đổi. Các vai trò còn lại hỗ trợ khi cần.
+
+> $jovi-ai-mobile Đánh giá câu “Jovi ơi, hôm nay là thứ mấy?” khi ngoại tuyến. Kiểm tra riêng từ gọi, nội dung câu trả lời và thời gian phản hồi. Chỉ báo cáo, giữ nguyên mã nguồn.
+
+> $jovi-ai-mobile Cải thiện tốc độ mở Chat AI trên Android cấu hình thấp. Đo trước và sau trên cùng thiết bị, kiểm tra hủy khi đang nạp mô hình và chạy lại kiểm thử liên quan.
+
+Nếu Codex chưa hiện tên đội, kiểm tra đã mở đúng thư mục có `.agents/skills` và `.codex/agents`. Cũng có thể gọi bằng lời “Dùng đội Jovi AI Mobile” kèm đường dẫn tới quy trình trên.
+
+[Xem kết quả kiểm tra cấu hình và thử giọng nói trên máy tính](kiem-tra-jovi-ai-mobile.md).
 
 ## Tám nhóm phụ trách Jovi 4.0
 
@@ -23,6 +35,7 @@ Sau mỗi nhóm thay đổi, nhóm 07 chạy lại các bài bị ảnh hưởng
 
 | Thành viên | Phạm vi |
 | --- | --- |
+| [`jovi_ai_eval`](agents/jovi_ai_eval.toml) | Thiết kế phép thử độc lập, đo chất lượng AI tiếng Việt và phân loại lỗi từ câu hỏi đến hành động. |
 | [`jovi_mobile_ux`](agents/jovi_mobile_ux.toml) | Giao diện Compose, thao tác một tay, bàn phím, chữ lớn và khả năng tiếp cận. |
 | [`jovi_performance`](agents/jovi_performance.toml) | Dung lượng APK, bộ nhớ, thời gian phản hồi và giải phóng tài nguyên. |
 | [`jovi_vietnamese`](agents/jovi_vietnamese.toml) | Hiểu tiếng Việt có dấu và không dấu, câu tiếp nối và các trường hợp dễ nhầm. |

@@ -675,6 +675,37 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         return "vi".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
     }
 
+    private boolean canTapMic() {
+        return accepting && hasWindowFocus() && !isFinishing() && !isDestroyed()
+                && !systemVoicePending && prompt == null;
+    }
+
+    void tapMic(String displayedMode, int displayedPage) {
+        if (!canTapMic()) return;
+        HomeState current = model.getState().getValue();
+        switch (HomeVoiceAction.resolve(displayedMode, displayedPage, current.getMode(), current.getPage())) {
+            case STOP -> stopTurn();
+            case START -> startListeningWithPermission();
+            case INTERRUPT -> {
+                // Preserve read-only topics, but drop pending confirmations and one-shot actions.
+                conversation.startTurn();
+                VoiceInput handoff = new VoiceInput(this, true);
+                voice = handoff;
+                handoff.afterSpeech(speaker, () -> {
+                    HomeState state = model.getState().getValue();
+                    if (voice != handoff || !"preparing".equals(state.getMode())) return;
+                    voice = null;
+                    model.interrupt();
+                    if (displayedPage == state.getPage() && canTapMic() && WakeService.canHearCommand(this)) {
+                        startListeningWithPermission();
+                    }
+                });
+                notice(R.string.voice_preparing);
+            }
+            case IGNORE -> { }
+        }
+    }
+
     void startListeningWithPermission() {
         if (systemVoicePending || VoiceImportActivity.prompt(this, VoicePack.selected(this).tag)) return;
         conversation.startTurn();
@@ -767,7 +798,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             SpeechPace.listening(getWindow().getDecorView());
         }, text -> {
             if (!accepting) return;
-            if (getString(R.string.voice_processing).equals(text)) model.notice(text, "thinking");
+            if (getString(R.string.voice_processing).equals(text)) model.notice(text, "recognizing");
             else if (text.isBlank() || SensitiveData.privateQuery(text)) notice(R.string.listening);
             else model.notice(getString(R.string.voice_draft, text), "listening");
         }, this::onVoiceCommand, this::notice, suggestion -> {
@@ -926,6 +957,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         speaker.stop();
         boolean confirming = conversation.confirming();
+        boolean canRevise = confirming && conversation.editingReminder();
+        boolean[] editingByHand = {false};
         cancelAnswer();
         TikTokService.dismissWakePanel();
         VoiceInput.closeActive();
@@ -936,14 +969,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editor.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        editor.setHint(followUp == null ? R.string.input_hint : R.string.reply_hint);
+        editor.setHint(canRevise ? R.string.revise_reminder_hint :
+                followUp == null ? R.string.input_hint : R.string.reply_hint);
         editor.setText(initial);
         editor.setSelection(initial.length());
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(review ? getString(R.string.review_heard) :
                         followUp == null ? getString(R.string.type_command) : AssistantProfile.name(this))
                 .setMessage(followUp)
-                .setView(confirming ? null : review ? SpeechCorrections.review(this, editor, initial) : editor)
+                .setView(confirming && !canRevise ? null : review ? SpeechCorrections.review(this, editor, initial) : editor)
                 .setPositiveButton(confirming ? R.string.action_yes : R.string.run_command, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setOnCancelListener(d -> {
@@ -997,7 +1031,32 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             VoiceInput.closeActive();
             runCommand(phrase);
         };
-        positive.setOnClickListener(v -> send.accept(confirming ? "confirm" : editor.getText().toString().trim()));
+        positive.setOnClickListener(v -> {
+            String reply = editor.getText().toString().trim();
+            send.accept(confirming && (!canRevise || reply.isEmpty()) ? "confirm" : reply);
+        });
+        if (canRevise) {
+            // Claim the microphone turn as soon as the user starts editing a reminder.
+            // An empty IME action must never accept the draft.
+            editor.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (prompt != dialog || !dialog.isShowing()) return;
+                    positive.setText(s.toString().isBlank() ? R.string.action_yes : R.string.revise_reminder_check);
+                    if (s.length() == 0 || editingByHand[0]) return;
+                    editingByHand[0] = true;
+                    speaker.stop();
+                    VoiceInput.closeActive();
+                    dialog.setTitle(AssistantProfile.name(MainActivity.this));
+                }
+                @Override public void afterTextChanged(android.text.Editable s) {}
+            });
+            editor.setOnEditorActionListener((v, action, key) -> {
+                if (action != EditorInfo.IME_ACTION_DONE) return false;
+                if (!editor.getText().toString().isBlank()) positive.performClick();
+                return true;
+            });
+        }
         Button suggest = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
         if (followUp == null) {
             // Install after show() so Android does not dismiss the editor on a failed match.
@@ -1026,14 +1085,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         if (followUp != null && spoken) {
             speaker.say(followUp, () -> {
-                if (dialog != prompt || !dialog.isShowing() || !VoicePack.selected(this).available(this)) return;
+                if (dialog != prompt || !dialog.isShowing() || !VoicePack.selected(this).available(this)
+                        || editingByHand[0]) return;
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
                 voice = new VoiceInput(this, false);
                 // Keep follow-up answers on the same offline path as the in-app microphone.
                 voice.listen(() -> {
                     dialog.setTitle(R.string.listening);
                     SpeechPace.listening(dialog.getWindow().getDecorView());
-                }, send, error -> {
+                }, response -> {
+                    if (!editingByHand[0]) send.accept(response);
+                }, error -> {
                     if (prompt == dialog && dialog.isShowing()) dialog.setTitle(AssistantProfile.name(this));
                 });
             });

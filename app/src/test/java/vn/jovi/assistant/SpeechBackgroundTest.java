@@ -23,6 +23,87 @@ public class SpeechBackgroundTest {
             data[i + offset] += (short) Math.round(amplitude * Math.sin(.14 * i) * (1 + .2 * Math.sin(.006 * i)));
     }
 
+    @Test public void quietFastSyllablesAfterStartupOrAnAbruptDropInBackgroundNoise() {
+        for (int hiss : new int[]{0, 410, 900}) {
+            short[] data = noise(0, 0, 0, 13);
+            System.arraycopy(noise(0, 0, 0, hiss), 0, data, 0, 6490);
+            // Two short syllables, a pause, then a very soft correction.
+            speak(data, 10000, 2080, 76);
+            speak(data, 12640, 1920, 82);
+            speak(data, 25800, 1450, 68);
+            var original = data.clone();
+            var capture = new VietnameseSpeech();
+            capture.append(data, 24000);
+            assertTrue("hiss=" + hiss, capture.canDecode());
+            assertFalse(capture.ended());
+            int before = capture.revision();
+            assertTrue(before >= 14400 && before <= 14720);
+            capture.append(Arrays.copyOfRange(data, 24000, 27400), 3400);
+            assertFalse(capture.canDecode());
+            assertTrue(capture.revision() > before);
+            capture.append(Arrays.copyOfRange(data, 27400, data.length), data.length - 27400);
+            assertTrue(capture.ended());
+            var expected = capture.waveform();
+            float peak = 0;
+            for (float x : expected) peak = Math.max(peak, Math.abs(x));
+            assertTrue(peak > 0.03f && peak <= 1f);
+            assertArrayEquals(original, data);
+            capture.reset();
+            for (int i = 0; i < data.length; i += 317) {
+                var part = Arrays.copyOfRange(data, i, Math.min(data.length, i + 317));
+                capture.append(part, part.length);
+            }
+            assertTrue(capture.ended());
+            assertArrayEquals(expected, capture.waveform(), 0f);
+        }
+    }
+
+    @Test public void lateZeroDitherOrBiasAloneCannotTurnOnWeakInput() {
+        for (int level : new int[]{0, 3, 14}) {
+            short[] data = noise(6400, 0, 0, Math.min(3, level));
+            if (level == 14) Arrays.fill(data, 6400, data.length, (short) level);
+            speak(data, 12000, 6000, 70);
+            var capture = new VietnameseSpeech();
+            capture.append(data, data.length);
+            assertFalse(capture.hasSpeech());
+        }
+    }
+
+    @Test public void repeatedImpulseClicksCannotAccumulateIntoAnUtterance() {
+        for (int shift : new int[]{0, 18, 103, 159}) {
+            short[] data = noise(0, 0, 0, 13);
+            for (int start = 8000 + shift; start < 31000; start += 800)
+                Arrays.fill(data, start, start + 5, (short) 6000);
+            var capture = new VietnameseSpeech();
+            capture.append(data, data.length);
+            assertFalse(capture.hasSpeech());
+            assertFalse(capture.canDecode());
+            capture.reset();
+            speak(data, 19400, 6800, 480);
+            capture.append(data, data.length);
+            assertTrue(capture.ended());
+            assertTrue(capture.revision() >= 26000);
+        }
+    }
+
+    @Test public void strongerHissAndHissWithMotorDoNotStartDecoding() {
+        for (int hum : new int[]{0, 650}) {
+            short[] data = noise(8000, 90, hum, hum == 0 ? 900 : 470);
+            var capture = new VietnameseSpeech();
+            for (int i = 0; i < data.length; i += 640) {
+                var part = Arrays.copyOfRange(data, i, i + 640);
+                capture.append(part, part.length);
+                assertFalse("hum=" + hum + " sample=" + i, capture.canDecode());
+            }
+            assertFalse(capture.hasSpeech());
+            capture.reset();
+            speak(data, 18000, 8300, 1850);
+            capture.append(data, data.length);
+            assertTrue(capture.ended());
+            assertTrue(capture.revision() >= 26000);
+        }
+    }
+
     @Test public void delayedMotorCannotStartACommandOrKeepTheMicOpen() {
         for (int delay : new int[]{303, 3200, 9737, 15999}) {
             for (int hz : new int[]{49, 60, 80, 90, 100, 111, 120}) {
@@ -170,5 +251,29 @@ public class SpeechBackgroundTest {
         speech.reset();
         speech.extendVoice(512);
         assertEquals(0, speech.revision());
+    }
+
+    @Test public void extraLeadIsOnlyForQuietCommandsAfterModerateStartupHiss() {
+        for (int hiss : new int[]{0, 410, 900}) {
+            short[] data = noise(0, 0, 0, 13);
+            System.arraycopy(noise(0, 0, 0, hiss), 0, data, 0, 6490);
+            speak(data, 10000, 2080, 76);
+            speak(data, 12640, 1920, 82);
+            var capture = new VietnameseSpeech();
+            capture.append(data, data.length);
+            assertTrue(capture.ended());
+            var before = capture.checkAudio();
+            var draft = capture.waveform();
+            int revision = capture.revision();
+            var command = capture.commandWaveform();
+            int extra = hiss == 410 ? 7 * VietnameseSpeech.FRAME : 0;
+            assertEquals(draft.length + extra, command.length);
+            assertArrayEquals(draft, Arrays.copyOfRange(command, extra, command.length), 0f);
+            assertArrayEquals(before, capture.checkAudio());
+            assertEquals(revision, capture.revision());
+            assertArrayEquals(draft, capture.waveform(), 0f);
+            capture.reset();
+            assertFalse(capture.hasSpeech());
+        }
     }
 }

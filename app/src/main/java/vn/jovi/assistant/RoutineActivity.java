@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 public final class RoutineActivity extends Activity {
+    private SequenceReview sequence;
     private SharedPreferences saved;
     private CheckBox volume, alarm;
     private SeekBar level;
@@ -37,7 +38,8 @@ public final class RoutineActivity extends Activity {
         if (!PolicyConsent.accepted(this)) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xfff4f8f6));
-        setContentView(R.layout.routine);
+        boolean ordered = getIntent().hasExtra(SequenceReview.EXTRA);
+        setContentView(ordered ? R.layout.sequence_review : R.layout.routine);
         findViewById(R.id.routine_page).setOnApplyWindowInsetsListener((v, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 var bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
@@ -46,6 +48,12 @@ public final class RoutineActivity extends Activity {
             }
             return insets;
         });
+        if (ordered) {
+            if (state != null || !WakeService.canHearCommand(this)) { finish(); return; }
+            sequence = new SequenceReview(this);
+            sequence.start();
+            return;
+        }
         saved = getSharedPreferences("bedtime", MODE_PRIVATE);
         volume = findViewById(R.id.routine_volume);
         alarm = findViewById(R.id.routine_alarm);
@@ -108,6 +116,26 @@ public final class RoutineActivity extends Activity {
         status.setText(p.empty() ? R.string.routine_empty : R.string.routine_note);
     }
 
+    // Pin the Clock component and installation shown during review. Never open a
+    // resolver or continue with a volume change if the alarm cannot be requested.
+    private DeviceTarget alarmTarget(BedtimePlan plan, ZonedDateTime reviewed) {
+        if (!plan.setAlarm()) return null;
+        try {
+            var request = ClockCommands.parse(plan.alarmCommand(reviewed));
+            if (request == null || !android.provider.AlarmClock.ACTION_SET_ALARM.equals(request.getAction()))
+                return null;
+            var component = request.resolveActivity(getPackageManager());
+            if (component == null || component.getPackageName().equals("android")
+                    || !AppPolicy.canLaunch(this, component.getPackageName())) return null;
+            String pkg = component.getPackageName();
+            return new DeviceTarget(request.getAction(), pkg, component.getClassName(),
+                    getPackageManager().getPackageInfo(pkg, 0).firstInstallTime, 0);
+        } catch (android.content.pm.PackageManager.NameNotFoundException | SecurityException
+                 | IllegalArgumentException | IllegalStateException unavailable) {
+            return null;
+        }
+    }
+
     private void reviewPlan() {
         if (prompt != null || !WakeService.canHearCommand(this)) return;
         BedtimePlan p = plan();
@@ -117,10 +145,22 @@ public final class RoutineActivity extends Activity {
             status.setText(R.string.routine_bad_time);
             return;
         }
+        var clock = alarmTarget(p, now);
+        if (p.setAlarm() && clock == null) {
+            status.setText(R.string.clock_unavailable);
+            return;
+        }
+        var media = p.setVolume() ? AutomationActions.prepare(this,
+                new DeviceInput(DeviceInput.Kind.VOLUME_SET, p.percent())) : null;
+        if (media != null && media.problem() != 0) {
+            status.setText(media.problem());
+            return;
+        }
         StringBuilder summary = new StringBuilder();
         if (p.setVolume()) summary.append(getString(R.string.routine_media, p.percent())).append('\n');
         if (p.setAlarm()) summary.append(getString(R.string.routine_when, p.time().toString(),
                 p.alarm(now).date(now).format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT)))).append('\n');
+        if (clock != null) summary.append(clock.packageName()).append('\n');
         summary.append('\n').append(getString(R.string.routine_partial));
         prompt = new AlertDialog.Builder(this).setTitle(R.string.routine_title)
                 .setMessage(summary.toString()).setNegativeButton(android.R.string.cancel, null)
@@ -131,14 +171,29 @@ public final class RoutineActivity extends Activity {
                         return;
                     }
                     prompt = null;
+                    if (clock != null && !clock.equals(alarmTarget(p, now))) {
+                        status.setText(R.string.sequence_target_changed);
+                        return;
+                    }
                     StringBuilder report = new StringBuilder();
-                    if (p.setVolume()) DeviceCommands.run(this, p.volumeCommand(),
-                            result -> report.append(result).append('\n'));
-                    if (p.setAlarm()) {
-                        if (p.stillValid(now, ZonedDateTime.now(), SystemClock.elapsedRealtime() - start)
-                                && WakeService.canHearCommand(this)) {
-                            ClockCommands.run(this, p.alarmCommand(now), result -> report.append(result));
-                        } else report.append(getString(R.string.routine_expired));
+                    if (media != null) {
+                        var changed = AutomationActions.execute(this, media);
+                        report.append(changed.message()).append('\n');
+                        if (!changed.success()) {
+                            if (p.setAlarm()) report.append(getString(R.string.routine_alarm_skipped));
+                            status.setText(report.toString().trim());
+                            return;
+                        }
+                    }
+                    if (clock != null) {
+                        if (!p.stillValid(now, ZonedDateTime.now(), SystemClock.elapsedRealtime() - start)
+                                || !WakeService.canHearCommand(this)) {
+                            report.append(getString(R.string.routine_expired));
+                        } else if (!clock.equals(alarmTarget(p, now))) {
+                            report.append(getString(R.string.sequence_target_changed));
+                        } else {
+                            ClockCommands.run(this, p.alarmCommand(now), report::append);
+                        }
                     }
                     status.setText(report.toString().trim());
                 }).create();
@@ -152,7 +207,18 @@ public final class RoutineActivity extends Activity {
         review.postDelayed(expire, 45_000);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (sequence != null) sequence.resume();
+    }
+
+    @Override protected void onDestroy() {
+        if (sequence != null) sequence.close();
+        super.onDestroy();
+    }
+
     @Override protected void onPause() {
+        if (sequence != null) sequence.pause();
         if (prompt != null) {
             prompt.dismiss();
             prompt = null;
@@ -167,7 +233,6 @@ public final class RoutineActivity extends Activity {
 
     @Override protected void onRestoreInstanceState(Bundle state) {
         super.onRestoreInstanceState(state);
-        update();
+        if (saved != null) update();
     }
 }
-

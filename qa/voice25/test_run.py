@@ -2,12 +2,13 @@
 from argparse import Namespace
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import struct
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import run
 
@@ -56,6 +57,74 @@ class Regression(unittest.TestCase):
                 run.guard()
             shell.assert_not_called()
 
+    def test_beta411_requires_its_own_debug_build(self):
+        for code, version, flags, ok in (
+                (56, "4.1.1-beta", " DEBUGGABLE", True), (56, "4.1.1-beta", "", False),
+                (55, "4.1.1-beta", " DEBUGGABLE", False), (56, "4.1.1-beta01", " DEBUGGABLE", False)):
+            package = f"versionCode={code} versionName={version}{flags}"
+            with self.subTest(package=package), patch.object(run, "adb", return_value="JoviQA29Dec\nOK"), \
+                    patch.object(run, "shell", side_effect=["1", "1", "36", "0", "x86_64", package, ""]):
+                if ok:
+                    run.guard(beta411=True)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        run.guard(beta411=True)
+        for other in ("release", "beta4"):
+            with self.assertRaises(RuntimeError):
+                run.target_version(beta411=True, **{other: True})
+
+    def test_beta42_requires_its_own_debug_build(self):
+        for code, version, flag, ok in (
+                (57, "4.2.0-beta", "DEBUGGABLE", True),
+                (56, "4.1.1-beta", "DEBUGGABLE", False),
+                (56, "4.2.0-beta", "DEBUGGABLE", False),
+                (57, "4.2.0-beta01", "DEBUGGABLE", False),
+                (57, "4.2.0-beta", "NOT_DEBUGGABLE", False),
+                (57, "4.2.0-beta", "", False)):
+            package = f"versionCode={code} versionName={version} flags=[ {flag} ]"
+            with self.subTest(package=package), patch.object(run, "adb", return_value="JoviQA29Dec\nOK"), \
+                    patch.object(run, "shell", side_effect=["1", "1", "36", "0", "x86_64", package, ""]):
+                if ok:
+                    run.guard(beta42=True)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, r"debug 4\.2\.0-beta"):
+                        run.guard(beta42=True)
+
+    def test_version_switches(self):
+        default = run.parse_args(["commands"])
+        self.assertEqual(default.audio, "clean")
+        self.assertEqual((52, "3.0.0-beta.25"),
+                         run.target_version(default.release, default.beta4, default.beta411, default.beta42))
+        self.assertEqual(run.target_version(beta42=True), (57, "4.2.0-beta"))
+        for other in ("release", "beta4", "beta411"):
+            with self.subTest(other=other), self.assertRaisesRegex(RuntimeError, "Conflicting"):
+                run.target_version(beta42=True, **{other: True})
+            with self.subTest(other=other), patch("sys.stderr"), self.assertRaises(SystemExit) as exc:
+                run.parse_args(["commands", "--beta42", "--" + other])
+            self.assertEqual(2, exc.exception.code)
+        for mode in ("rapid", "tempo", "fast"):
+            args = run.parse_args(["build", "--beta42", "--audio", mode])
+            self.assertTrue(args.beta42)
+            self.assertEqual(args.audio, mode)
+
+    def test_beta42_preflight_and_report(self):
+        argv = ["run.py", "commands", "--beta42", "--disposable", "--audio", "tempo", "--apk", "debug.apk"]
+        with tempfile.TemporaryDirectory(dir=run.OUT) as tmp, patch.object(run, "OUT", Path(tmp)), \
+                patch("sys.argv", argv), patch.dict(os.environ), patch.object(run, "guard") as guard, \
+                patch.object(run, "installed", return_value=("/base.apk", "digest")), \
+                patch.object(run, "verify_target", return_value="test-cert"), \
+                patch.object(run, "build", return_value="test-cert") as build, \
+                patch.object(run, "shell", side_effect=["", "package:" + run.INS, ""]), \
+                patch.object(run, "adb", return_value="Success"), patch.object(run, "run", return_value={"pass": True}):
+            self.assertEqual(run.main(), 0)
+            self.assertEqual(guard.call_args_list, [call(False, False, False, True)] * 2)
+            self.assertEqual(build.call_args.args[1:], (False, "tempo"))
+            report = json.loads(next(Path(tmp).glob("*-57-tempo-commands.json")).read_text())
+            self.assertEqual(report["version"], "4.2.0-beta")
+            self.assertEqual(report["version_code"], 57)
+            self.assertEqual(report["audio"], "tempo")
+            self.assertTrue(report["completed"] and report["uninstalled"])
+
     def test_wrong_apk(self):
         with patch.object(run, "adb", return_value="JoviQA29Dec\nOK"), patch.object(
                 run, "shell", side_effect=["1", "1", "36", "0", "x86_64", "DEBUGGABLE versionCode=41 versionName=3.0.0-beta.14"]):
@@ -85,7 +154,13 @@ class Regression(unittest.TestCase):
 
     def test_command_baseline(self):
         rows = payload("commands")
-        self.assertTrue(run.summarize("commands", rows)["pass"])
+        report = run.summarize("commands", rows)
+        self.assertTrue(report["pass"])
+        self.assertEqual((25, 22), (report["complete"], report["exact"]))
+        rows[1]["complete"] = False
+        self.assertEqual(24, run.summarize("commands", rows)["complete"])
+        self.assertFalse(run.summarize("commands", rows)["pass"])
+        rows[1]["complete"] = True
         rows[1]["exact"] = False
         self.assertFalse(run.summarize("commands", rows)["pass"])
 
@@ -182,6 +257,68 @@ class Regression(unittest.TestCase):
         self.assertEqual(len(samples), len(run.transform(samples, "noise", "limits")))
         with self.assertRaises(RuntimeError):
             run.transform(b"x", "noise", "test")
+
+    def test_changed_fixtures_stop_packaging(self):
+        source = struct.pack("<2h", 20000, -5000)
+        valid = hashlib.sha256(hashlib.sha256(source).digest()).hexdigest()
+        for digest, error in (("0" * 64, "Unexpected commands audio"), (valid, "Unexpected command labels")):
+            fixtures = {"commands": ("fixture", [0], digest)}
+            with self.subTest(error=error), patch.object(run, "FIXTURES", fixtures), \
+                    patch.object(Path, "read_bytes", return_value=source), \
+                    patch.object(run.subprocess, "run") as proc, self.assertRaisesRegex(RuntimeError, error):
+                run.build("tests.apk", mode="tempo")
+            proc.assert_not_called()
+
+    def test_weak_input_after_startup_and_faster_playback(self):
+        data = struct.pack("<1001h", *([0] * 500 + [27500] * 501))
+        # Digest measured with the original 4.1.1-beta transform.
+        self.assertEqual(hashlib.sha256(run.transform(data, "fast", "commands/1")).hexdigest(),
+                         "987ef548574590552fb039a098a8a0e67b2bbc05d72e144cf158ad07008fba9d")
+        for mode, onset, prefix in (("padded", 500, 3200), ("fast", 400, 3200),
+                                    ("rapid", 439, 3200), ("drop", 500, 6500)):
+            result = run.transform(data, mode, "commands/1")
+            self.assertEqual(result, run.transform(data, mode, "commands/1"))
+            values = struct.unpack(f"<{prefix + 1001}h", result)
+            self.assertEqual(next(i for i, s in enumerate(values[prefix:]) if s > 100), onset)
+            self.assertTrue(237 <= values[prefix + onset] <= 263)
+            if mode == "drop":
+                self.assertTrue(350 < max(map(abs, values[:prefix])) <= 410)
+            else:
+                self.assertFalse(any(values[:prefix]))
+            if mode == "fast":
+                self.assertLessEqual(max(map(abs, values[-200:])), 13)
+
+    def test_duration_pitch_and_noise_floor(self):
+        # 173 Hz is deliberately not aligned to the tempo algorithm's 20 ms hop.
+        tone = struct.pack("<16000h", *(round(27000 * math.sin(math.tau * 173 * i / 16000)) for i in range(16000)))
+        for mode, duration, pitch in (("tempo", 12800, 173), ("fast", 12800, 216.25), ("rapid", 14036, 197.22)):
+            with self.subTest(mode=mode):
+                data = run.transform(tone, mode, "commands/4")
+                self.assertEqual(data, run.transform(tone, mode, "commands/4"))
+                samples = struct.unpack("<19200h", data)
+                self.assertFalse(any(samples[:3200]))
+                signal = samples[3200:3200 + duration]
+                self.assertTrue(240 <= max(map(abs, signal)) <= 259)
+                self.assertLessEqual(max(map(abs, samples[3200 + duration:])), 13)
+                # Count complete excursions above and below the injected noise.
+                high = False
+                cycles = 0
+                for sample in signal:
+                    if sample > 100 and not high:
+                        high = True
+                        cycles += 1
+                    elif sample < -100:
+                        high = False
+                self.assertAlmostEqual(cycles * 16000 / duration, pitch, delta=2)
+
+    def test_small_and_partial_tempo_windows(self):
+        for n in (1, 2, 599, 600, 601, 999, 1000, 1001, 1111, 1631):
+            with self.subTest(n=n):
+                samples = run.transform(struct.pack(f"<{n}h", *([32767] * n)), "tempo", "commands/2")
+                values = struct.unpack(f"<{n + 3200}h", samples)[3200:]
+                end = (n * 4 + 4) // 5
+                self.assertTrue(all(285 <= val <= 311 for val in values[:end]))
+                self.assertTrue(all(abs(val) <= 13 for val in values[end:]))
 
     def test_focus_and_verbatim(self):
         rows = payload("focus")

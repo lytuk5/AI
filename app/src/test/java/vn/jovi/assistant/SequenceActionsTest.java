@@ -36,7 +36,7 @@ public class SequenceActionsTest {
         assertEquals("YouTube", valid("Xem giờ và giảm âm lượng rồi mở YouTube").steps().get(2).app());
     }
 
-    @Test public void bluetoothCanOnlyOpenSettingsAtEnd() {
+    @Test public void bluetoothOnlyOpensSettingsAndMayAlsoStartAReviewedPlan() {
         for (String phrase : List.of("xem pin rồi bật Bluetooth",
                 "giảm độ sáng rồi mở cài đặt Bluetooth", "volume down and turn off Bluetooth")) {
             var step = valid(phrase).steps().get(1);
@@ -45,7 +45,7 @@ public class SequenceActionsTest {
             assertFalse(DeviceCommands.localOnly(step.change()));
             assertNull(step.app());
         }
-        assertEquals(1, CommandSequence.parse("Bật Bluetooth rồi xem pin").unsupportedStep());
+        assertTrue(valid("Bật Bluetooth rồi xem pin").startsInSettings());
         assertNull(CommandSequence.parse("Bật Bluetooth"));
         assertNull(CommandSequence.parse("Mở Zalo"));
         assertNull(CommandSequence.parse("Mở YouTube rồi tìm nhạc và phát video thứ hai"));

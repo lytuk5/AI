@@ -1,3 +1,12 @@
 <resources>
     <string name="sequence_review">Step %1$d of %2$d. Do you want to proceed with “%3$s”? Say “Confirm” for this step or “Cancel” to stop here.</string>
+    <string name="sequence_title">Review your steps</string>
+    <string name="sequence_bluetooth_on">Open Settings so you can turn Bluetooth on</string>
+    <string name="sequence_bluetooth_off">Open Settings so you can turn Bluetooth off</string>
+    <string name="sequence_review_hint">Review and confirm each step on screen.</string>
+    <string name="sequence_manual">Change Bluetooth in Settings and return to Jovi. Confirm each step within 45 seconds. Cancelling stops the remaining steps and keeps earlier changes.</string>
+    <string name="sequence_open_settings">Open Bluetooth settings</string>
+    <string name="sequence_review_step">Step %1$d of %2$d. Do you want to proceed with “%3$s”?</string>
+    <string name="sequence_checked">I checked Bluetooth, run step 2</string>
+    <string name="sequence_approve">Confirm this step</string>
 </resources>

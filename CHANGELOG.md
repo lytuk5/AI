@@ -1,5 +1,28 @@
 # Bản vá Jovi
 
+## 4.2.0-beta · mã 57
+
+- Gộp các cải tiến trong bản cài Full Universal, giữ mã gói vn.jovi.assistant và API tối thiểu 29.
+- Bổ sung tính tiền, phần trăm, phí giao hàng, chia tiền, vận tốc, quãng đường, thời gian và số lượng. Hỗ trợ giải thích từng bước trong các mẫu đã nhận ra.
+- Hiểu một lần đổi ý rõ ràng với lệnh được hỗ trợ. Phân biệt từ đệm với câu hỏi, phủ định hoặc lời nhận xét. Giữ bước xác nhận cho thao tác đã sửa.
+- Giữ thêm âm đầu khi tiếng xì giảm đột ngột và giọng sau đó rất nhỏ. Điều chỉnh độ dài tín hiệu có âm tiết biến thiên nhanh với nhiễu nền. Chỉ áp dụng cho bộ nhận dạng lệnh chính.
+- Thêm thói quen vào Ghi nhớ, lọc theo buổi và gợi ý kết hợp sở thích. Người dùng tự thêm và xác nhận.
+- Chia đầu vào dài của Qwen theo tài nguyên, cập nhật bản xem trước, thêm đồng hồ chờ và cải thiện bố cục khi mở bàn phím.
+- Bổ sung chế độ thử giọng nhanh có giữ cao độ và chế độ phát lại ở tốc độ trung gian.
+
+- Chuẩn hóa yêu cầu viết không dấu cho một số lời chúc. Giữ ngữ cảnh khi có người nhận hoặc chỉ dẫn riêng.
+- Phân biệt từ “chiếu” với “chiều” khi hỏi thói quen. Hướng dẫn người dùng tự lưu các yêu cầu ghi nhớ nhận diện được.
+
+## 4.1.1-beta · mã 56
+
+- Điều chỉnh mức nhận diện tiếng Việt khi nền âm thanh thay đổi, lọc từ gọi dễ nhầm và thêm nút **Ngắt lời và nói**.
+- Hỗ trợ sửa giờ ở bản nháp và sửa lời nhắc một lần vừa lưu trong Sổ tay. Kiểm tra lại mục cần sửa trước khi cập nhật.
+- Thêm biểu thức toán, đổi đơn vị và câu hỏi nối tiếp trong phạm vi dữ kiện cục bộ. Chặn câu hỏi về dữ liệu riêng tư khỏi luồng tra cứu.
+- Thêm **Ghi nhớ** cho Chat AI. Người dùng chủ động lưu tối đa 12 mục, được mã hóa bằng khóa trong Android Keystore.
+- Tự chọn mô hình trong các gói có sẵn. Giữ lựa chọn thủ công và kiểm tra điều kiện tài nguyên trước khi chạy.
+- Làm rõ trạng thái mic ở giao diện sáng và tối. Có thể xem lại chuỗi thao tác Bluetooth và lưu lựa chọn cho thói quen đi ngủ. Vẫn cần xác nhận khi chạy.
+- Xem [hướng dẫn bản thử](JOVI-4.1.1-beta.md).
+
 ## 4.0.0-beta02 · mã 55
 
 - Thêm Mini cho ARM64 và nhiều kiến trúc. Người dùng tự chọn gói giọng nói và mô hình AI cần lưu.

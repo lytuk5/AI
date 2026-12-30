@@ -27,6 +27,7 @@ final class VoiceInput {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable timeout;
     private Runnable lockCheck;
+    private Runnable speechTail;
     private SpeechRecognizer recognizer;
     private boolean needsProviderConsent;
     private OfflineVoiceInput offline;
@@ -53,6 +54,26 @@ final class VoiceInput {
                 phrase -> { close(); result.accept(phrase); },
                 message -> { close(); error.accept(message); });
         offline.startDictation();
+    }
+
+    // The user explicitly interrupted a spoken answer. Hold wake detection while
+    // the speaker drains. No microphone opens during this short, cancellable gap.
+    void afterSpeech(SpokenFeedback speaker, Runnable next) {
+        closeActive();
+        active = new WeakReference<>(this);
+        WakeService.pauseForCommand();
+        speaker.stop();
+        speechTail = () -> {
+            if (speechTail == null || active.get() != this) return;
+            speechTail = null;
+            active.clear();
+            try {
+                next.run();
+            } finally {
+                WakeService.resumeWake();
+            }
+        };
+        if (!handler.postDelayed(speechTail, 250L)) close();
     }
 
     void listen(Runnable ready, Consumer<String> result, Consumer<String> error) {
@@ -159,7 +180,9 @@ final class VoiceInput {
                 }
             }
             @Override public void onRmsChanged(float rms) {
-                if (recognizer == session && !turn.ended && Float.isFinite(rms)) HomeUi.meter((rms + 2f)/12f);
+                if (context instanceof MainActivity && recognizer == session && !turn.ended && Float.isFinite(rms)) {
+                    HomeUi.meter((rms + 2f) / 12f);
+                }
             }
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {
@@ -168,6 +191,9 @@ final class VoiceInput {
                 // transcript. Bound the wait without running the last preview.
                 handler.removeCallbacks(timeout);
                 handler.postDelayed(timeout, Turn.FINAL_RESULT_MS);
+                if (context instanceof MainActivity && appCommands && partial != null) {
+                    partial.accept(context.getString(R.string.voice_processing));
+                }
             }
             @Override public void onPartialResults(Bundle extras) {
                 if (extras == null || turn.ended || !canContinue(session, error)) return;
@@ -408,6 +434,11 @@ final class VoiceInput {
 
     void close() {
         if (active.get() == this) active.clear();
+        if (speechTail != null) {
+            handler.removeCallbacks(speechTail);
+            speechTail = null;
+            WakeService.resumeWake();
+        }
         if (offline != null) {
             offline.cancel();
             offline = null;

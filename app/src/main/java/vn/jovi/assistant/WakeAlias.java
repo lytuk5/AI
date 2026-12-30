@@ -242,19 +242,66 @@ final class WakeAlias {
 
     record Word(String token, double start, double end, double confidence) {}
 
-    private double boundary(JSONObject result, boolean combined) {
-        if (result == null || result.has("partial")) return -1;
-        String text = result.optString("text", "");
+    private static Word[] finalWords(JSONObject result) {
+        if (result == null || result.has("partial")) return null;
         JSONArray details = result.optJSONArray("result");
-        if (details == null || details.length() < 2 || details.length() > 48) return -1;
+        if (details == null || details.length() < 2 || details.length() > 48) return null;
         Word[] words = new Word[details.length()];
         for (int i = 0; i < words.length; i++) {
             JSONObject word = details.optJSONObject(i);
-            if (word == null) return -1;
+            if (word == null) return null;
             words[i] = new Word(word.optString("word"), word.optDouble("start"),
                     word.optDouble("end"), word.optDouble("conf"));
         }
-        return validatedBoundary(text, words, combined);
+        return words;
+    }
+
+    private double boundary(JSONObject result, boolean combined) {
+        Word[] words = finalWords(result);
+        return words == null ? -1 : validatedBoundary(result.optString("text", ""), words, combined);
+    }
+
+    double liveBoundary(JSONObject result, boolean combined, int samples, boolean mediaPlaying) {
+        Word[] words = finalWords(result);
+        return words == null ? -1 : liveBoundary(result.optString("text", ""), words, combined,
+                samples, mediaPlaying);
+    }
+
+    // Only live segments start with WakeAudio's 300 ms lead. The foreground
+    // alias tester can use cumulative decoder timestamps and must stay separate.
+    double liveBoundary(String text, Word[] words, boolean combined, int samples, boolean mediaPlaying) {
+        double end = validatedBoundary(text, words, combined);
+        if (end < 0 || samples <= 0) return -1;
+        double start = words[0].start;
+        double seconds = samples / (double) WakeAudio.RATE;
+        // The restricted grammar may omit surrounding speech, leaving only an
+        // apparent name in a longer conversation. Allow an initial click, a
+        // natural pause after the name, and one Vosk frame of timestamp jitter.
+        if (start > (mediaPlaying ? .75 : 1.15) || end - start < .22 || end - start > 3
+                || words[words.length - 1].end > seconds + .04
+                || (!combined && (seconds - end < .15 || seconds - end > 1.65))) return -1;
+        // More than another lead-in after the captured onset can mean that
+        // noise or unrelated speech started the segment. Require stronger
+        // evidence for a delayed name, without scoring the question suffix.
+        boolean delayed = start > .60;
+        if (mediaPlaying || delayed) {
+            int count = 0;
+            double score = 0;
+            double previous = -1;
+            for (Word word : words) {
+                if (word.end > end) break;
+                if (mediaPlaying && previous >= 0 && word.start - previous > .30) return -1;
+                previous = word.end;
+                // The Vietnamese "cô" decoy splits the "chô" posterior. Keep
+                // the relaxed floor only when the name starts promptly.
+                if (!delayed && "chô".equals(word.token)) continue;
+                if (mediaPlaying && word.confidence < .85) return -1;
+                score += word.confidence;
+                count++;
+            }
+            if (count == 0 || score / count < .94) return -1;
+        }
+        return end;
     }
 
     double validatedBoundary(String text, Word[] words, boolean combined) {

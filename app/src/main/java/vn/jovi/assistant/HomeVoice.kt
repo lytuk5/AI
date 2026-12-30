@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -123,6 +125,38 @@ internal fun ChatMicTrace() {
     }
 }
 
+// A playback indicator, never a sample of speaker output. Only the listening
+// state subscribes to HomeMic. The shape uses the same baseline on both screens.
+private fun DrawScope.drawPlayback(tint: Color, phase: Float, gap: Float) {
+    val room = center.x - gap - 4.dp.toPx()
+    if (room < 4.dp.toPx()) return
+    val count = (room / 6.dp.toPx()).toInt().coerceIn(1, 24)
+    val pitch = room / count
+    val stroke = min(3.dp.toPx(), pitch * .56f)
+    val span = min(23.dp.toPx(), center.y - stroke).coerceAtLeast(0f)
+    for (i in 0 until count) {
+        val weight = 1f - i.toFloat() / count
+        val offset = gap + pitch * (i + .5f)
+        val ripple = .5f + .5f * sin(phase * 2f - i * .7f)
+        val height = span * (.14f + (.46f + .4f * cos(phase - i * .4f)) * ripple) * weight
+        val color = tint.copy(alpha = .25f + .7f * weight)
+        for (side in -1..1 step 2) {
+            val x = center.x + side * offset
+            drawLine(color, Offset(x, center.y - height), Offset(x, center.y + height), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable private fun voicePhase() =
+    rememberInfiniteTransition(label = "voice").animateFloat(0f, 2f * PI.toFloat(),
+        infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "progress")
+
+@Composable internal fun PlaybackTrace() {
+    val cycle = voicePhase()
+    val tint = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().height(26.dp)) { drawPlayback(tint, cycle.value, 0f) }
+}
+
 @Composable
 internal fun Orb(s: HomeState, diameter: Dp = 180.dp, action: () -> Unit) {
     val busy = s.mode != "idle"
@@ -130,14 +164,15 @@ internal fun Orb(s: HomeState, diameter: Dp = 180.dp, action: () -> Unit) {
     val speaking = s.mode == "speaking"
     val tint = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onPrimary
-    val label = if (busy) l("Dừng","Stop") else l("Chạm để nói","Tap to speak")
+    val label = when {
+        speaking -> l("Ngắt lời và nói", "Interrupt and speak")
+        busy -> l("Dừng", "Stop")
+        else -> l("Chạm để nói", "Tap to speak")
+    }
     val state = if (busy) voiceState(s.mode) else null
     val motion = busy && voiceMotionAllowed(s.profile.reduceMotion)
     val trace = if (motion && listening) HomeMic.trace() else null
-    val cycle = if (motion && !listening) {
-        rememberInfiniteTransition(label = "voice").animateFloat(0f, 2f * PI.toFloat(),
-            infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "progress")
-    } else null
+    val cycle = if (motion && !listening) voicePhase() else null
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
         .clickable(role = Role.Button, onClick = action)
@@ -145,7 +180,7 @@ internal fun Orb(s: HomeState, diameter: Dp = 180.dp, action: () -> Unit) {
             contentDescription = label
             if (state != null) stateDescription = state
         }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.fillMaxWidth().height(diameter).drawWithCache {
+        Box(Modifier.fillMaxWidth().height(diameter).drawWithCache {
             val r = size.minDimension / 2
             val c = Offset(size.width * .5f, size.height * .5f)
             val bright = tint.luminance() > .4f
@@ -172,8 +207,11 @@ internal fun Orb(s: HomeState, diameter: Dp = 180.dp, action: () -> Unit) {
                     speaking && cycle != null -> .5f + .5f * sin(phase * 2f)
                     else -> 0f
                 }
-                if (frame != null) drawLevels(tint, frame, r)
-                else drawPath(contour, curveInk, style = hairline)
+                when {
+                    frame != null -> drawLevels(tint, frame, r)
+                    speaking && cycle != null -> drawPlayback(tint, phase, r)
+                    else -> drawPath(contour, curveInk, style = hairline)
+                }
                 drawCircle(tint.copy(alpha = .07f), r * (.93f + .06f * pulse))
                 drawCircle(tint.copy(alpha = .12f), r * .82f)
                 drawCircle(face, radius = r * .7f)
@@ -185,18 +223,18 @@ internal fun Orb(s: HomeState, diameter: Dp = 180.dp, action: () -> Unit) {
                         drawArc(tint, phase * 180f / PI.toFloat(), 104f, false,
                             c - Offset(r * .82f, r * .82f), Size(1.64f * r, 1.64f * r), style = stroke)
                     }
-                    drawRoundRect(ink, c - Offset(.24f * r, .24f * r),
-                        Size(.48f * r, .48f * r), CornerRadius(.065f * r))
-                } else {
-                    for (i in -3..3) {
-                        val x = c.x + i * r * .135f
-                        val amp = (.34f - .084f * abs(i)) * (.76f + .22f * cos(i * 2.1f))
-                        drawLine(ink, Offset(x, c.y - amp * r), Offset(x, c.y + amp * r),
-                            r * .060f, StrokeCap.Round)
+                    if (!speaking) {
+                        drawRoundRect(ink, c - Offset(.24f * r, .24f * r),
+                            Size(.48f * r, .48f * r), CornerRadius(.065f * r))
                     }
                 }
             }
-        })
+        }, contentAlignment = Alignment.Center) {
+            if (!busy || speaking) {
+                Icon(painterResource(R.drawable.ic_ai_mic), contentDescription = null,
+                    modifier = Modifier.size(diameter * .38f), tint = ink)
+            }
+        }
         Text(label, Modifier.clearAndSetSemantics {}, color = tint, fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     }

@@ -48,6 +48,36 @@ final class PlannerStore {
         }
     }
 
+    // Apply the edited snapshot to the latest decrypted list while still on IO.
+    // A re-played create or an edit of a deleted/changed row must never append another item.
+    static boolean replace(List<Item> rows, Item old, Item replacement) {
+        if (old == null && replacement == null) return true;
+        String id = old != null ? old.id : replacement.id;
+        if (replacement != null && !id.equals(replacement.id)) return false;
+        int index = -1;
+        for (int i = 0; i < rows.size(); i++) {
+            if (!rows.get(i).id.equals(id)) continue;
+            if (index >= 0) return false;
+            index = i;
+        }
+        if (old == null) {
+            if (index >= 0) return false;
+            rows.add(replacement);
+            return true;
+        }
+        if (index < 0 || !rows.get(index).sameContent(old)) return false;
+        if (replacement == null) {
+            rows.remove(index);
+            return true;
+        }
+        Item latest = rows.get(index);
+        if (latest.schedule.start.equals(replacement.schedule.start)
+                && latest.schedule.repeat == replacement.schedule.repeat
+                && latest.remind == replacement.remind) replacement.delivered = latest.delivered;
+        rows.set(index, replacement);
+        return true;
+    }
+
     PlannerStore(Context context) {
         file = new AtomicFile(new File(context.getNoBackupFilesDir(), "planner.v1"));
     }

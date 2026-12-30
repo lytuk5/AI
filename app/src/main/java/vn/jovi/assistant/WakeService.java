@@ -80,6 +80,7 @@ public final class WakeService extends Service {
     private final Runnable updateNotice = this::refreshNotification;
     private volatile long pausedUntil;
     private volatile boolean listenWithScreenOff;
+    private volatile boolean savePower;
     private SharedPreferences preferences;
     private PowerManager.WakeLock cpuLock;
     private boolean screenReceiverRegistered;
@@ -116,8 +117,6 @@ public final class WakeService extends Service {
             else {
                 refreshAlias();
                 refreshPrivacy();
-                // Reconcile missed screen broadcasts, including wake lock release.
-                updateCpuLock();
                 refreshNotification();
                 handler.postDelayed(this, ACCESS_CHECK_MS);
             }
@@ -347,7 +346,7 @@ public final class WakeService extends Service {
     private void awaitListening() throws InterruptedException {
         synchronized (standby) {
             while (listening()) {
-                long delay = standbyDelay(privacyBlocked() || (!listenWithScreenOff && !canHearCommand(this)),
+                long delay = standbyDelay(offlineWorker || privacyBlocked() || (!listenWithScreenOff && !canHearCommand(this)),
                         commandSessions, pausedUntil - SystemClock.elapsedRealtime());
                 if (delay == 0) return;
                 standby.wait(delay);
@@ -362,7 +361,14 @@ public final class WakeService extends Service {
 
     static boolean offlineInUse() { return offlineWorker; }
 
-    static void setOfflineWorker(boolean active) { offlineWorker = active; }
+    static void setOfflineWorker(boolean active) {
+        offlineWorker = active;
+        WakeService service = current;
+        if (service != null) {
+            service.signalListener();
+            service.scheduleNotification();
+        }
+    }
 
     static void whenMicrophoneReleased(Handler handler, java.util.function.BooleanSupplier active,
                                        Runnable ready, Runnable busy) {
@@ -476,6 +482,7 @@ public final class WakeService extends Service {
         var screens = new IntentFilter(Intent.ACTION_SCREEN_ON);
         screens.addAction(Intent.ACTION_SCREEN_OFF);
         screens.addAction(Intent.ACTION_USER_PRESENT);
+        screens.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         screens.addAction(AudioManager.ACTION_MICROPHONE_MUTE_CHANGED);
         screens.addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED);
         screens.addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED);
@@ -537,7 +544,7 @@ public final class WakeService extends Service {
         if (muted) return R.string.wake_service_muted;
         if (callActive) return R.string.wake_service_busy;
         if (!listenWithScreenOff && !canHearCommand(this)) return R.string.wake_service_locked;
-        if (commandSessions > 0) return R.string.wake_service_command;
+        if (BackgroundWake.commandInProgress(commandSessions, offlineWorker)) return R.string.wake_service_command;
         return switch (input) {
             case PREPARING -> R.string.wake_service_preparing;
             case NO_SIGNAL -> R.string.wake_no_signal;
@@ -549,6 +556,9 @@ public final class WakeService extends Service {
 
     private void refreshNotification() {
         if (!running || current != this) return;
+        // Runs for recorder state changes as well as periodic access checks,
+        // even when the same notification is already displayed.
+        updateCpuLock();
         int status = notificationStatus();
         if (status == displayedStatus) return;
         if (!authorized()) {
@@ -602,12 +612,15 @@ public final class WakeService extends Service {
         refreshNotification();
     }
 
-    // The lock follows the screen-off period and is also released when the service stops.
+    // Only keep an opted-in screen-off listener awake while it can use the mic.
     @android.annotation.SuppressLint("WakelockTimeout")
     private void updateCpuLock() {
         if (!running || cpuLock == null) return;
-        boolean hold = BackgroundWake.holdCpu(listenWithScreenOff,
-                getSystemService(PowerManager.class).isInteractive(), privacyBlocked());
+        PowerManager power = getSystemService(PowerManager.class);
+        boolean interactive = power.isInteractive();
+        savePower = !interactive || power.isPowerSaveMode();
+        boolean hold = BackgroundWake.holdCpu(listenWithScreenOff, interactive, privacyBlocked(),
+                BackgroundWake.commandInProgress(commandSessions, offlineWorker), input);
         if (hold && !cpuLock.isHeld()) cpuLock.acquire();
         if (!hold && cpuLock.isHeld()) cpuLock.release();
     }
@@ -643,7 +656,8 @@ public final class WakeService extends Service {
     }
 
     private boolean stillCapturing(WakeAlias alias, long generation, long boundary) {
-        return listening() && !privacyBlocked() && alias == activeAlias && commandSessions == 0
+        return listening() && !privacyBlocked() && alias == activeAlias
+                && !BackgroundWake.commandInProgress(commandSessions, offlineWorker)
                 && commandGeneration == generation && captureBoundary == boundary
                 && pausedUntil <= SystemClock.elapsedRealtime();
     }
@@ -652,6 +666,15 @@ public final class WakeService extends Service {
             throws InterruptedException {
         synchronized (standby) {
             if (stillCapturing(alias, generation, boundary)) standby.wait(delay);
+        }
+    }
+
+    private boolean mediaActive() {
+        // Playback is a risk signal only. No app, track or speaker identification.
+        try {
+            return getSystemService(AudioManager.class).isMusicActive();
+        } catch (SecurityException | IllegalStateException unavailable) {
+            return true;
         }
     }
 
@@ -691,7 +714,7 @@ public final class WakeService extends Service {
                 Thread.sleep(100);
                 continue;
             }
-            try (var detector = new WakeDetector(model, alias, questions)) {
+            try (var detector = new WakeDetector(model, alias, questions, this::mediaActive)) {
                 if (!stillCapturing(alias, generation, boundary)
                         || (!listenWithScreenOff && !canHearCommand(this))) continue;
                 // A device may temporarily reject one source during a call or
@@ -711,7 +734,7 @@ public final class WakeService extends Service {
                 stream.newCapture();
                 if (BuildConfig.DEBUG) Log.d("JoviWake", "captureStarted=" + !retryCapture);
                 long lastRead = SystemClock.elapsedRealtime();
-                long nextSilenceCheck = 0;
+                long lastSilenceCheck = -1;
                 boolean silenced = false;
                 boolean checkUnlock = !questions && listenWithScreenOff && alias.pack() == VoicePack.VI
                         && WakeQuery.requested(this);
@@ -730,7 +753,7 @@ public final class WakeService extends Service {
                         break;
                     }
                     if (count == 0) {
-                        waitForRetry(BackgroundWake.pollDelay(detector.inPhrase(), silenced),
+                        waitForRetry(BackgroundWake.pollDelay(detector.inPhrase(), silenced, savePower),
                                 alias, generation, boundary);
                         continue;
                     }
@@ -739,7 +762,8 @@ public final class WakeService extends Service {
                     if (!stillCapturing(alias, generation, boundary)
                             || ((!listenWithScreenOff || questions) && !canHearCommand(this))) break;
                     lastRead = now;
-                    if (lastRead >= nextSilenceCheck) {
+                    if (lastSilenceCheck < 0 || lastRead - lastSilenceCheck
+                            >= BackgroundWake.silenceCheckDelay(detector.inPhrase(), silenced)) {
                         // Do not repurpose samples queued while the phone was locked.
                         if (checkUnlock && WakeQuery.enabled(this)) break;
                         boolean clientSilenced;
@@ -756,7 +780,7 @@ public final class WakeService extends Service {
                             stream.newCapture();
                         }
                         silenced = clientSilenced;
-                        nextSilenceCheck = lastRead + (silenced ? 100 : 400);
+                        lastSilenceCheck = lastRead;
                     }
                     var frame = stream.accept(audio, count, silenced);
                     updateInputStatus(BackgroundWake.input(silenced, stream.missingInput()));

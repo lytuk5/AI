@@ -53,19 +53,41 @@ final class SignalClarity {
             out = new float[input.length + LEAD];
             System.arraycopy(input, 0, out, LEAD, input.length);
         } else {
-            // Linear interpolation mildly attenuates high frequencies and gives quiet consonants
-            // more frames. Expand by 20/19 without cropping the beginning or end of the request.
-            int size = (input.length * 20 + 18) / 19;
+            // Give weak, rapidly changing syllables more time in the command decoder.
+            // Keep the normal 20/19 interpolation and arithmetic for steadier speech.
+            boolean fast = fastEnvelope(energy, floor, loud);
+            int width = fast ? 6 : 20;
+            int step = width - 1;
+            int size = (input.length * width + step - 1) / step;
             out = new float[size];
             for (int i = 0; i < size; i++) {
-                int pos = i * 19;
-                int left = pos / 20;
+                int pos = i * step;
+                int left = pos / width;
                 int right = Math.min(left + 1, input.length - 1);
-                out[i] = (float) (input[left] + (pos % 20) * 0.05 * ((double) input[right] - input[left]));
+                double weight = (pos % width) * (1.0 / width);
+                out[i] = (float) (input[left] + weight * ((double) input[right] - input[left]));
             }
             out[size - 1] = input[input.length - 1];
         }
         Arrays.fill(input, 0f);
         return out;
+    }
+
+    // Normalized envelope variation over 10 and 30 ms. This is a proxy for rapid
+    // syllables, not a pitch estimate. Only consulted after the hiss and SNR gates.
+    private static boolean fastEnvelope(double[] energy, double floor, double loud) {
+        double span = Math.log(loud / floor);
+        double previous = 0, immediate = 0, delayed = 0;
+        for (int i = 0; i < energy.length; i++) {
+            double level = Math.min(loud, Math.max(floor, energy[i]));
+            double amplitude = Math.sqrt((level - floor) / (loud - floor));
+            if (i > 0) immediate += Math.abs(amplitude - previous);
+            previous = amplitude;
+            energy[i] = Math.log(level / floor) / span;
+            if (i >= 3) delayed += Math.abs(energy[i] - energy[i - 3]);
+        }
+        delayed /= energy.length - 3;
+        immediate /= energy.length - 1;
+        return delayed >= 0.235 || (delayed >= 0.195 && immediate >= 0.09);
     }
 }
