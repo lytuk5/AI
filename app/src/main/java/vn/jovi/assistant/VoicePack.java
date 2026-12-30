@@ -17,6 +17,17 @@ enum VoicePack {
         this.folder = folder;
     }
 
+    boolean available(Context context) {
+        if (!BuildConfig.MINI) return true;
+        var dir = new java.io.File(context.getNoBackupFilesDir(), cache);
+        // English can reuse an intact Vosk installation after switching from Lite.
+        // Vietnamese also needs a verified Zipformer copy in Mini.
+        return new java.io.File(dir, "ready").isFile()
+                && new java.io.File(dir, folder + "/am/final.mdl").isFile()
+                && (this == EN || (new java.io.File(dir, VoiceArchive.MARKER).isFile()
+                    && new java.io.File(dir, "vi-asr/encoder-epoch-12-avg-8.int8.onnx").isFile()));
+    }
+
     static VoicePack forTag(String tag) {
         if (tag == null) return null;
         return switch (Locale.forLanguageTag(tag.replace('_', '-')).getLanguage()) {

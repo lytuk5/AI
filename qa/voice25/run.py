@@ -1,4 +1,4 @@
-"""Jovi Beta 25 and 3.0 synthetic voice trials. Only for JoviQA29Dec on emulator-5592."""
+"""Jovi 4.0 beta, Beta 25 and 3.0 synthetic voice trials. Only for JoviQA29Dec on emulator-5592."""
 import argparse
 from array import array
 import datetime
@@ -30,6 +30,7 @@ ADB = [str(SDK / "platform-tools/adb.exe"), "-s", "emulator-5592"]
 SERVICE = APP + "/" + APP + ".TikTokService"
 ACCESS = "enabled_accessibility_services"
 ON = "accessibility_enabled"
+BETA4 = (54, "4.0.0-beta01")
 VERSIONS = {False: (52, "3.0.0-beta.25"), True: (53, "3.0.0")}
 RELEASE_CERT = "a2e2bce35eef5cc1c88a6f04d2b7d2f23ee4fde7e5106ca091b487381b7bc07a"
 SIGNER = BUILD / "apksigner.bat"
@@ -57,7 +58,7 @@ def check(ok, why):
 
 
 def transform(audio, mode, seed):
-    """16 kHz mono signed PCM16 LE. Noise alone cannot reach the 120 RMS signal gate."""
+    """16 kHz mono signed PCM16 LE. Strong hiss and hum can exceed the base gate."""
     check(len(audio) > 0 and len(audio) % 2 == 0, "Invalid PCM")
     if mode == "clean":
         return audio
@@ -66,6 +67,17 @@ def transform(audio, mode, seed):
         pcm.byteswap()
     if mode == "low":
         pcm = array("h", (round(x / 4) for x in pcm))
+    elif mode in ("distant", "fan", "hiss", "late"):
+        import math
+        rng = random.Random(seed)
+        if mode == "distant":
+            pcm = array("h", (round(x / 110) + rng.randint(-13, 13) for x in pcm))
+        elif mode == "late":
+            pcm = array("h", (round(x / 6 + (730 * math.sin(i*2*math.pi*90/16000) if i >= 8000 else 0)) + rng.randint(-30, 30) for i,x in enumerate(pcm)))
+        elif mode == "fan":
+            pcm = array("h", (round(x / 6 + 730 * math.sin(i*2*math.pi*90/16000)) + rng.randint(-30, 30) for i,x in enumerate(pcm)))
+        else:
+            pcm = array("h", (round(x / 8) + rng.randint(-360, 360) for x in pcm))
     elif mode == "noise":
         randomizer = random.Random(seed)
         pcm = array("h", (max(-32768, min(32767, x + randomizer.randint(-90, 90))) for x in pcm))
@@ -160,7 +172,8 @@ def shell(*args):
     return adb("shell", *args)
 
 
-def guard(release=False):
+def guard(release=False, beta4=False):
+    check(not (release and beta4), "Conflicting target versions")
     check(adb("emu", "avd", "name").splitlines()[:1] == ["JoviQA29Dec"], "Unexpected AVD")
     check(any(shell("getprop", k) == "1" for k in ("ro.boot.qemu", "ro.kernel.qemu")), "Emulator required")
     check(shell("getprop", "sys.boot_completed") == "1" and shell("getprop", "ro.build.version.sdk") == "36",
@@ -168,7 +181,7 @@ def guard(release=False):
     check(shell("am", "get-current-user") == "0", "Expected primary QA user")
     check(shell("getprop", "ro.product.cpu.abi") == "x86_64", "Expected x86_64 AVD")
     package = shell("dumpsys", "package", APP)
-    code, version = VERSIONS[release]
+    code, version = BETA4 if beta4 else VERSIONS[release]
     check(re.search(rf"\bversionCode={code}\b", package)
           and re.search(rf"\bversionName={re.escape(version)}(?:\s|$)", package)
           and ("DEBUGGABLE" in package) == (not release), f"Install the {'release' if release else 'debug'} {version} APK")
@@ -346,9 +359,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=["build", "all", *PLAN])
     parser.add_argument("--disposable", action="store_true", help="Allow trials on the dedicated AVD")
-    parser.add_argument("--release", action="store_true", help="Require official signed non-debuggable 3.0.0")
+    version_flags = parser.add_mutually_exclusive_group()
+    version_flags.add_argument("--beta4", action="store_true", help="Require Jovi 4.0.0-beta01 debug and Silero VAD")
+    version_flags.add_argument("--release", action="store_true", help="Require official signed non-debuggable 3.0.0")
     parser.add_argument("--apk", type=Path, help="Local target APK matching installed bytes (else pull from AVD)")
-    parser.add_argument("--audio", choices=["clean", "low", "noise"], default="clean")
+    parser.add_argument("--audio", choices=["clean", "low", "noise", "distant", "fan", "hiss", "late"], default="clean")
     parser.add_argument("--repeat", type=int, choices=range(1, 11), default=1)
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -362,21 +377,21 @@ def main():
             build(tests, args.release, args.audio)
             return 0
         check(args.disposable, "Specify --disposable only for JoviQA29Dec")
-        guard(args.release)
+        guard(args.release, args.beta4)
         remote, digest = installed()
         local = directory / "target.apk" if args.apk is None else args.apk
         if args.apk is None:
             adb("pull", remote, local, timeout=180)
         cert = verify_target(local, digest, args.release)
         check(cert == build(tests, args.release, args.audio), "Test and target certificates differ")
-        guard(args.release)
+        guard(args.release, args.beta4)
         check(installed() == (remote, digest), "Installed APK changed before test")
         return trials(args, tests, digest, cert)
 
 
 def trials(args, tests, digest, cert):
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    code, version = VERSIONS[args.release]
+    code, version = BETA4 if getattr(args, "beta4", False) else VERSIONS[args.release]
     report = OUT / f"{stamp}-{code}-{args.audio}-{args.action}.json"
     results = {"version": version, "version_code": code, "installed_sha256": digest, "signer_sha256": cert,
                "audio": args.audio, "action": args.action, "repeat": args.repeat, "profiles": {}, "completed": False}

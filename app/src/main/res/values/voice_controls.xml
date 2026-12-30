@@ -3,7 +3,7 @@
     <string name="review_main_voice">Review and edit what the Home mic heard before sending</string>
     <string name="review_heard">Review what I heard</string>
     <string name="wake_inactive">Background listening is off</string>
-    <string name="wake_needs_access">Microphone and notifications are needed. Turn on listening to check.</string>
+    <string name="wake_needs_access">Listening paused. Microphone or notification access is missing. Uncheck to turn it off, or switch it off and on to request access.</string>
     <string name="wake_paused">Preparing or paused</string>
     <string name="wake_panel_ready">Say “Hey %1$s” and wait for the voice panel.</string>
     <string name="wake_notification_ready">Say “Hey %1$s” and tap the notification to speak.</string>

@@ -36,18 +36,18 @@ final class AppNames {
 
     static String alias(String label) {
         return switch (AppPolicy.foldLabel(label).replace(" ", "")) {
-            case "phay", "phaybuc", "pheibuc", "facebok", "fb", "facebook" -> "Facebook";
-            case "zlo", "gialo", "zalo" -> "Zalo";
-            case "diutup", "dutup", "dutip", "iutup", "iutip", "youtup", "giutup", "youtub", "youtube", "yt" -> "YouTube";
-            case "titoc", "tittoc", "tichtoc", "tictoc", "tiktok", "tictok", "tiktoc", "tichtok" -> "TikTok";
-            case "mesengio", "mesenjo", "mesenger", "mesenjer", "messengio", "mesendo", "mess", "messenger" -> "Messenger";
+            case "phay", "phaybuc", "phaybook", "phaybut", "phecbuc", "pheibuc", "facebok", "fb", "facebook" -> "Facebook";
+            case "zlo", "dalo", "gialo", "zalo" -> "Zalo";
+            case "diutup", "diutub", "giutub", "iutub", "yutup", "yutub", "youtip", "dutup", "dutip", "iutup", "iutip", "youtup", "giutup", "youtub", "youtube", "yt" -> "YouTube";
+            case "titoc", "tichtooc", "titooc", "tictook", "tittoc", "tichtoc", "tictoc", "tiktok", "tictok", "tiktoc", "tichtok" -> "TikTok";
+            case "mesengio", "mesendjo", "mesendo", "messendo", "mesencho", "mesenjo", "mesenger", "mesenjer", "messengio", "mess", "messenger" -> "Messenger";
             case "oatap", "whatsapp" -> "WhatsApp";
-            case "shoppi", "soppi", "shope", "shopee" -> "Shopee";
+            case "shoppi", "sopi", "shopi", "soppee", "soppi", "shope", "shopee" -> "Shopee";
             case "spotifai", "spotify", "spottiphai", "sopotiphai", "sopottiphai", "spotfy" -> "Spotify";
             case "ins", "insta", "instagram", "instgram" -> "Instagram";
-            case "gugomap", "gugomaps", "googlemaps", "bando", "gugolmap" -> "Google Maps";
-            case "chatgipiti", "chatgpt" -> "ChatGPT";
-            case "telegram", "telegramm" -> "Telegram";
+            case "gugomap", "gugolmaps", "gugomep", "googlemap", "gugomaps", "googlemaps", "bando", "gugolmap" -> "Google Maps";
+            case "chatgipiti", "chatgipity", "chatjipiti", "chatgpt" -> "ChatGPT";
+            case "telegram", "telegramm", "telegramme" -> "Telegram";
             default -> "";
         };
     }

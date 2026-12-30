@@ -1,5 +1,13 @@
 # Quyền riêng tư của Jovi
 
+## 4.0.0-beta01 · Ngữ cảnh và gói AI
+
+Chat dùng tối đa bốn lượt gần nhất và tóm tắt tối đa ba chủ đề cũ trong phiên. Nội dung được nhận diện là nhạy cảm bị loại khỏi ngữ cảnh dùng lại. Bộ lọc có thể bỏ sót. Tránh nhập thông tin bí mật. Tắt **Ngữ cảnh** để ngừng dùng các lượt trước, kể cả khi bật lại. **Chat mới** xóa phiên. Tính năng này độc lập với sở thích trên Trang chủ.
+
+Jovi kiểm tra tệp AI do bạn chọn và tạo bản sao riêng trên thiết bị. **Giải phóng dung lượng** gỡ bản sao, tệp bạn chọn ban đầu vẫn còn. Chat dùng mô hình và kho dữ kiện trên máy. Tính năng tra cứu mạng trên Trang chủ có cài đặt riêng.
+
+Silero VAD xử lý cục bộ tín hiệu mic khi nhập giọng nói bằng bộ nhận dạng được hỗ trợ. Mô hình này chỉ có thể kéo dài thời gian chờ. Kết quả của nó không tự cấp quyền thực hiện lệnh.
+
 ## 3.0.0 · Sở thích và mic
 
 Ghi nhớ sở thích mặc định tắt. Khi bật, Jovi chỉ lưu thể loại nhạc, mức âm lượng được xác nhận và ngày lưu trên thiết bị. Có thể xem, sửa hoặc xóa từng mục trong phần cá nhân hóa. Tắt ghi nhớ sẽ xóa cả hai mục. Nếu đã có thể loại từ bản cũ, Jovi tạm ngưng dùng cho đến khi người dùng bật lại tính năng. Việc quên sở thích không thay đổi âm lượng hiện tại.

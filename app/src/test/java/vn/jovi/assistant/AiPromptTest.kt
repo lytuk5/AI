@@ -74,4 +74,18 @@ class AiPromptTest {
         assertFalse(AiPrompt.repeated("Rất vui! Rất vui!"))
         assertFalse(AiPrompt.repeated("This sentence is long enough to test normal prose with a variety of words."))
     }
+
+    @Test fun writingKeepsFreeTextAndDropsUnrelatedGeographyForAnIndependentWish() {
+        val old = listOf(AiExchange("Thủ đô Việt Nam", "Hà Nội thuộc miền Bắc."))
+        val raw = "Viet mot cau chuc mung sinh nhat"
+        val prompt = serialized(old, raw)
+        assertTrue(prompt.contains("Viết một câu chúc mừng sinh nhật"))
+        assertFalse(prompt.contains("miền Bắc"))
+        assertEquals("Viết một bài thơ về Việt Nam", AiPrompt.writingPrompt("Viet mot bai tho về Việt Nam"))
+        assertEquals("Viết một lời chúc mừng sinh nhật cho Hạ", AiPrompt.writingPrompt("viet loi chuc sinh nhat cho Hạ"))
+        assertTrue(serialized(old, "viet doan van ve thanh pho do").contains("miền Bắc"))
+        for (q in listOf("Viet Nam o dau", "Việt Nam", "viet 2 bai tho", "xin viet lai", "viet emailx", "Việt viết thư")) {
+            assertNull(q, AiPrompt.writingPrompt(q))
+        }
+    }
 }

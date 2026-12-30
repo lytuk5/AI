@@ -83,6 +83,21 @@ final class OfflineVoiceInput {
         this.error = error;
     }
 
+    private boolean dictating;
+    private boolean followUp;
+
+    void startFollowUp() {
+        if (started || cancelled || dictating || appCommands || segments != null || trial != null) return;
+        followUp = true;
+        start();
+    }
+
+    void startDictation() {
+        if (started || cancelled || trial != null || appCommands) return;
+        dictating = true;
+        start();
+    }
+
     void startConversation(Consumer<String> sink) {
         segments = sink;
         start();
@@ -94,6 +109,10 @@ final class OfflineVoiceInput {
         if (started || cancelled) return;
         if (appCommands && pack == VoicePack.VI) review = reviewSuggestion;
         started = true;
+        if (!pack.available(context)) {
+            handler.post(() -> finish("", R.string.mini_pack_required));
+            return;
+        }
         WakeService.pauseForCommand();
         wakeHeld = true;
         // Only the first local Vietnamese command may use a live wake recorder.
@@ -153,17 +172,17 @@ final class OfflineVoiceInput {
     }
 
     private int noSpeechMessage() {
-        return segments == null ? R.string.no_command : R.string.conversation_mic_empty;
+        return segments == null && !dictating ? R.string.no_command : R.string.conversation_mic_empty;
     }
 
     private void recognize() {
         String text = "";
         int message = trial == null ? noSpeechMessage() : R.string.alias_miss;
         try {
-            if (appCommands && pack == VoicePack.VI && trial == null && segments == null && android.os.Process.is64Bit()) {
-                // Open the microphone while both models initialize.
+            if ((appCommands || dictating) && pack == VoicePack.VI && trial == null && segments == null
+                    && android.os.Process.is64Bit()) {
                 CommandDecoders.prepare(context);
-                CommandDecoders.prepareCheck(context);
+                if (!dictating) CommandDecoders.prepareCheck(context);
                 if (combined != null) {
                     message = R.string.one_breath_retry;
                     if (partial != null) handler.post(() -> {
@@ -186,9 +205,9 @@ final class OfflineVoiceInput {
                                  : new Recognizer(model, SAMPLE_RATE, trial.grammar());
                          Recognizer hints = review == null || android.os.Process.is64Bit() ? null
                                  : new Recognizer(model, SAMPLE_RATE, Grammar.REVIEW)) {
-                        if (trial != null || appCommands) recognizer.setWords(true);
+                        if (trial != null || appCommands || followUp) recognizer.setWords(true);
                         if (hints != null) hints.setWords(true);
-                        if (appCommands) {
+                        if (appCommands || dictating || followUp) {
                             // The Vietnamese pack can end an utterance after just 0.5 s.
                             // Allow a pause between a verb and its object or time.
                             recognizer.setEndpointerDelays(12f, CommandPause.read(context) / 1000f, 20f);
@@ -239,7 +258,7 @@ final class OfflineVoiceInput {
                 AudioFormat.ENCODING_PCM_16BIT);
         if (bufferSize <= 0) throw new IllegalStateException("Unsupported microphone format");
         CommandDecoders.Attempt pending = null;
-        VietnameseSpeech speech = appCommands && pack == VoicePack.VI && trial == null && segments == null
+        VietnameseSpeech speech = (appCommands || dictating || followUp) && pack == VoicePack.VI && trial == null && segments == null
                 ? new VietnameseSpeech(CommandPause.read(context)) : null;
         short[] samples = new short[1600];
         VoiceRecorder handoff = inherited;
@@ -249,7 +268,9 @@ final class OfflineVoiceInput {
         if (mic == null) return "";
         long startedAt = SystemClock.elapsedRealtime();
         long lastVoice = 0;
-        try {
+        // Optional VAD may extend the pause for a soft correction. A prediction alone
+        // never creates a command. Release its native state even on privacy changes.
+        try (SileroGuard guard = speech != null ? SileroGuard.open(context) : null) {
             if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
             if (BuildConfig.DEBUG && mic == handoff) Log.d("JoviVoice", "Continuing wake recorder");
             handler.post(() -> { if (!cancelled && !stopRequested && WakeService.canHearCommand(context)) ready.run(); });
@@ -302,6 +323,7 @@ final class OfflineVoiceInput {
                     input.observe(samples, count);
                     int previous = speech.revision();
                     speech.append(samples, count);
+                    speech.extendVoice(guard.append(samples, count));
                     if (speech.revision() > previous) lastVoice = lastRead;
                     if (!heardSpeech && speech.hasSpeech()) {
                         heardSpeech = true;
@@ -316,7 +338,7 @@ final class OfflineVoiceInput {
                         }
                     }
                     if (recognizer == null && pending == null && speech.canDecode()) {
-                        pending = new CommandDecoders.Attempt(context, speech);
+                        pending = new CommandDecoders.Attempt(context, speech, dictating);
                     }
                     if (!speech.ended()) {
                         if (pending != null && partial != null && preview.isEmpty()
@@ -382,6 +404,11 @@ final class OfflineVoiceInput {
                             if (mic.silenced()) throw new CommandMic.Silenced();
                             mic.stop();
                         }
+                        if (followUp) {
+                            // Preserve the entire answer unmodified, including a possible correction.
+                            if (cancelled || stopRequested || !captureAllowed()) return "";
+                            return SpeechCommandPolicy.reliable(text, scores(segment)) ? text : "";
+                        }
                         if (!appCommands) return text;
                         if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
                         double[] scores = scores(segment);
@@ -404,21 +431,21 @@ final class OfflineVoiceInput {
                     String words = new JSONObject(recognizer.getPartialResult()).optString("partial");
                     if (!words.trim().isEmpty() && !words.equals(preview)) {
                         // A partial can extend one late-starting turn. It is never executed.
-                        if (appCommands && !heardSpeech) {
+                        if ((appCommands || dictating) && !heardSpeech) {
                             heardSpeech = true;
                             deadline = Math.min(latestEnd, now + 12_000);
                         }
                         preview = words;
-                        if (partial != null) handler.post(() -> {
-                            if (!cancelled && !stopRequested && WakeService.canHearCommand(context)) partial.accept(words);
-                        });
+                        if (partial != null && (!dictating || (words.length() <= 120 && !SensitiveData.privateQuery(words)))) {
+                            showDraft(words);
+                        }
                     }
                 }
             }
             // A hard time limit is not evidence that the user finished the command.
             // Do not execute a truncated prefix, e.g. before a correction or negation.
             if (speech != null && input.emptyStream()) signalFailure = R.string.mic_empty;
-            if (cancelled || trial != null || appCommands) return "";
+            if (cancelled || trial != null || appCommands || dictating || followUp) return "";
             // Release audio capture before the potentially expensive last decode.
             if (mic.silenced()) throw new CommandMic.Silenced();
             mic.stop();
@@ -476,7 +503,8 @@ final class OfflineVoiceInput {
         releaseWake();
         if (cancelled) return;
         cancelled = true;
-        if (!WakeService.canHearCommand(context)) error.accept(context.getString(R.string.wake_unlock));
+        if (!WakeService.canHearCommand(context)) error.accept(context.getString(
+                dictating && WakeService.canUseText(context) ? R.string.mic_interrupted : R.string.wake_unlock));
         else if (text.isEmpty() && !(delivered && message == R.string.conversation_mic_empty))
             error.accept(context.getString(message));
         else if (needsReview) review.accept(text);

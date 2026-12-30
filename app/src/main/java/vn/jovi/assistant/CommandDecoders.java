@@ -20,7 +20,7 @@ import java.util.function.BooleanSupplier;
 /** Separate, serial owners for the native models. Only short-lived copies of an
  * unlocked command go to the workers. No microphone or Activity is held here. */
 final class CommandDecoders {
-    private static final String ROOT = "vi-asr/";
+    private static final String ASSET_ROOT = "vi-asr/";
     private static final int RATE = VietnameseSpeech.RATE;
     private static final class Worker {
         private final ScheduledThreadPoolExecutor queue;
@@ -58,18 +58,21 @@ final class CommandDecoders {
     }
 
     private static void loadPrimary(Context app) {
-        if (primary != null) return;
+        if (primary != null || !VoicePack.VI.available(app)) return;
+        String root = BuildConfig.MINI
+                ? new java.io.File(app.getNoBackupFilesDir(), VoicePack.VI.cache + "/vi-asr").getPath() + "/"
+                : ASSET_ROOT;
         try {
             var model = new OfflineModelConfig();
             model.setTransducer(new OfflineTransducerModelConfig(
-                    ROOT + "encoder-epoch-12-avg-8.int8.onnx",
-                    ROOT + "decoder-epoch-12-avg-8.onnx",
-                    ROOT + "joiner-epoch-12-avg-8.int8.onnx"));
-            model.setTokens(ROOT + "tokens.txt");
+                    root + "encoder-epoch-12-avg-8.int8.onnx",
+                    root + "decoder-epoch-12-avg-8.onnx",
+                    root + "joiner-epoch-12-avg-8.int8.onnx"));
+            model.setTokens(root + "tokens.txt");
             model.setNumThreads(2);
             var config = new OfflineRecognizerConfig();
             config.setModelConfig(model);
-            primary = new OfflineRecognizer(app.getAssets(), config);
+            primary = new OfflineRecognizer(BuildConfig.MINI ? null : app.getAssets(), config);
         } catch (LinkageError | RuntimeException e) {
             Log.w("Jovi", "Vietnamese model unavailable: " + e.getClass().getSimpleName());
         }
@@ -98,6 +101,8 @@ final class CommandDecoders {
     }
 
     static final class Attempt {
+        private final Context appContext;
+        private final boolean dictating;
         private final int revision;
         private final Future<String> best;
         private final Future<JSONObject> check;
@@ -106,10 +111,15 @@ final class CommandDecoders {
         private volatile boolean skipCheck;
 
         Attempt(Context context, VietnameseSpeech capture) {
-            var app = context.getApplicationContext();
+            this(context, capture, false);
+        }
+
+        Attempt(Context context, VietnameseSpeech capture, boolean dictating) {
+            this.dictating = dictating;
+            appContext = context.getApplicationContext();
+            var app = appContext;
             revision = capture.revision();
-            float[] signal = capture.waveform();
-            short[] pcm = capture.checkAudio();
+            float[] signal = dictating ? capture.waveform() : SignalClarity.enhance(capture.waveform());
             best = PRIMARY.submit(() -> {
                 try {
                     if (stale) return "";
@@ -126,6 +136,11 @@ final class CommandDecoders {
                         stream.release();
                     }
                     if (stale || words.isEmpty() || words.contains("<unk>")) return "";
+                    // Never correct a noun or normalize a device command in an editable draft.
+                    if (dictating) {
+                        preview = words;
+                        return words;
+                    }
                     String phrase = SpeechCommandPolicy.normalizeDevicePhrase(words);
                     skipCheck = SpeechCommandPolicy.localQuestion(phrase);
                     preview = phrase;
@@ -137,13 +152,19 @@ final class CommandDecoders {
                     Arrays.fill(signal, 0f);
                 }
             }, CommandDecoders::dropPrimary);
-            check = CHECK.submit(() -> {
+            // Chat is text only. Avoid loading a second model unless Zipformer fails.
+            check = dictating ? null : checkWithVosk(app, capture.checkAudio());
+        }
+
+        private Future<JSONObject> checkWithVosk(Context app, short[] pcm) {
+            return CHECK.submit(() -> {
                 try {
                     if (stale || skipCheck) return null;
                     loadCheck(app);
                     if (stale || skipCheck) return null;
                     try (Recognizer decoder = new Recognizer(secondary, RATE)) {
-                        decoder.setWords(true);
+                        if (dictating) decoder.setEndpointerDelays(18f, 3f, 20f);
+                        else decoder.setWords(true);
                         // Vosk can take seconds processing an entire buffer. Yield
                         // between chunks if speech resumes or the first model
                         // finished a read-only question. Never commit an interim
@@ -192,6 +213,13 @@ final class CommandDecoders {
             long timeout = SystemClock.elapsedRealtime() + 12_000;
             if (!audio.ended() || !await(best, audio, active, timeout)) return "";
             String phrase = best.get();
+            if (dictating) {
+                if (phrase != null && !phrase.isBlank()) return phrase;
+                Future<JSONObject> fallback = checkWithVosk(appContext, audio.checkAudio());
+                if (!await(fallback, audio, active, timeout)) return "";
+                JSONObject raw = fallback.get();
+                return raw == null ? "" : raw.optString("text").trim();
+            }
             if (phrase != null && (phrase.isEmpty() || skipCheck)) return phrase;
             if (!await(check, audio, active, timeout)) return "";
             JSONObject segment = check.get();

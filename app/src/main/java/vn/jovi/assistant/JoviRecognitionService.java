@@ -49,6 +49,11 @@ public final class JoviRecognitionService extends RecognitionService {
                     ? SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED : SpeechRecognizer.ERROR_CLIENT);
             return;
         }
+        if (!pack.available(this)) {
+            fail(callback, android.os.Build.VERSION.SDK_INT >= 31
+                    ? SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE : SpeechRecognizer.ERROR_CLIENT);
+            return;
+        }
         owner = callback;
         input = new OfflineVoiceInput(this, handler, pack, false, () -> {
             if (owner != callback) return;

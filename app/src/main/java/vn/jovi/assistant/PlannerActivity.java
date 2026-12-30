@@ -473,6 +473,10 @@ public final class PlannerActivity extends Activity {
             stopVoice();
             return;
         }
+        if (!VoicePack.selected(this).available(this)) {
+            toast(R.string.mini_pack_required);
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             resumeMic = () -> dictate(body);
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);

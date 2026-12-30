@@ -20,13 +20,14 @@ internal object ModelPack {
         directory: File, input: InputStream,
         expected: Long = BYTES, sha256: String = SHA256,
         active: () -> Unit, progress: (Int) -> Unit,
-        freeBytes: (File) -> Long = { Files.getFileStore(it.toPath()).usableSpace }
+        freeBytes: (File) -> Long = { Files.getFileStore(it.toPath()).usableSpace },
+        destination: String = NAME
     ) {
-        require(expected > 0)
+        require(expected > 0 && (destination == NAME || destination == "model.onnx.data"))
         active()
         check(directory.isDirectory || directory.mkdirs())
-        val target = File(directory, NAME)
-        val tmp = File(directory, "$NAME.part")
+        val target = File(directory, destination)
+        val tmp = File(directory, "$destination.part")
         if (tmp.exists()) check(tmp.delete())
         // Keep an existing copy intact, including on cancellation, failed reads and wrong files.
         if (freeBytes(directory) - expected < 32L * 1024 * 1024) throw StorageLimit()

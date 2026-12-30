@@ -3,7 +3,7 @@
     <string name="review_main_voice">Xem và sửa câu mic nghe được trước khi gửi ở Trang chủ</string>
     <string name="review_heard">Kiểm tra câu vừa nói</string>
     <string name="wake_inactive">Nghe nền đang tắt</string>
-    <string name="wake_needs_access">Cần quyền micro và thông báo. Chạm bật lại để kiểm tra.</string>
+    <string name="wake_needs_access">Đã tạm dừng vì thiếu quyền micro hoặc thông báo. Bỏ chọn nghe nền để tắt hẳn, hoặc tắt rồi bật lại để cấp quyền.</string>
     <string name="wake_paused">Đang chuẩn bị hoặc tạm dừng nghe nền</string>
     <string name="wake_panel_ready">Thử gọi “%1$s ơi” rồi đợi khung nổi hiện ra.</string>
     <string name="wake_notification_ready">Thử gọi “%1$s ơi” rồi chạm thông báo để nói lệnh.</string>

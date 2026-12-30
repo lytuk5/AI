@@ -8,4 +8,7 @@
     <string name="app_review_open">Bạn muốn mở %1$s không?</string>
     <string name="app_choose_match">Bạn muốn mở ứng dụng nào? Nhập hoặc nói số thứ tự.</string>
     <string name="app_more_detail">Có nhiều kết quả. Bạn hãy nói tên cụ thể hơn.</string>
+    <string name="mini_pack_info">Bản Mini dùng gói ZIP nạp riêng cho mỗi ngôn ngữ. Mic Android có thể dùng mạng. Giọng đọc do Android cung cấp.</string>
+    <string name="mini_pack_required">Hãy nạp đúng gói giọng nói trong Cài đặt → Gói giọng nói ngoại tuyến.</string>
+    <string name="mini_manage">Gói giọng nói ngoại tuyến</string>
 </resources>

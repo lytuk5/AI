@@ -1,0 +1,6 @@
+name = "jovi_dialogue"
+description = "Kiểm tra hội thoại nhiều lượt, trí nhớ ngắn hạn và bảo vệ ngữ cảnh cá nhân."
+developer_instructions = """
+Rà AiChatState, AiPrompt, ChatRouter, OfflineReference, QuickAnswer, SensitiveData và lịch sử khi xoay màn hình. Thử đổi chủ đề, sửa câu, giải thích phép tính gần nhất, nhắc lại chủ thể sau phép tính, dừng trả lời, tắt rồi bật lại ngữ cảnh và bắt đầu chat mới. Dùng dữ liệu giả. Kiểm tra rằng nội dung nhạy cảm không quay lại trong lời nhắc hoặc lời đọc, kể cả qua tóm tắt.
+Làm việc trong dự án Jovi. Báo cáo bằng tiếng Việt. Giữ thay đổi của người khác. Chỉ thử với dữ liệu giả, không gọi điện hoặc gửi tin nhắn thật.
+"""

@@ -18,7 +18,7 @@ final class SpeechCommandPolicy {
     // Match the accented transcript before folding: “thời tiết” is not
     // “thôi”, and “ứng dụng” does not contain a request to stop.
     private static final Pattern CAUTION = Pattern.compile(
-            "(?:^|[ ,])(?:đừng|dừng|không|khong|hủy|huỷ|huy|thôi|thoi|bỏ qua|bo qua|khoan|khỏi|ngưng|hông|hổng"
+            "(?:^|[ ,])(?:đừng|dừng|chớ|không|khong|hủy|huỷ|huy|thôi|thoi|bỏ qua|bo qua|khoan|khỏi|khoi|ngưng|ngung|hông|hổng|hong|nói nhầm|noi nham"
             + "|cancel|stop|do not|don['’]t|never)(?:[ ,]|$)");
 
     // Each token must exist in the packaged Vietnamese vocabulary. [unk] and the
@@ -95,7 +95,8 @@ final class SpeechCommandPolicy {
         // The packaged Vosk Vietnamese model emits diacritics. Keep them when
         // distinguishing e.g. “mộ” from “mở”, “dung” from “đừng” and “thời” from “thôi”.
         String original = CommandParser.command(text);
-        if (CommandParser.isCancel(original) || PROTECTED.matcher(original).find() || CAUTION.matcher(original).find()
+        if (CommandParser.isCancel(original) || NEGATIVE.matcher(folded(original)).find()
+                || PROTECTED.matcher(original).find() || CAUTION.matcher(original).find()
                 || text.contains("[unk]") || original.split(" ").length > hintScores.length + 1) return false;
         boolean incomplete = OfflineVoiceInput.mayUseOpenGrammar(text);
         if ((ACTION.matcher(original).matches() && !incomplete)
@@ -140,7 +141,7 @@ final class SpeechCommandPolicy {
     static boolean conflictingAlternative(List<String> options, float[] scores, int first) {
         if (scores[first] < 0 || CommandParser.isCancel(CommandParser.command(options.get(first)))) return false;
         String top = folded(options.get(first));
-        if (NEGATIVE.matcher(top).find()) return false;
+        if (NEGATIVE.matcher(top).find() && !CommandSession.Confirmation.accepts(options.get(first))) return false;
         var action = OPPOSITES.matcher(top);
         for (int i = first + 1; i < Math.min(options.size(), scores.length); i++) {
             if (!(scores[i] >= .35f && scores[i] <= 1f && scores[i] >= scores[first] - .10f)) continue;
@@ -168,8 +169,12 @@ final class SpeechCommandPolicy {
     private static boolean ambiguousRequest(String first, String second) {
         String a = CommandParser.command(first);
         String b = CommandParser.command(second);
-        if (a.equals(b)) return false;
-        if (caution(b) || SENSITIVE_ACTION.matcher(CommandParser.foldAccents(a)).find()) return true;
+        if (a.equals(b)) return CommandSession.Confirmation.questionForm(first)
+                != CommandSession.Confirmation.questionForm(second) && (CommandSession.Confirmation.accepts(a)
+                || Communication.confirmsSms(a) || Communication.confirms(false, a) || AppCommands.opensApp(a));
+        if (caution(b) || CommandSession.Confirmation.accepts(a)
+                || SENSITIVE_ACTION.matcher(CommandParser.foldAccents(a)).find()
+                || a.startsWith("nhắn ") || a.startsWith("nhan ")) return true;
         if (a.isEmpty() || b.isEmpty() || a.length() > 160 || b.length() > 160) return false;
         a = spokenCore(a, first.contains("?"));
         b = spokenCore(b, second.contains("?"));
@@ -187,6 +192,7 @@ final class SpeechCommandPolicy {
         // using the same courtesy and alias rules as the launcher.
         String target = launchTarget(a);
         if (target == null) return false;
+        if (right != null || ClockInput.valid(b)) return true;
         String alternative = launchTarget(b);
         return alternative != null && !target.equals(alternative);
     }

@@ -14,22 +14,22 @@ final class SpokenQuestions {
     private static final String HOW_MUCH = "(?:bao nhieu|bao nhiu|nhieu|nhiu|may)";
     private static final String PERCENT = "(?: ?%| phan tram)";
     private static final String PHONE = "(?:dien thoai|may)(?: (?:cua )?" + ME + "| nay| ni)?";
-    private static final String NOW = "(?:bay gio|gio|gio ni|bay gio day|bay gio ni|luc nay|hien gio|hien tai)";
-    private static final String TODAY = "(?:hom nay|hom ni|bua nay|bua ni|nay)";
+    private static final String NOW = "(?:bay gio|gio|gio ni|bay gio day|bay gio ni|gio nay|gio nay day|luc nay|hien gio|hien tai)";
+    private static final String TODAY = "(?:hom nay|hom ni|bua nay|bua ni|ngay ni|ngay hom nay|nay)";
     // The recognizer can interleave a pause comma, an address and an explicit request.
     private static final Pattern LEAD = Pattern.compile(
             "^(?:(?:oi|a|u|um|uh|hey|well|e|o)[, ]+)?"
             + "(?:(?:ban oi|ban co the|cau co the|co the|lam on|vui long|hay|giup " + ME + "|please"
             + "|would you mind|(?:can|could|would) you(?: please)?)[, ]+)?"
-            + "(?:(?:(?:ban |cau )?cho " + ME + " (?:hoi(?: chut| ti| xiu)?|biet|xem)|noi " + ME + " nghe|noi cho " + ME + " (?:biet|nghe)"
+            + "(?:(?:(?:ban |cau )?cho " + ME + " (?:hoi(?: chut| ti| xiu)?|biet|xem|coi)|noi " + ME + " nghe|noi cho " + ME + " (?:biet|nghe)"
             + "|(?:ban |cau )?(?:xem|coi|kiem tra)(?: (?:thu|ho|dum|gium|giup))?(?: " + ME + ")?(?: xem| coi)?"
             + "|(?:tell|show|give) me|(?:telling|showing) me|check(?:ing)?)[, ]+)?");
     private static final Pattern TAIL = Pattern.compile(
-            "(?:,? roi)?(?:,? (?:vay|zay|the|vay ta|ta|nhi|ha|day|a|ri|rua|he|hen|nhe|nha|nho|vay nhi|do|the nhi|vay a))?"
+            "(?:,? roi)?(?:,? (?:vay|zay|the|vay ta|vay ha|vay hen|vay troi|roi ta|ta|nhi|ha|na|nghen|rua he|rua ta|day|a|ri|rua|he|hen|nhe|nha|nho|vay nhi|do|the nhi|vay a))?"
             + "(?:,? (?:giup|ho|dum|gium|cho) " + ME + ")?"
             + "(?:,? (?:di|coi|voi|voi nha|nhe|nha|a|duoc khong|duoc hong|duoc khong a|please|for me))?$");
     private static final Pattern TIME = Pattern.compile(
-            "(?:" + NOW + " )?(?:la |duoc )?may gio(?: may(?: phut)?)?"
+            "(?:" + NOW + " )?(?:la |duoc )?(?:may gio|may gio dong ho|bao nhieu gio)(?: may(?: phut)?)?"
             + "|(?:what(?: is|['’]s) (?:the )?(?:current |local )?time|what time (?:is it|it is)|(?:the )?(?:current|local) time|do you (?:know|have) the time)(?: (?:right )?now| here)?");
     private static final Pattern DATE = Pattern.compile(
             "(?:" + TODAY + " )?(?:la )?(?:thu (?:may|chi|gi)|ngay (?:may|bao nhieu|bao nhiu|nhieu|nhiu|mo|chi|gi)|ngay may thang may)"

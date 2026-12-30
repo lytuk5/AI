@@ -40,6 +40,8 @@ class AiChatActivity : ComponentActivity() {
     private val state by viewModels<AiChatState>()
     private var mic by mutableStateOf<VoiceInput?>(null)
     private var issue by mutableStateOf("")
+    private var listening by mutableStateOf(false)
+    private var preview by mutableStateOf("")
     private var reading by mutableStateOf<AiExchange?>(null, referentialEqualityPolicy())
     private var speech: SpokenFeedback? = null
     private val voiceTimeout = Runnable {
@@ -74,12 +76,14 @@ class AiChatActivity : ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
-        resumed = WakeService.canHearCommand(this)
+        resumed = WakeService.canUseText(this)
         if (!resumed) finish()
     }
     private fun quiet() {
         mic?.close()
         mic = null
+        listening = false
+        preview = ""
         window.decorView.removeCallbacks(voiceTimeout)
         // An uninitialized engine can still hold its first request in a callback.
         if (reading != null) disposeSpeech() else speech?.stop()
@@ -140,19 +144,28 @@ class AiChatActivity : ComponentActivity() {
     private fun dictate() {
         quiet()
         if (!resumed || state.busy || state.pack.working) return
+        if (VoiceImportActivity.prompt(this, VoicePack.selected(this).tag)) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestMic.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
         issue = ""
-        val session = VoiceInput(this,false)
+        if (!WakeService.canHearCommand(this)) {
+            issue = getString(R.string.mic_interrupted)
+            return
+        }
+        val session = VoiceInput(this, false)
         mic = session
-        session.listen({}, { phrase ->
-            if (resumed && mic === session) {
-                mic = null
-                state.edit((state.draft.trimEnd() + " " + phrase).trim())
+        fun active() = resumed && mic === session
+        session.dictate({ if (active()) listening = true }, { text ->
+            if (active()) preview = text
+        }, { phrase ->
+            if (active()) {
+                quiet()
+                if (WakeService.canHearCommand(this)) state.edit((state.draft.trimEnd() + " " + phrase).trim())
+                else issue = getString(R.string.mic_interrupted)
             }
-        }, { error -> if (mic === session) { mic = null; issue = error } })
+        }, { error -> if (active()) { quiet(); issue = error } })
     }
 
     @Composable private fun Screen(profile: AssistantProfile) {
@@ -164,16 +177,19 @@ class AiChatActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var confirm by rememberSaveable { mutableStateOf(false) }
         val pack = s.pack
-        val needPack = BuildConfig.LITE && !pack.installed
+        val supported = remember { LocalLanguageModel.deviceSupported() }
+        val needPack = supported && !pack.active.bundled(BuildConfig.LITE) && !pack.installed
         fun openStorage() {
             quiet()
             issue = ""
             focus.clearFocus()
+            pack.browse(pack.active)
+            s.releaseModel()
             packDialog = true
         }
         val canClear = s.history.isNotEmpty() || s.busy || s.draft.isNotEmpty() || mic!=null
         fun send() {
-            if (!s.canSend || mic!=null || !resumed || !WakeService.canHearCommand(this@AiChatActivity)) return
+            if (!s.canSend || mic!=null || !resumed || !WakeService.canUseText(this@AiChatActivity)) return
             quiet()
             issue = ""
             focus.clearFocus()
@@ -199,10 +215,10 @@ class AiChatActivity : ComponentActivity() {
                     IconButton(onClick={finish()}) { Icon(Icons.AutoMirrored.Filled.ArrowBack,l("Quay lại","Back")) }
                     Column(Modifier.weight(1f)) {
                         Text(l("Trò chuyện AI","AI chat"),fontSize=21.sp,fontWeight=FontWeight.Bold)
-                        Text(if (needPack) l("Bản gọn","Lite") else l("Trên máy","On device")+" · Qwen3 0.6B",
+                        Text(if (!supported) l("Trả lời nhanh", "Quick answers") else if (needPack) l("Bản gọn","Lite") else l("Trên máy","On device")+" · Qwen3 "+pack.active.label,
                             color=colors.primary,fontSize=12.sp)
                     }
-                    IconButton(onClick={openStorage()}, enabled=!s.busy) {
+                    if (supported || pack.installed) IconButton(onClick={openStorage()}, enabled=!s.busy) {
                         Icon(Icons.Default.Settings, l("Quản lý mô hình AI", "Manage AI model"))
                     }
                     TextButton(onClick={ if (canClear) {quiet();confirm=true} },enabled=canClear) {
@@ -215,18 +231,21 @@ class AiChatActivity : ComponentActivity() {
                     if (!s.busy && s.history.isEmpty()) item {
                         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             Text(profile.greeting(vi)+"!",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                            if (needPack) {
-                                Text(l("Hỏi giờ, ngày hoặc tính nhanh ngay tại đây. Để trò chuyện tự do, hãy nạp tệp mô hình Qwen3.",
-                                    "Ask for the time, date or a calculation. Import Qwen3 for general chat."))
+                            if (!supported) {
+                                Text(l("Bạn có thể hỏi giờ, ngày và tính nhanh. Trò chuyện tự do cần Android 64 bit ARM64 hoặc x86-64.",
+                                    "Time, date and calculations work here. General chat requires 64-bit Android on ARM64 or x86-64."))
+                            } else if (needPack) {
+                                Text(l("Bạn có thể hỏi kiến thức có nguồn, xem ngày giờ và tính toán. Nạp Qwen3 để trò chuyện tự do.",
+                                    "Ask for a sourced fact, the date, the time or a calculation. Import Qwen3 for general chat."))
                                 Button(onClick={openStorage()}, modifier=Modifier.fillMaxWidth()) {
                                     Text(l("Nạp mô hình AI", "Import AI model"))
                                 }
                             } else Text(l("Bạn có thể hỏi tiếp về câu vừa trả lời. Chat AI không điều khiển điện thoại.",
                                 "Ask follow-up questions. AI chat cannot control your phone."))
-                            val prompts = if (needPack) listOf(
-                                l("Bây giờ là mấy giờ?", "What time is it?"),
-                                l("Hôm nay ngày mấy?", "What is the date today?"),
-                                "125 × 8"
+                            val prompts = if (needPack || !supported) listOf(
+                                l("Thủ đô của Việt Nam là gì?", "What is the capital of Vietnam?"),
+                                l("Ai là tác giả Truyện Kiều?", "What does CPU stand for?"),
+                                l("15% của 80.000 đồng", "125 × 8")
                             ) else listOf(
                                 l("Thủ đô của Việt Nam là gì?","What is the capital of Vietnam?"),
                                 l("Gợi ý 3 cách học tiếng Anh mỗi ngày.","Suggest three ways to practice English every day."),
@@ -236,9 +255,9 @@ class AiChatActivity : ComponentActivity() {
                                 OutlinedButton(onClick={s.edit(prompt);issue=""},enabled=mic==null,
                                     shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) { Text(prompt) }
                             }
-                            Text(l("Quay lại sẽ xóa phiên chat. Tắt ngữ cảnh để bỏ các lượt cũ khỏi câu hỏi sau. Các lượt được nhận diện là nhạy cảm cũng không được dùng lại.",
-                                "Back clears this chat. Turning off context excludes earlier turns from future questions. Turns flagged as sensitive are also excluded.") +
-                                if (!pack.installed) l(" Chuẩn bị AI cần khoảng 560 MB trống.", " AI setup needs about 560 MB free.") else "",
+                            Text(l("Quay lại sẽ xóa phiên chat. Khi bật ngữ cảnh, AI có thể dùng 4 lượt gần nhất và tối đa 3 chủ đề cũ. Tắt để quên các lượt trước. Các lượt được nhận diện là nhạy cảm cũng không được dùng lại.",
+                                "Back clears this chat. Context includes up to 4 recent turns and 3 older topics. Turn it off to forget earlier turns. Turns flagged as sensitive are also excluded.") +
+                                if (supported && !pack.installed) l(" Gói đang chọn cần khoảng "+pack.active.setupMb+" MB trống.", " The selected model needs about "+pack.active.setupMb+" MB free.") else "",
                                 color=colors.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -256,7 +275,7 @@ class AiChatActivity : ComponentActivity() {
                         verticalAlignment=Alignment.CenterVertically) {
                         FilterChip(selected=s.useContext, onClick={quiet();s.changeContext(!s.useContext)},
                             modifier=Modifier.weight(1f,fill=false),
-                            label={Text(if(s.useContext) l("Ngữ cảnh · tối đa 4 lượt","Context · up to 4 turns")
+                            label={Text(if(s.useContext) l("Ngữ cảnh · 4 lượt + chủ đề","Context · 4 turns + topics")
                                 else l("Ngữ cảnh tắt","Context off"))})
                         if (s.history.isNotEmpty() && s.draft.isEmpty()) {
                             TextButton(onClick={quiet();issue="";s.edit(s.history.last().question)}) {
@@ -267,7 +286,7 @@ class AiChatActivity : ComponentActivity() {
                 }
                 val warning = when(s.error) {
                     AiIssue.MISSING -> l("Cần nạp mô hình Qwen3 để trả lời câu này.", "Import Qwen3 to answer this question.")
-                    AiIssue.SPACE -> l("Hãy giải phóng ít nhất 560 MB rồi thử lại.","Free at least 560 MB and try again.")
+                    AiIssue.SPACE -> l("Hãy để trống "+pack.active.setupMb+" MB rồi thử lại.","Keep "+pack.active.setupMb+" MB free and retry.")
                     AiIssue.MEMORY -> l("Máy đang thiếu RAM để chạy AI. Đóng bớt ứng dụng rồi thử lại.","Low memory. Close other apps and try again.")
                     AiIssue.THERMAL -> l("Máy đang quá nóng. Câu hỏi vẫn còn, hãy thử lại khi máy nguội.",
                         "Device too hot. Your question is kept. Retry after cooling down.")
@@ -284,8 +303,16 @@ class AiChatActivity : ComponentActivity() {
                 }
                 if (issue.isNotBlank() || warning.isNotBlank()) Text(issue.ifBlank { warning },color=colors.error,fontSize=13.sp)
                 if (s.busy || mic != null) {
+                    if (mic != null && preview.isNotBlank()) {
+                        Text(preview, maxLines = 3, color = colors.onSurfaceVariant)
+                    }
                     FilledTonalButton(onClick={quiet();if(s.busy)s.stop()},modifier=Modifier.fillMaxWidth()) {
-                        Text(if(s.busy)l("Dừng trả lời","Stop generating") else l("Đang nghe · Dừng","Listening · Stop"))
+                        Text(when {
+                            s.busy -> l("Dừng trả lời","Stop generating")
+                            !listening -> l("Đang mở mic · Hủy", "Starting mic · Cancel")
+                            preview == getString(R.string.voice_processing) -> l("Hủy nhập", "Cancel dictation")
+                            else -> l("Đang nghe · Hủy", "Listening · Cancel")
+                        })
                     }
                 } else {
                     val tooLong=s.draft.length>AiPrompt.MAX_CHARS
@@ -317,7 +344,7 @@ class AiChatActivity : ComponentActivity() {
         }
         if (packDialog || pack.working) {
             PackDialog(pack,
-                dismiss = { packDialog = false; if (s.error == AiIssue.MISSING && pack.installed) s.edit(s.draft) },
+                dismiss = { packDialog = false; if (s.error != null && (pack.installed || pack.active.bundled(BuildConfig.LITE))) s.edit(s.draft) },
                 pick = { document.launch(arrayOf("*/*")) }
             )
         }
@@ -337,7 +364,9 @@ class AiChatActivity : ComponentActivity() {
             Surface(Modifier.align(Alignment.End).padding(start=22.dp),shape=RoundedCornerShape(18.dp),color=colors.primaryContainer) {
                 Text(question,Modifier.padding(14.dp))
             }
-            Text(name+" · AI",color=colors.primary,fontWeight=FontWeight.Bold)
+            Text(name + if (!generating && remember(answer) { OfflineKnowledge.isGrounded(answer) })
+                l(" · Kiến thức ngoại tuyến"," · Offline reference") else " · AI",
+                color=colors.primary,fontWeight=FontWeight.Bold)
             if (generating && answer.isBlank()) {
                 Text(l("Đang chuẩn bị câu trả lời…","Preparing a response…"))
                 LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -12,6 +12,10 @@ import java.io.File
 
 object VoiceStorage {
     @JvmStatic fun show(a:MainActivity) {
+        if (BuildConfig.MINI) {
+            VoiceImportActivity.open(a, true)
+            return
+        }
         val vi=a.resources.configuration.locales[0].language=="vi"
         fun l(v:String,e:String)=if(vi)v else e
         val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL; setPadding(48,24,48,24) }

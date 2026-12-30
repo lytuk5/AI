@@ -65,6 +65,8 @@
         <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider"
                   android:authorities="${applicationId}.mlkitinitprovider" tools:node="remove" />
         <activity android:name=".PolicyActivity" android:exported="false" android:theme="@style/JoviMain"/>
+        <activity android:name=".VoiceImportActivity" android:exported="false"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
         <activity android:name=".AiChatActivity" android:exported="false"
                   android:theme="@style/JoviMain" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ConversationActivity" android:exported="false"

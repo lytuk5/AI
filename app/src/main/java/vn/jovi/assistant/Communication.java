@@ -85,7 +85,17 @@ final class Communication {
         ask.accept(text);
     }
 
+    // Check punctuation before command() removes it. A question is not approval.
+    static String approval(String raw) {
+        return CommandSession.Confirmation.questionForm(raw) ? "" : CommandParser.command(raw);
+    }
+
+    static boolean confirmsAnswer(boolean sending, String raw) {
+        return confirms(sending, approval(raw));
+    }
+
     static boolean confirms(boolean sending, String command) {
+        if (CommandSession.Confirmation.questionForm(command)) return false;
         // Folding all accents turns “gởi đi” (send it) into “gọi đi” (call now).
         // An unaccented verb is ambiguous. Require the call verb or the English phrase.
         return switch (command) {
@@ -96,6 +106,7 @@ final class Communication {
     }
 
     static boolean confirmsSms(String command) {
+        if (CommandSession.Confirmation.questionForm(command)) return false;
         return confirms(true, command) || command.equals("gửi sms") || command.equals("gui sms")
                 || command.equals("send sms");
     }
@@ -197,7 +208,7 @@ final class Communication {
             rejectReplyTarget(context, feedback);
         } else if (edit != null) {
             confirmReply(context, target, body, ask, feedback);
-        } else if (confirms(true, CommandParser.command(answer)) && reviewed != null) {
+        } else if (confirmsAnswer(true, answer) && reviewed != null) {
             feedback.accept(context.getString(MessageNotifications.reply(target, reviewed)
                     ? R.string.contact_reply_done : R.string.contact_reply_failed));
         } else if (reviewed == null && !reservedAnswer(answer)) {
@@ -339,7 +350,7 @@ final class Communication {
                 return;
             }
             if (revise(context, draft, contact, answer, ask, feedback)) return;
-            String response = CommandParser.command(answer);
+            String response = approval(answer);
             if (MessageDraft.confirmsDraft(response)) {
                 openDraft(context, channel, app, contact, body, feedback);
             } else if (plan != null && contact != null && confirmsSms(response)) {
@@ -439,7 +450,7 @@ final class Communication {
         }
         String label = describe(target);
         prompt(ask, context.getString(R.string.contact_call_confirm, label), answer -> {
-            if (!confirms(false, CommandParser.command(answer))) {
+            if (!confirmsAnswer(false, answer)) {
                 feedback.accept(context.getString(R.string.command_cancelled));
                 return;
             }

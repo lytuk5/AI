@@ -80,7 +80,8 @@ final class WeatherPhrase {
         if (to - from < 2 || to - from > 60) return "";
         String name = query.substring(from, to);
         String key = s.substring(from, to);
-        if (key.matches("(?:tp\\.? ?hcm|hcmc?|sai ?gon)")) return "Hồ Chí Minh";
+        String recognized = SpokenLocation.city(key);
+        if (recognized != null) return recognized;
         if (key.matches("tp\\.?|city|thanh pho|my|con|vay|the|co|la|se|may|khu vuc|troi|nay|me|nha|work|local")) return "";
         if (!CITY.matcher(name).matches() || NOT_CITY.matcher(key).find()
                 || SensitiveData.privateQuery(name)) return "";

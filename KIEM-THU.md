@@ -1,5 +1,9 @@
 # Kiểm thử Jovi
 
+## 4.0.0-beta01 · mã 54
+
+Xem [báo cáo bản thử](BAO-CAO-4.0-beta01.md) và [quy trình đánh giá giọng nói](qa/voice25/README.md). Các phép đo bằng mẫu tổng hợp tách riêng việc chốt câu với độ chính xác lời chép. Bộ thử âm thanh chỉ chạy trên máy ảo QA chuyên dụng.
+
 ## 3.0.0 · mã 53
 
 Xem [kết quả và giới hạn của bản 3.0.0](BAO-CAO-3.0.md) cùng [cách chạy phép đo giọng nói](qa/voice25/README.md). Mã phiên bản của APK đã ký là 53.

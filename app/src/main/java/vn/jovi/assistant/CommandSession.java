@@ -17,8 +17,8 @@ final class CommandSession {
             "^(?:hãy|vui lòng|làm ơn|giúp (?:tôi|mình)|hay|vui long|lam on|giup (?:toi|minh)|please)[, ]+",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern NEGATED = Pattern.compile(
-            "^(?:đừng|chớ|không được|khỏi|do not|don['’]t|never|cancel|hủy|huỷ|huy)(?:[ ,.!?:]|$)"
-                    + "|^(?:khong|không|dung) (?:xac nhan|goi|nhan|mo|phat|chon|bam|gui|bat|tat|dat|doc|lam|tim|tra loi|chan|nghe|chay|thuc hien|ghi|them|tao|phan tich|vao|xem|tu dong hoa)\\b");
+            "^(?:đừng|chớ|không được|khỏi|khoan|hổng|hông|do not|don['’]t|never|cancel|hủy|huỷ|huy)(?:[ ,.!?:]|$)"
+                    + "|^(?:khong|không|dung|hong|khoi|thoi) (?:xac nhan|goi|nhan|mo|phat|chon|bam|gui|bat|tat|dat|doc|lam|tim|tra loi|chan|nghe|chay|thuc hien|ghi|them|tao|phan tich|vao|xem|tu dong hoa)\\b");
     private final ShortDialogue dialogue = new ShortDialogue();
     private final WeatherContext weather = new WeatherContext();
     private final Communication conversation = new Communication();
@@ -92,7 +92,14 @@ final class CommandSession {
             return true;
         }
 
+        static boolean questionForm(String answer) {
+            return answer == null || answer.indexOf('?') >= 0 || answer.indexOf('？') >= 0
+                    || answer.indexOf('؟') >= 0 || answer.indexOf('⁇') >= 0
+                    || answer.indexOf('⁈') >= 0 || answer.indexOf('⁉') >= 0;
+        }
+
         static boolean accepts(String answer) {
+            if (questionForm(answer)) return false;
             return switch (CommandParser.command(answer)) {
                 case "xác nhận", "xac nhan", "đồng ý", "dong y", "đúng rồi", "thực hiện",
                         "confirm", "yes", "do it" -> true;
@@ -102,7 +109,7 @@ final class CommandSession {
     }
 
     static boolean simpleLaunch(String phrase) {
-        return AppCommands.opensApp(phrase) && !DeviceCommands.handles(phrase)
+        return AppCommands.opensApp(phrase) && !SpokenRevision.unsafeLaunch(phrase) && !DeviceCommands.handles(phrase)
                 && !YouTubeControls.looksLikeResult(CommandParser.command(phrase))
                 && !YouTubeSearch.recognizes(phrase)
                 && !COMPOUND.matcher(CommandParser.foldAccents(CommandParser.command(phrase))).find();
@@ -407,7 +414,8 @@ final class CommandSession {
                 }
                 return;
             }
-            var sequence = CommandSequence.parse(text);
+            var sequence = SpokenRevision.parse(text);
+            if (sequence == null) sequence = CommandSequence.parse(text);
             if (sequence != null) {
                 clear();
                 sequence.runOnDevice(context, confirmation, step -> {

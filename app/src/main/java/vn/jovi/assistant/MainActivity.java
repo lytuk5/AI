@@ -183,7 +183,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         Button packs = action(getString(R.string.pack_title));
         packs.setOnClickListener(view -> VoicePack.choose(this, model::refresh));
         recognition.addView(packs, new LinearLayout.LayoutParams(-1, -2));
-        recognition.addView(label(getString(R.string.pack_info)));
+        recognition.addView(label(getString(BuildConfig.MINI ? R.string.mini_pack_info : R.string.pack_info)));
+        if (BuildConfig.MINI) {
+            Button manage = action(getString(R.string.mini_manage));
+            manage.setOnClickListener(view -> VoiceImportActivity.open(this, true));
+            recognition.addView(manage, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         LinearLayout lookup = section(R.string.online_title);
         boolean cloud = !BuildConfig.AI_ENDPOINT.isEmpty();
@@ -362,7 +367,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     void openAiChat() {
-        if (!WakeService.canHearCommand(this)) return;
+        if (!WakeService.canUseText(this)) return;
         stopTurn();
         startActivity(new Intent(this, AiChatActivity.class));
     }
@@ -446,10 +451,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         boolean requested = wakeRequested();
         boolean allowed = requested && canStartWake();
         boolean running = allowed && WakeService.enabled();
-        handsFree.setChecked(allowed);
-        screenOff.setChecked(allowed && WakeService.screenOffEnabled(this));
+        // Even if Android revoked access, keep the saved opt-in visible and revocable.
+        handsFree.setChecked(requested);
+        screenOff.setChecked(requested && WakeService.screenOffEnabled(this));
         String name = WakeAlias.selected(this).isEmpty() ? "Jovi" : AssistantProfile.name(this);
-        int status = !requested ? R.string.wake_inactive : !allowed ? R.string.wake_needs_access :
+        int status = !requested ? R.string.wake_inactive :
+                !running && !WakeService.packsAvailable(this) ? R.string.mini_pack_required : !allowed ? R.string.wake_needs_access :
                 !running ? R.string.wake_paused : WakeService.missingInput() ? R.string.wake_no_signal :
                         TikTokService.configured(this)
                         ? R.string.wake_panel_ready : R.string.wake_notification_ready;
@@ -467,7 +474,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private boolean canStartWake() {
-        return WakeService.hasAccess(this);
+        return WakeService.hasAccess(this) && WakeService.packsAvailable(this);
     }
 
     private void startWakeIfReady() {
@@ -485,6 +492,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void configureWake() {
+        if (!WakeService.packsAvailable(this)) {
+            enableScreenOffPending = false;
+            VoiceImportActivity.open(this, false);
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 6);
         } else if (android.os.Build.VERSION.SDK_INT >= 33
@@ -664,7 +676,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     void startListeningWithPermission() {
-        if (systemVoicePending) return;
+        if (systemVoicePending || VoiceImportActivity.prompt(this, VoicePack.selected(this).tag)) return;
         conversation.startTurn();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startListening();
@@ -1014,7 +1026,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         if (followUp != null && spoken) {
             speaker.say(followUp, () -> {
-                if (dialog != prompt || !dialog.isShowing()) return;
+                if (dialog != prompt || !dialog.isShowing() || !VoicePack.selected(this).available(this)) return;
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
                 voice = new VoiceInput(this, false);
                 // Keep follow-up answers on the same offline path as the in-app microphone.

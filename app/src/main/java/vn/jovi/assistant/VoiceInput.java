@@ -40,6 +40,21 @@ final class VoiceInput {
         this.appCommands = appCommands;
     }
 
+    // Only for an editable text field. A draft must never enter the command path.
+    void dictate(Runnable ready, Consumer<String> partial, Consumer<String> result, Consumer<String> error) {
+        if (appCommands) throw new IllegalStateException("Dictation must be text-only");
+        closeActive();
+        if (!WakeService.canHearCommand(context)) {
+            error.accept(context.getString(R.string.mic_interrupted));
+            return;
+        }
+        active = new WeakReference<>(this);
+        offline = new OfflineVoiceInput(context, handler, VoicePack.selected(context), false, ready, partial,
+                phrase -> { close(); result.accept(phrase); },
+                message -> { close(); error.accept(message); });
+        offline.startDictation();
+    }
+
     void listen(Runnable ready, Consumer<String> result, Consumer<String> error) {
         listen(false, ready, null, result, error, null);
     }
@@ -81,7 +96,7 @@ final class VoiceInput {
         }
         active = new WeakReference<>(this);
         // Initial commands may use Android's strictly on-device recognizer. Follow-ups
-        // and dictation stay inside Vosk. Never infer network permission from availability.
+        // and dictation use only the bundled local decoders. Never infer network permission from availability.
         Consumer<String> unavailable = ignored -> {
             active = new WeakReference<>(this);
             startOffline(ready, partial, result, error, reviewSuggestion);
@@ -303,6 +318,10 @@ final class VoiceInput {
             close();
             error.accept(message);
         });
+        if (!appCommands) {
+            offline.startFollowUp();
+            return;
+        }
         offline.start(reviewSuggestion == null ? null : suggestion -> {
             close();
             reviewSuggestion.accept(suggestion);

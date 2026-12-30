@@ -120,12 +120,16 @@ public final class VoiceTrials extends Instrumentation {
         event("ready", "pause_ms", call("CommandPause", "read", ctx));
     }
 
+    private boolean beta4;
+
     @Override public void onStart() {
         try {
             ctx = getTargetContext();
             var info = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            beta4 = info.getLongVersionCode() == 54;
             boolean debug = (ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-            require((debug && info.getLongVersionCode() == 52 && "3.0.0-beta.25".equals(info.versionName))
+            require((debug && info.getLongVersionCode() == 54 && "4.0.0-beta01".equals(info.versionName))
+                    || (debug && info.getLongVersionCode() == 52 && "3.0.0-beta.25".equals(info.versionName))
                     || (!debug && info.getLongVersionCode() == 53 && "3.0.0".equals(info.versionName)), "wrong_apk");
             require(android.os.Build.VERSION.SDK_INT == 36 && android.os.Build.SUPPORTED_ABIS[0].equals("x86_64")
                     && android.os.Process.is64Bit(), "wrong_device");
@@ -175,13 +179,17 @@ public final class VoiceTrials extends Instrumentation {
                 var ctor = cls("VietnameseSpeech").getDeclaredConstructor(int.class);
                 ctor.setAccessible(true);
                 Object speech = ctor.newInstance(call("CommandPause", "read", ctx));
+                Object guard = beta4 ? call("SileroGuard", "open", ctx) : null;
+                if (beta4) require(field(cls("SileroGuard"), "engine").get(guard) != null, "vad_missing");
                 Object pending = null;
                 long start = SystemClock.elapsedRealtime();
                 try {
                     boolean complete = false;
                     for (int pos = 0; pos < pcm.length; pos += 640) {
                         int n = Math.min(640, pcm.length - pos);
-                        call(speech, "append", Arrays.copyOfRange(pcm, pos, pos + n), n);
+                        short[] frame = Arrays.copyOfRange(pcm, pos, pos + n);
+                        call(speech, "append", frame, n);
+                        if (guard != null) call(speech, "extendVoice", call(guard, "append", frame, n));
                         if (pending != null && !(boolean) call(pending, "current", speech)) {
                             call(pending, "discard");
                             pending = null;
@@ -189,7 +197,7 @@ public final class VoiceTrials extends Instrumentation {
                         if (pending == null && (boolean) call(speech, "canDecode"))
                             pending = create("CommandDecoders$Attempt", ctx, speech);
                         long wait = start + (pos + n) / 16 - SystemClock.elapsedRealtime();
-                        if (wait > 0) Thread.sleep(wait);
+                        if (wait > 0 && !commandProfile()) Thread.sleep(wait);
                         if ((boolean) call(speech, "ended")) {
                             complete = true;
                             break;
@@ -214,6 +222,7 @@ public final class VoiceTrials extends Instrumentation {
                             "abbreviated", abbreviated, "review", review.get(), "empty", words.isEmpty(),
                             "end_ms", endpoint - start - last / 16, "wait_ms", end - endpoint);
                 } finally {
+                    if (guard != null) call(guard, "close");
                     if (pending != null) call(pending, "discard");
                     call(speech, "reset");
                 }

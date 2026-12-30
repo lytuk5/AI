@@ -1,4 +1,4 @@
-# Kiểm tra giọng nói Jovi Beta 25 và 3.0
+# Kiểm tra giọng nói Jovi 4.0 beta, Beta 25 và 3.0
 
 Chạy bằng Python 3.12 tại D:\AI\AI-main. Bộ thử dùng Android SDK 36 trong D:\AndroidDev cùng các mẫu PCM tổng hợp cục bộ ở work\qa13\e2e13, work\qa13\probeE và work\combo14. Các mẫu nằm ngoài Git. Trình chạy kiểm tra SHA-256 của từng nhóm và bảng câu gốc trước khi đóng gói.
 
@@ -47,3 +47,13 @@ Mặc định clean dùng âm thanh gốc. low giảm biên độ còn một ph�
 reply_ms tính từ khối cuối có RMS ít nhất 120 đến lúc quan sát thấy loại câu trả lời trong khung. Chu kỳ quan sát khoảng 110 ms. within_2s đếm số câu khớp trong 2 giây và within_2s_pass yêu cầu mọi câu được hỗ trợ đạt mốc đó. Thời gian nhóm commands chỉ đo khâu nhận dạng. Các phép đo không xác minh từng giá trị hiển thị, thời gian đọc thành tiếng, hoạt động sau khi buộc dừng ứng dụng, màn hình khóa hoặc mức tiêu hao pin.
 
 Mã thoát 0 nghĩa là đạt ngưỡng hồi quy của các nhóm đã chạy. Mốc 2 giây và độ chính xác nguyên văn được báo riêng. Mã 2 báo ít nhất một nhóm dưới ngưỡng. Mã 1 báo lỗi cấu hình hoặc chưa hoàn tất. Nếu phiên bị gián đoạn, kiểm tra gói thử và cấu hình ghi trong báo cáo trước khi chạy lại.
+
+## Bản 4.0.0-beta01
+
+Thêm cờ `--beta4` khi kiểm tra APK debug mã 54. Bộ chạy giữ nguyên hai chế độ cũ. Hồ sơ `commands` trên bản 4 yêu cầu Silero khởi tạo thành công, truyền từng đoạn PCM 40 ms và đo riêng việc chốt câu và bản chép lời sau chuẩn hóa. Đây là âm thanh tổng hợp nạp trực tiếp, không qua mic vật lý. Không suy ra độ trễ thời gian thực từ chế độ chạy nhanh.
+
+    python -B qa\voice25\test_run.py -v
+    python -B qa\voice25\run.py build --beta4 --audio late
+    python -B qa\voice25\run.py commands --beta4 --disposable --audio clean --apk app\build-packages\FullUniversal\Jovi-FullUniversal-debug.apk
+
+Chạy lần lượt với `clean`, `distant` (giọng /110), `fan` (ù 90 Hz từ đầu), `hiss` (xì liên tục) và `late` (ù 90 Hz từ giây 0,5). Đọc số dòng `complete`, `exact`, `abbreviated` và danh sách `missed`. Không tính câu ngắn hơn là đúng nguyên văn. Cờ `pass` là quy tắc hồi quy cũ, có thể nghiêm hơn từng ngưỡng 4.0. Không dùng riêng cờ này để kết luận nghiệm thu.

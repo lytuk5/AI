@@ -13,7 +13,7 @@ def downloads = [
      'https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/onnxruntime/cpu_and_mobile/cpu-int4-kld-block-128/tokenizer.json',
      '979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8'],
 ]
-def lite = providers.gradleProperty('joviLite').getOrElse('false').toBoolean()
+def lite = ['joviLite', 'joviMini'].any { providers.gradleProperty(it).getOrElse('false').toBoolean() }
 if (lite) downloads = downloads.findAll { it[0] != 'assets/qwen3/model.onnx' }
 def localDir = providers.provider { layout.projectDirectory.dir('build/local-ai') }
 def prepare = tasks.register('prepareLocalAi') {

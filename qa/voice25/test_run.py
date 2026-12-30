@@ -37,6 +37,19 @@ class Regression(unittest.TestCase):
     def setUpClass(cls):
         run.OUT.mkdir(parents=True, exist_ok=True)
 
+    def test_version4_guard(self):
+        for code, version, flags, ok in (
+                (54, "4.0.0-beta01", " DEBUGGABLE", True), (53, "3.0.0", "", False),
+                (54, "4.0.0-beta01", "", False), (52, "3.0.0-beta.25", " DEBUGGABLE", False)):
+            package = f"versionCode={code} versionName={version}{flags}"
+            with self.subTest(code=code, flags=flags), patch.object(run, "adb", return_value="JoviQA29Dec\nOK"), \
+                    patch.object(run, "shell", side_effect=["1", "1", "36", "0", "x86_64", package, ""]):
+                if ok:
+                    run.guard(beta4=True)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        run.guard(beta4=True)
+
     def test_guards(self):
         with patch.object(run, "adb", return_value="OtherAVD\nOK"), patch.object(run, "shell") as shell:
             with self.assertRaises(RuntimeError):

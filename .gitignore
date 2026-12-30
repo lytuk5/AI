@@ -20,6 +20,7 @@ app/build-lite-arm64/
 app/build-lite-universal/
 app/build-full-arm64/
 app/build-packages/
+app/build-mini-*/
 *.lineage
 *.dpapi
 *.idsig

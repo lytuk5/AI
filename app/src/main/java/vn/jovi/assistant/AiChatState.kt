@@ -56,28 +56,39 @@ internal class AiChatState(app: Application) : AndroidViewModel(app) {
         val remember = useContext
         val context = history
         val owner = session
+        val profile = pack.active
         pending = question
         draft = ""
         error = null
         partial = ""
         job = viewModelScope.launch {
             try {
-                val notice = withContext(Dispatchers.Default) {
-                    QuickAnswer.reply(question, vi) ?: AiPrompt.capabilityReply(question, vi, assistant)
+                val decision = withContext(Dispatchers.Default) {
+                    ChatRouter.route(question, vi, assistant, context, remember)
                 }
-                val answer = if (notice != null) AiExchange(question, notice) else withTimeout(180_000L) {
+                val notice = decision.text
+                val passage = if (notice == null) withContext(Dispatchers.Default) {
+                    val prior = if (remember && AiPrompt.contextAllowed(question))
+                        context.takeLastWhile { it.useAsContext || it.skipForContext }.lastOrNull { it.useAsContext }?.answer
+                    else null
+                    OfflineReference.retrieve(question, prior, vi)
+                } else null
+                val canGenerate = LocalLanguageModel.deviceSupported() &&
+                        (profile.bundled(BuildConfig.LITE) || pack.installed)
+                val local = notice ?: passage?.takeUnless { canGenerate }
+                val answer = if (local != null) AiExchange(question, local) else withTimeout(180_000L) {
                     streamReply({ if (id == sequence) partial = it }) { update ->
-                        LocalLanguageModel.answer(getApplication(), owner, context, question, vi, remember, update)
+                        LocalLanguageModel.answer(getApplication(), owner, context, question, vi, remember, profile, update)
                     }
                 }
                 if (id == sequence) {
                     // Keep device limitations out of generative prompts.
                     val next = withContext(Dispatchers.Default) {
-                        AiPrompt.record(context, answer, remember && notice == null)
+                        decision.record(context, if (local == null) OfflineReference.present(answer, passage, vi) else answer, remember)
                     }
                     if (id == sequence) {
                         history = next
-                        if (notice == null) pack.ready()
+                        if (local == null) pack.ready()
                     }
                 }
             } catch (_: TimeoutCancellationException) {

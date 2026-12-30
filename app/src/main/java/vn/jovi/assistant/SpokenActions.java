@@ -6,13 +6,13 @@ import java.util.regex.Pattern;
 final class SpokenActions {
     private SpokenActions() {}
 
-    static final String ME = "(?:toi|minh|tao|to|tui|em|anh|chi)";
+    static final String ME = "(?:toi|minh|tao|to|tui|em|anh|chi|tau|con)";
     static final String HELP = "(?:cho|giup|ho|dum|gium) " + ME;
     static final String PREFIX = "(?:oi[, ]+)?(?:(?:ban|cau)(?: oi)?[, ]+)?"
             + "(?:(?:hay|vui long|lam on|co the|" + ME + " muon|" + HELP + ")[, ]+)?";
     // Standalone "a" and "nho" can also be part of app names like Camera A or Máy tính nhỏ.
     static final String SUFFIX = "(?:,? " + HELP + ")?(?:,? (?:di|voi|duoc khong|duoc hong)(?: a)?)?"
-            + "(?:,? (?:nha|nhe))?";
+            + "(?:,? (?:nha|nhe|hen|nghen|nghe nhe|nha hen))?";
     private static final Pattern ACTION = Pattern.compile(PREFIX
             + "(dat(?: hen gio| bao thuc)?|hen gio|hen bao thuc|bao thuc|dem nguoc|danh thuc " + ME
             + "|bat|tat|mo|vao|tang|giam|ha|van|chinh|de|kiem tra|xem|tam dung|tiep tuc|chuyen|nho|to|lon|cho|lam)"
@@ -20,12 +20,12 @@ final class SpokenActions {
     private static final Pattern TORCH = Pattern.compile("(?:cai )?(?:den (?:pin|flash)|flash)(?: len)?");
     private static final String SOUND = "(?:tieng(?: nhac| loa| video)?|am luong(?: nhac)?|nhac|am thanh)";
     private static final String SCREEN = "man hinh(?: may| dien thoai)?";
-    private static final String SMALL_STEP = "(?: (?:mot |1 )?(?:xiu|chut|ti|it|nac))?";
+    private static final String SMALL_STEP = "(?: (?:mot |1 )?(?:xiu|chut|ti|it|nac|teo|chut xiu|ti xiu|chut xi|ti ti))?";
     private static final Pattern VOLUME_UP = Pattern.compile(
-            "(?:tang " + SOUND + "(?: len)?|van (?:to|lon) " + SOUND + "(?: len)?"
+            "(?:tang " + SOUND + "(?: len)?|(?:van|chinh) (?:to|lon) " + SOUND + "(?: len)?"
             + "|(?:to|lon) tieng(?: nhac)? (?:len|hon)|(?:chinh|van|cho) " + SOUND + " (?:to|lon) (?:len|hon))" + SMALL_STEP);
     private static final Pattern VOLUME_DOWN = Pattern.compile(
-            "(?:(?:ha|giam) " + SOUND + "(?: xuong| bot)?|van nho " + SOUND + "(?: lai| xuong)?"
+            "(?:(?:ha|giam) " + SOUND + "(?: xuong| bot)?|(?:van|chinh) (?:nho|be) " + SOUND + "(?: lai| xuong)?"
             + "|nho tieng(?: nhac)? (?:lai|xuong|di|hon)|(?:chinh|van|cho) " + SOUND + " nho (?:lai|xuong|hon|di))" + SMALL_STEP);
     private static final Pattern BRIGHTNESS = Pattern.compile(
             "(tang|ha|giam) (?:do )?sang(?: man hinh)?(?: (len|xuong))?" + SMALL_STEP);

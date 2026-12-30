@@ -1,6 +1,25 @@
-# Đội phát triển Jovi gồm 15 trợ lý trong Codex
+# Đội phát triển Jovi gồm 18 trợ lý trong Codex
 
 Mở thư mục gốc chứa `settings.gradle` và `.codex` trong Codex. Khi dự án được tin cậy, bắt đầu một phiên mới. Gọi tên từng thành viên trong yêu cầu để Codex phân công việc. Các thành viên này hỗ trợ phát triển và kiểm thử mã nguồn. Chúng không chạy trên điện thoại sau khi cài APK.
+
+## Tám nhóm phụ trách Jovi 4.0
+
+Các nhóm dùng chung những trợ lý chuyên môn sẵn có. Điều phối và phản biện độc lập tách riêng. Các cấu hình này chỉ phục vụ phát triển trong Codex.
+
+| Nhóm | Trợ lý chính | Việc cần bàn giao |
+| --- | --- | --- |
+| 01 · Kiến trúc | [jovi_architecture](agents/jovi_architecture.toml) | Luồng dữ liệu, chủ sở hữu mic, quyền thực thi và trình tự tích hợp |
+| 02 · Âm thanh | [jovi_acoustics](agents/jovi_acoustics.toml) | Độ ồn, đoạn ngừng, chốt câu và trường hợp bỏ sót |
+| 03 · Nhận diện | [jovi_voice](agents/jovi_voice.toml) và jovi_vietnamese | Lời chép, đổi ý, đối chiếu và xác nhận |
+| 04 · Trí tuệ | [jovi_local_ai](agents/jovi_local_ai.toml) và jovi_research | So sánh mô hình, kho trích dẫn và tính toán |
+| 05 · Hội thoại | [jovi_dialogue](agents/jovi_dialogue.toml) và jovi_privacy | Hỏi tiếp, tắt ngữ cảnh và xóa phiên |
+| 06 · Android | [jovi_android](agents/jovi_android.toml) và jovi_performance | APK, RAM, mic và kiểm tra điện thoại |
+| 07 · Kiểm thử | [jovi_qa](agents/jovi_qa.toml) và jovi_device | Hồi quy và mô phỏng thao tác có rủi ro |
+| 08 · Phản biện | [jovi_reviewer](agents/jovi_reviewer.toml) và jovi_mobile_ux | Thử độc lập, đối chiếu tiêu chí và nêu giới hạn |
+
+Sau mỗi nhóm thay đổi, nhóm 07 chạy lại các bài bị ảnh hưởng. Nhóm 08 kiểm tra độc lập các tuyên bố trước khi nhóm 01 tổng hợp kết quả. Báo rõ các phép đo chưa có trên thiết bị thật.
+
+## Các trợ lý chuyên môn
 
 | Thành viên | Phạm vi |
 | --- | --- |

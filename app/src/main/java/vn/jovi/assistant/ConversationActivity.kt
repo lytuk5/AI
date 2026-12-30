@@ -178,6 +178,10 @@ class ConversationActivity : ComponentActivity() {
     private fun listen() {
         consent = false
         if (!active || !WakeService.canHearCommand(this) || mic != null) return
+        if (!VoicePack.selected(this).available(this)) {
+            state.warning = getString(R.string.mini_pack_required)
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.RECORD_AUDIO)
             return

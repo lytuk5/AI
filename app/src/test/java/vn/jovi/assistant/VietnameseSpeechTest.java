@@ -165,4 +165,68 @@ public class VietnameseSpeechTest {
         assertFalse(turn.canDecode());
         assertEquals(0, turn.revision());
     }
+
+    private static short[] noisyRoom(double hz, double amplitude, int wordStart, int wordEnd) {
+        var data = new short[4 * VietnameseSpeech.RATE];
+        var random = new java.util.Random(131);
+        for (int i = 0; i < data.length; i++) {
+            double speech = (i >= wordStart && i < wordEnd) ? 1000 * Math.sin(i * .31) : 0;
+            data[i] = (short) Math.round(speech + random.nextInt(27) - 13
+                    + amplitude * Math.sin(i * hz * 2 * Math.PI / VietnameseSpeech.RATE));
+        }
+        return data;
+    }
+
+    @Test public void humAloneIsNotSpeechAndFilteringDoesNotDependOnReadSize() {
+        var turn = new VietnameseSpeech();
+        for (int hz : new int[]{50, 60, 80, 90, 100}) {
+            var background = noisyRoom(hz, 730, 0, 0);
+            turn.append(background, background.length);
+            assertFalse("hum " + hz, turn.hasSpeech());
+            assertFalse(turn.canDecode());
+            turn.reset();
+            var words = noisyRoom(hz, 730, 12800, 29200);
+            var original = words.clone();
+            turn.append(words, words.length);
+            assertTrue("utterance " + hz, turn.ended());
+            assertArrayEquals(original, words);
+            var expected = turn.waveform();
+            turn.reset();
+            for (int i = 0; i < words.length; i += 433) {
+                var part = Arrays.copyOfRange(words, i, Math.min(i + 433, words.length));
+                turn.append(part, part.length);
+            }
+            assertTrue(turn.ended());
+            assertArrayEquals(expected, turn.waveform(), 0);
+            turn.reset();
+        }
+    }
+
+    @Test public void quietAudioCanBeDecodedAndRevisedWithoutClippingOrAlteringTheSource() {
+        var turn = new VietnameseSpeech();
+        var noise = noisyRoom(0, 0, 0, 0);
+        turn.append(noise, 56 * 160); // align to the 10 ms frame for exact offsets
+        assertFalse(turn.hasSpeech());
+        short[] word = new short[4800];
+        Arrays.fill(word, (short) 53);
+        turn.append(word, word.length);
+        turn.append(noise, 12000);
+        assertTrue(turn.canDecode());
+        assertFalse(turn.ended());
+        int preview = turn.revision();
+        short[] copy = turn.checkAudio();
+        assertTrue(copy[4000] > 53);
+        assertEquals(copy[4000] / 32768f, turn.waveform()[1200], 0f);
+        assertEquals(53, word[0]);
+        word[48] = Short.MIN_VALUE;
+        turn.append(word, word.length);
+        assertTrue(turn.revision() > preview);
+        assertFalse(turn.canDecode());
+        turn.append(noise, 28000);
+        assertTrue(turn.ended());
+        assertEquals(-1f, turn.waveform()[1120 + 4800 + 12000 + 48], 0f);
+        turn.reset();
+        turn.append(noise, noise.length);
+        assertFalse(turn.hasSpeech());
+    }
 }

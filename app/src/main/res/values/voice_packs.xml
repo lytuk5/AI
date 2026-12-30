@@ -8,4 +8,7 @@
     <string name="app_review_open">Open %1$s?</string>
     <string name="app_choose_match">Which app? Type or say its number.</string>
     <string name="app_more_detail">Too many matches. Please use a more specific name.</string>
+    <string name="mini_pack_info">Mini uses a separate ZIP for each language. Android voice input may use the network. Playback uses the installed Android voice.</string>
+    <string name="mini_pack_required">Import the matching pack under Settings → Offline speech packs.</string>
+    <string name="mini_manage">Offline speech packs</string>
 </resources>

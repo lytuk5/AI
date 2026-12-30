@@ -1,4 +1,20 @@
-# Jovi 3.0.0 cho Android
+# Jovi cho Android
+
+[Tải Jovi 4.0.0-beta02 cho Android](https://github.com/lytuk5/AI/releases/tag/v4.0.0-beta02) · [Mini ARM64 · 49,9 MB](https://github.com/lytuk5/AI/releases/download/v4.0.0-beta02/Jovi-4.0.0-beta02-MiniArm64.apk) · [Gói tiếng Việt · 91,7 MB](https://github.com/lytuk5/AI/releases/download/v4.0.0-beta02/Jovi-Voice-vi-v1.zip)
+
+## Bản thử 4.0.0-beta02 · mã 55
+
+**Android 10 trở lên.** Chọn **Mini ARM64** để giảm tối đa dung lượng cài ban đầu trên điện thoại ARM64. Mở Jovi để gõ lệnh. Để nói tiếng Việt, chạm mic, chọn **Nạp gói Tiếng Việt** rồi chọn tệp **Jovi-Voice-vi-v1.zip** còn nguyên dạng nén. Bản Lite đã có tiếng Việt và tiếng Anh. Bản Full có thêm Qwen3 0.6B. Xem [dung lượng, cách cài và lệnh dựng](DUNG-LUONG-4.0-beta02.md).
+
+Các APK beta02 dùng khóa thử nghiệm. Android chỉ cho cập nhật trực tiếp khi chữ ký tương thích. Hãy sao lưu dữ liệu cần giữ trước khi đổi bản. Thông tin và liên kết của bản 3.0.0 phía dưới chỉ áp dụng cho bản công khai cũ.
+
+## Lưu trữ bản thử 4.0.0-beta01
+
+Mã 54, Android 10 trở lên. Đọc [hướng dẫn thử và báo cáo](BAO-CAO-4.0-beta01.md) trước khi cài. Bản Full có sẵn Qwen3 0.6B. Để dùng 1.7B hoặc 4B, mở **Trò chuyện AI trên máy → Quản lý mô hình AI → chọn kích cỡ → Chọn tệp**. Chat tự do cần Android ARM64 hoặc x86-64. Bản Lite vẫn dùng được bộ tính và các câu hỏi có dữ kiện trong kho khi chưa nhập mô hình.
+
+Các APK debug dùng cùng mã gói với bản công khai và có thể khác chữ ký. Ưu tiên máy thử riêng. Các liên kết dưới đây dành cho bản ổn định cũ.
+
+## Bản công khai 3.0.0
 
 Phiên bản **3.0.0** · mã **53** · Android 10 trở lên · gói **vn.jovi.assistant**
 

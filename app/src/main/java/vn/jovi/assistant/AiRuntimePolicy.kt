@@ -43,14 +43,15 @@ internal object AiRuntimePolicy {
         else -> AiBudget.NORMAL
     }
 
-    fun canRun(lowMemory: Boolean, available: Long, threshold: Long, cold: Boolean): Boolean {
+    fun canRun(lowMemory: Boolean, available: Long, threshold: Long, cold: Boolean,
+               profile: QwenProfile = QwenProfile.SMALL): Boolean {
         if (lowMemory) return false
         // A missing ActivityManager gives no usable estimate.
-        if (available == 0L && threshold == 0L) return true
+        if (available == 0L && threshold == 0L) return profile == QwenProfile.SMALL
         if (available <= threshold) return false
-        // Don't start copying/verifying 500 MiB of weights when loading them
+        // Don't start copying/verifying the selected weights when loading them
         // would eat into the system reserve. Warm weights are already resident.
-        return !cold || available - threshold >= ModelPack.BYTES
+        return !cold || available - threshold >= profile.coldBytes
     }
 
     fun idleMillis(lowMemory: Boolean, lowRam: Boolean, available: Long, threshold: Long,

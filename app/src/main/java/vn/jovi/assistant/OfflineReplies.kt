@@ -40,6 +40,14 @@ internal object OfflineReplies {
         val app = launch.matchEntire(request)?.groupValues?.get(1)
         if (app != null && (app in otherApps || app.startsWith("ung dung ") ||
                 app.startsWith("app ") || app.startsWith("application ") || AppNames.alias(app).isNotEmpty())) return true
+        // Reuse Home's whole-phrase grammar without ever calling the dispatcher.
+        when (DeviceInput.parse(raw)?.kind()) {
+            null, DeviceInput.Kind.VOLUME_READ, DeviceInput.Kind.BATTERY,
+            DeviceInput.Kind.INVALID_DESTINATION, DeviceInput.Kind.INVALID_BRIGHTNESS,
+            DeviceInput.Kind.INVALID_VOLUME -> Unit
+            else -> return true
+        }
+        if (Regex("""^(?:(?:toi|minh|tui|to|em) (?:muon|can) )?(?:(?:van|chinh) (?:nho|lon|to|be)(?: lai)? (?:am luong|loa)|(?:giam|tang|tat|bat|chinh|ha) (?:am luong|tieng|che do (?:im lang|rung|khong lam phien)|bluetooth|den pin|wi[ -]?fi)|(?:turn|switch) (?:the )?(?:volume|sound) (?:up|down|off|on))\b""").containsMatchIn(request)) return true
         if (action.containsMatchIn(request) || remind.containsMatchIn(raw)) return true
         return dial.matches(raw) && !notContact.containsMatchIn(request)
     }
@@ -49,7 +57,7 @@ internal object OfflineReplies {
     )
     // Reuse Home's bilingual weather parser, narrowing it to forecast questions in chat.
     private val forecast = Regex(
-        """^(?:(?:du bao )?thoi tiet|weather|forecast (?:in|for)|nhiet do (?:o|tai)|temperature in)\b"""
+        """^(?:du bao mua|(?:du bao )?thoi tiet|weather|forecast (?:in|for)|nhiet do (?:o|tai)|temperature in)\b"""
         + """|\b(?:troi (?:co )?mua|co mua (?:o|tai|khong)|may do|bao nhieu do|will it rain|is it raining"""
         + """|the weather|the temperature in|weather forecast|chance of rain|how (?:hot|cold) is it)\b"""
     )
@@ -57,7 +65,7 @@ internal object OfflineReplies {
         """\b(?:anh huong|khac|hoat dong|trong van hoc|trung binh|affects?|measured|average|balloons?|idiom)\b"""
     )
     private val liveTopic = Regex(
-        """\b(?:gia vang|ty gia|gia (?:usd|bitcoin|xang|dau|co phieu)|tin tuc|tin moi|ket qua xo so|news|exchange rates?|(?:gold|bitcoin|stock|oil) prices?|price of (?:gold|bitcoin|oil))\b"""
+        """\b(?:gia vang|ty gia|ty so tran|ket qua tran|doi nao (?:se |da )?thang|(?:ai|doi nao) (?:vo dich|ghi ban)|who (?:won|wins)|live score|match score|gia (?:usd|bitcoin|xang|dau|co phieu)|tin tuc|tin moi|ket qua xo so|news|exchange rates?|(?:gold|bitcoin|stock|oil) prices?|price of (?:gold|bitcoin|oil))\b"""
     )
 
     fun reply(question: String, vi: Boolean, now: LocalDateTime = LocalDateTime.now(),
@@ -109,7 +117,8 @@ internal object OfflineReplies {
             "Chat AI ngoại tuyến không có dữ liệu mới nhất. Hãy kiểm tra nguồn có ghi thời điểm cập nhật."
         else "Offline chat has no live updates. Check a source that shows when it was updated."
         if ((current || forecast.containsMatchIn(request)) && !aboutWeather.containsMatchIn(request)
-                && WebSummary.weather(raw)) return if (vi)
+                && !Regex("""\b(?:dong bang|nong chay|do soi|nuoc soi|hoa hoi|do c cua nuoc|soi o|ap suat khi quyen)\b""").containsMatchIn(request)
+                && (WebSummary.weather(raw) || request.startsWith("du bao mua "))) return if (vi)
             "Chat AI ngoại tuyến không có dự báo mới. Bạn có thể hỏi thời tiết trên Trang chủ khi đã bật tra cứu mạng."
         else "Offline chat has no live forecast. You can ask about the weather on Home with online search enabled."
         return null

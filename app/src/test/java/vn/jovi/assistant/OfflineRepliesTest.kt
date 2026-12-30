@@ -77,4 +77,16 @@ class OfflineRepliesTest {
         assertTrue(OfflineReplies.reply("What time is it?", false, after)!!.contains("00:00"))
         assertTrue(OfflineReplies.reply("What day is it today?", false, after)!!.contains("1 March 2028"))
     }
+
+    @Test fun deviceControlsStayOutOfTheGeneratorButDiscussionsPassThrough() {
+        for (q in listOf("Tăng âm lượng lên 50%", "Giảm độ sáng xuống 30%", "Tạm dừng nhạc",
+                "Tăng âm lượng", "Volume down", "Next track", "Jovi ơi, tăng âm lượng giúp mình")) {
+            assertTrue(q, AiPrompt.capabilityReply(q, true)?.contains("chưa thực hiện") == true)
+        }
+        for (q in listOf("Cách tăng âm lượng lên 50%", "Tại sao độ sáng thay đổi?",
+                "Viết chương trình tạm dừng nhạc", "Explain volume down")) {
+            assertNull(q, AiPrompt.capabilityReply(q, true))
+        }
+        assertTrue(AiPrompt.capabilityReply("Tỷ số trận Việt Nam hôm nay?", true)!!.contains("dữ liệu"))
+    }
 }

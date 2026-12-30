@@ -25,7 +25,29 @@ final class SpeechModel {
                                        BooleanSupplier active) throws IOException, InterruptedException {
         File folder = new File(context.getNoBackupFilesDir(), cache).getCanonicalFile();
         synchronized (EXTRACTION_LOCKS.computeIfAbsent(folder, ignored -> new Object())) {
+            if (BuildConfig.MINI) {
+                File model = new File(folder, modelName);
+                if (!active.getAsBoolean()) throw new InterruptedException();
+                if (!new File(folder, "ready").isFile() || !complete(model))
+                    throw new IOException("Missing speech pack");
+                return model;
+            }
             return extract(folder, modelName, () -> context.getAssets().open(asset), active);
+        }
+    }
+
+    static void install(Context context, VoicePack pack, java.io.InputStream stream, BooleanSupplier active)
+            throws IOException {
+        File base = context.getNoBackupFilesDir().getCanonicalFile();
+        File dir = new File(base, pack.cache).getCanonicalFile();
+        if (!base.equals(dir.getParentFile()) || !dir.getName().equals(pack.cache)) throw new IOException();
+        synchronized (EXTRACTION_LOCKS.computeIfAbsent(dir, ignored -> new Object())) {
+            if (WakeService.enabled() || WakeService.offlineInUse() || VoiceInput.inUse()) throw new IOException();
+            VoiceArchive.recover(dir);
+            VoiceArchive archive = new VoiceArchive(context.getAssets().open(VoiceArchive.INDEX),
+                    pack == VoicePack.VI ? "vi" : "en");
+            archive.install(dir, stream, new android.os.StatFs(base.getPath()).getAvailableBytes(),
+                    () -> active.getAsBoolean() && !WakeService.enabled() && !WakeService.offlineInUse());
         }
     }
 
@@ -35,11 +57,9 @@ final class SpeechModel {
         if (!base.equals(dir.getParentFile()) || !dir.getName().equals(pack.cache)) throw new IOException();
         synchronized (EXTRACTION_LOCKS.computeIfAbsent(dir, ignored -> new Object())) {
             if (WakeService.enabled() || WakeService.offlineInUse()) throw new IOException();
+            VoiceArchive.recover(dir);
             Files.deleteIfExists(new File(dir, "ready").toPath());
-            try (var files = Files.walk(dir.toPath())) {
-                var paths = files.sorted(java.util.Comparator.reverseOrder()).iterator();
-                while (paths.hasNext()) Files.deleteIfExists(paths.next());
-            }
+            VoiceArchive.deleteTree(dir);
         }
     }
 

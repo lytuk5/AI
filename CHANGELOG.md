@@ -1,5 +1,21 @@
 # Bản vá Jovi
 
+## 4.0.0-beta02 · mã 55
+
+- Thêm Mini cho ARM64 và nhiều kiến trúc. Người dùng tự chọn gói giọng nói và mô hình AI cần lưu.
+- Thu gọn mã và tài nguyên với R8, bỏ ký hiệu gỡ lỗi khỏi thư viện native, giữ lại giao diện JNI và tách thư mục dựng từng bản.
+- Kiểm tra từng tệp giọng nói theo kích thước và SHA-256 trước khi chuyển sang sử dụng. Có thể gỡ từng ngôn ngữ trong Cài đặt.
+- Giữ Lite và Full cho thiết bị cần dùng giọng nói ngay sau khi cài. Xem [kết quả đo](DUNG-LUONG-4.0-beta02.md).
+
+## 4.0.0-beta01 · mã 54
+
+Bản thử nghiệm cục bộ. Xem [kết quả và giới hạn](BAO-CAO-4.0-beta01.md).
+
+- Mic theo dõi nền ù, điều chỉnh độ nhạy và dùng Silero VAD để giữ câu khi người dùng nói tiếp. Zipformer chép lệnh và Vosk hỗ trợ kiểm tra. Đổi ý khi mở ứng dụng cần xác nhận lại.
+- Chat có bộ tính số tiếng Việt, kho kiến thức ngoại tuyến kèm nguồn và hỏi tiếp trong phiên. Có thể tắt ngữ cảnh hoặc xóa bằng Chat mới.
+- Bản Full có Qwen3 0.6B. Lite cho phép nạp riêng. Cả hai có thể dùng 1.7B hoặc 4B khi phù hợp với thiết bị 64 bit.
+- APK ký thử nghiệm. Bản 3.0.0 công khai dùng chữ ký khác. Không gỡ bản đang dùng để cài thử nếu còn dữ liệu quan trọng.
+
 ## 3.0.0 · mã 53
 
 Bản phát hành dùng chữ ký APK v3. Lần nâng cấp thử đầu tiên bị Android từ chối vì xung đột quyền nội bộ của AndroidX. Chuỗi chuyển khóa ký đã được chỉnh để Android nhận ra quyền từ Beta. Khóa cũ không được phép ký bản cập nhật thay thế 3.0.0. Đã nâng cấp từ Lite Beta 25 lên Lite 3.0.0 trên Android 16. Tên trợ lý Luna vẫn hiển thị sau khi nâng cấp. Tra cứu mạng và lưu lịch sử vẫn tắt. Android có thể từ chối nâng cấp từ bản được ký bằng khóa khác.

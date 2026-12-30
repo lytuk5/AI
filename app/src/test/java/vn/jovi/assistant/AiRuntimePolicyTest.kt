@@ -136,4 +136,20 @@ class AiRuntimePolicyTest {
             }
         }
     }
+
+    @Test fun aLocalCalculationSkipsItsTextButRespectsAllPrivacyBoundaries() {
+        val prior = listOf(earlier)
+        val math = AiExchange("125 × 8", "125 × 8 = 1000")
+        val next = AiPrompt.recordCalculation(prior, math, true)
+        assertTrue("Miso" in prompt(next))
+        assertFalse("125" in prompt(next) || "1000" in prompt(next))
+        assertEquals(math.answer, next.last().answer)
+        for (history in listOf(AiPrompt.forgetContext(next),
+                AiPrompt.recordCalculation(prior, math, false),
+                AiPrompt.recordCalculation(prior, math.copy(question = "OTP 123456"), true),
+                AiPrompt.recordCalculation(prior, math.copy(answer = "My PIN is 4123"), true),
+                AiPrompt.recordCalculation(AiPrompt.record(prior, AiExchange("Mở Zalo","Go home"), false), math, true))) {
+            assertFalse("Miso" in prompt(AiPrompt.recordCalculation(history, math, true)))
+        }
+    }
 }

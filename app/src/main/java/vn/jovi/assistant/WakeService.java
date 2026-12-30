@@ -167,6 +167,11 @@ public final class WakeService extends Service {
                 && notificationsAllowed(context);
     }
 
+    static boolean packsAvailable(Context context) {
+        if (!BuildConfig.MINI) return true;
+        return VoicePack.selected(context).available(context) && WakeAlias.current(context).pack().available(context);
+    }
+
     private boolean authorized() {
         return PolicyConsent.accepted(this) && requested(this) && hasAccess(this);
     }
@@ -235,6 +240,10 @@ public final class WakeService extends Service {
     private void refreshAlias() {
         WakeAlias next = WakeAlias.current(this);
         if (next.sameAs(activeAlias)) return;
+        if (running && !packsAvailable(this)) {
+            stopListening();
+            return;
+        }
         activeAlias = next;
         clearResponse();
         signalListener();
@@ -253,7 +262,11 @@ public final class WakeService extends Service {
     // Screen-off consent covers the local wake phrase only, never a spoken command.
     static boolean canHearCommand(Context context) {
         WakeService service = current;
-        if (service != null && service.running && service.privacyBlocked()) return false;
+        return (service == null || !service.running || !service.privacyBlocked()) && canUseText(context);
+    }
+
+    // A call or a muted input blocks speech, but should never discard a typed draft.
+    static boolean canUseText(Context context) {
         if (!PolicyConsent.accepted(context)) return false;
         PowerManager power = context.getSystemService(PowerManager.class);
         KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
@@ -420,7 +433,7 @@ public final class WakeService extends Service {
             return START_NOT_STICKY;
         }
         // A null intent is a system restart. Never treat a restart as fresh consent.
-        if (!authorized()) {
+        if (!authorized() || !packsAvailable(this)) {
             stopListening();
             return START_NOT_STICKY;
         }

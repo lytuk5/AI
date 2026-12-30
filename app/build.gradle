@@ -4,11 +4,13 @@ plugins { id 'com.android.application' version '9.2.1'
 
 // Keep each APK's incremental packager outputs isolated. A full-to-lite rebuild
 // could otherwise leave a model-sized gap in the APK after the asset is removed.
-def liteBuild = providers.gradleProperty('joviLite').getOrElse('false').toBoolean()
+def miniBuild = providers.gradleProperty('joviMini').getOrElse('false').toBoolean()
+def liteBuild = miniBuild || providers.gradleProperty('joviLite').getOrElse('false').toBoolean()
 def onlyArm = providers.gradleProperty('joviArm64').getOrElse('false').toBoolean()
+def family = miniBuild ? 'Mini' : (liteBuild ? 'Lite' : 'Full')
 if (liteBuild || onlyArm) {
     layout.buildDirectory.set(layout.projectDirectory.dir('build-' +
-            (liteBuild ? 'lite' : 'full') + (onlyArm ? '-arm64' : '-universal')))
+            family.toLowerCase(java.util.Locale.ROOT) + (onlyArm ? '-arm64' : '-universal')))
 }
 
 def aiEndpoint = providers.gradleProperty('joviAiEndpoint')
@@ -31,6 +33,17 @@ if (aiEndpoint) {
 }
 android {
     namespace 'vn.jovi.assistant'
+    // The Android plugin uses the NDK strip tool to remove symbols from prebuilt JNI libraries.
+    def externalNdk = providers.gradleProperty('joviNdkPath').orNull
+    if (externalNdk) ndkPath = externalNdk
+    else ndkVersion = '28.2.13676358'
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -40,8 +53,9 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 53
-        versionName '3.0.0'
+        versionCode 55
+        versionName '4.0.0-beta02'
+        buildConfigField 'boolean', 'MINI', miniBuild.toString()
         buildConfigField 'boolean', 'LITE', liteBuild.toString()
         if (onlyArm) {
             ndk { abiFilters.add('arm64-v8a') }
@@ -155,18 +169,18 @@ def prepareModel = { String taskName, String asset, String model, String expecte
     }
 }
 
-android.sourceSets.main.assets.srcDir(wakeModelDir.get().asFile)
+if (!miniBuild) android.sourceSets.main.assets.srcDir(wakeModelDir.get().asFile)
 def prepareWakeModel = prepareModel('prepareWakeModel', 'wake-model.zip', 'vosk-model-small-en-us-0.15',
         '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498')
 def prepareVietnameseModel = prepareModel('prepareVietnameseModel', 'voice-vi-model.zip', 'vosk-model-small-vn-0.4',
         'efe5c8494212110471a79befc48c79da679e5b1fc52a4ffb500222ff86d622e5')
-tasks.named('preBuild').configure { dependsOn(prepareWakeModel, prepareVietnameseModel) }
+if (!miniBuild) tasks.named('preBuild').configure { dependsOn(prepareWakeModel, prepareVietnameseModel) }
 
 apply from: 'local-model.gradle'
 
 // Android Gradle Plugin can prune the previous packageDebug output when
 // switching flags. Give each stable copy a distinct task identity and path.
-def packageFamily = (liteBuild ? 'Lite' : 'Full') + (onlyArm ? 'Arm64' : 'Universal')
+def packageFamily = family + (onlyArm ? 'Arm64' : 'Universal')
 def archiveJovi = tasks.register("archiveJovi" + packageFamily, Copy) {
     dependsOn('packageDebug')
     from(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk'))
@@ -177,4 +191,10 @@ tasks.matching { it.name == 'assembleDebug' }.configureEach {
     dependsOn(archiveJovi)
 }
 
+ext.joviBundleSpeech = !miniBuild
 apply from: 'vietnamese-speech.gradle'
+tasks.register('prepareJoviVoices') {
+    group = 'build'
+    description = 'Prepare the inputs to qa/package_voices.py'
+    dependsOn(prepareWakeModel, prepareVietnameseModel, 'prepareVietnameseSpeech')
+}

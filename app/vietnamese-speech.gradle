@@ -64,7 +64,7 @@ def prepare = tasks.register('prepareVietnameseSpeech') {
     }
 }
 tasks.named('preBuild').configure { dependsOn(prepare) }
-android.sourceSets.main.assets.srcDir(target.dir('assets').asFile)
+if (project.ext.joviBundleSpeech) android.sourceSets.main.assets.srcDir(target.dir('assets').asFile)
 dependencies {
     implementation files(target.file('sherpa.aar').asFile).builtBy(prepare)
 }

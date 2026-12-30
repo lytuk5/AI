@@ -389,6 +389,10 @@ final class WakeAlias {
         var speech = SpeechPace.controls(a, content);
         OfflineVoiceInput[] trial = new OfflineVoiceInput[1];
         test.setOnClickListener(v -> {
+            if (!alias.pack().available(a)) {
+                status.setText(R.string.mini_pack_required);
+                return;
+            }
             if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 status.setText(R.string.permission_hint);
                 return;
