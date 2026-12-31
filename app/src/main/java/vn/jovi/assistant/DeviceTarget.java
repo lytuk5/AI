@@ -23,7 +23,8 @@ record DeviceTarget(String action, String packageName, String className, long in
 
     private static DeviceTarget approved(Context context, String action, ActivityInfo info)
             throws PackageManager.NameNotFoundException {
-        if (!AppPolicy.canLaunch(context, info.packageName)) return unavailable(R.string.app_policy_blocked);
+        int problem = AppPolicy.launchProblem(context, info.packageName);
+        if (problem != 0) return unavailable(problem);
         long installed = context.getPackageManager().getPackageInfo(info.packageName, 0).firstInstallTime;
         return new DeviceTarget(action, info.packageName, info.name, installed, 0);
     }
@@ -74,8 +75,8 @@ record DeviceTarget(String action, String packageName, String className, long in
         if (!available()) return DeviceCommands.Result.failed(context, problem);
         if (!WakeService.canHearCommand(context)) return DeviceCommands.Result.failed(context, R.string.wake_unlock);
         try {
-            if (!AppPolicy.canLaunch(context, packageName))
-                return DeviceCommands.Result.failed(context, R.string.app_policy_blocked);
+            int problem = AppPolicy.launchProblem(context, packageName);
+            if (problem != 0) return DeviceCommands.Result.failed(context, problem);
             Intent intent = new Intent(action).setClassName(packageName, className);
             if (Intent.ACTION_MAIN.equals(action)) intent.addCategory(Intent.CATEGORY_LAUNCHER);
             if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

@@ -11,6 +11,15 @@ import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+
+import static vn.jovi.assistant.WakeIsland.Icon;
+import static vn.jovi.assistant.WakeIsland.Wave;
+import static vn.jovi.assistant.WakeIsland.INK;
+import static vn.jovi.assistant.WakeIsland.SUBTLE;
+import static vn.jovi.assistant.WakeIsland.CYAN;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -53,6 +62,9 @@ final class WakePanel {
     private final PanelFollowUp turns = new PanelFollowUp();
     private final Runnable stopQuestions = () -> endQuestions(R.string.panel_local_ended);
     private TextView phase;
+    private Wave wave, miniWave;
+    private IslandActions quickBar;
+    private TextView miniStatus;
     private TextView localTopics;
     private Button localAction;
     private Button promptReply;
@@ -99,14 +111,9 @@ final class WakePanel {
         close();
 
         Context display = localizedContext();
-        boolean dark = (display.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        int ink = dark ? 0xffeffbff : 0xff112d46;
-        int muted = dark ? 0xffbcd3df : 0xff304c60;
-        int tint = dark ? 0xff183d48 : 0xffdbf3ee;
-        int teal = dark ? 0xff72e5ce : 0xff00675e;
-        int onTeal = dark ? 0xff072936 : 0xffffffff;
-        var card = new LinearLayout(display) {
+        float density = display.getResources().getDisplayMetrics().density;
+        int ink = INK, muted = SUBTLE, teal = CYAN, tint = 0x2538c8c3, onTeal = 0xff04252b;
+        var card = new WakeIsland(display) {
             @Override protected void onConfigurationChanged(Configuration config) {
                 super.onConfigurationChanged(config);
                 if (panel == this) close();
@@ -123,16 +130,19 @@ final class WakePanel {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         if (android.os.Build.VERSION.SDK_INT >= 30) card.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
-        card.setPadding(dp(6), dp(4), dp(6), dp(4));
-        var surface = shape(dark ? 0xff0d2236 : 0xfff9fcff, 22);
-        surface.setStroke(dp(1), dark ? 0xff416273 : 0xffb8d6d7);
-        card.setBackground(surface);
-        card.setElevation(dp(8));
+        card.size(false);
         String name = AssistantProfile.name(context);
         card.setAccessibilityPaneTitle(name);
+        var crown = new FrameLayout(display);
+        card.addView(crown, -1, -2);
+        Wave spectrum = new Wave(display, card.motion(), true);
+        var shine = new FrameLayout.LayoutParams(dp(108),dp(32),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        crown.addView(spectrum,shine);
         var header = new LinearLayout(display);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        var home = icon(display, "↗", R.string.overlay_open, ink);
+        var headerBox = new FrameLayout.LayoutParams(-1, -2);
+        crown.addView(header, headerBox);
+        var home = icon(display, Icon.OPEN, R.string.overlay_open);
         home.setOnClickListener(view -> {
             if (panel != card) return;
             boolean allowed = canShow();
@@ -149,31 +159,37 @@ final class WakePanel {
             }
         });
         header.addView(home, dp(48), dp(48));
-        var toggle = icon(display, "−", R.string.overlay_collapse, teal);
+        var toggle = icon(display, Icon.MINUS, R.string.overlay_collapse);
         header.addView(toggle, dp(48), dp(48));
-        var exit = icon(display, "×", R.string.wake_close, ink);
+        var exit = icon(display, Icon.CLOSE, R.string.wake_close);
         exit.setOnClickListener(view -> { if (panel == card) close(); });
         header.addView(exit, dp(48), dp(48));
-        card.addView(header);
-        // Keep microphone state visible even when the answer is scrolled off screen.
-        var activity = label(display, 14, teal);
-        activity.setPadding(dp(10), dp(2), dp(10), dp(6));
+        var activity = label(display, 15, teal);
+        activity.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        activity.setGravity(Gravity.CENTER);
+        activity.setPadding(dp(6), dp(1), dp(6), dp(8));
         activity.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         activity.setVisibility(View.GONE);
         card.addView(activity, -1, -2);
-
         var body = new LinearLayout(display);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(6), 0, dp(6), dp(8));
-        var transcript = label(display, 15, ink);
-        transcript.setBackground(shape(tint, 14));
-        transcript.setPadding(dp(10), dp(8), dp(10), dp(8));
+        body.setPadding(dp(4), 0, dp(4), 0);
+        var transcript = label(display, 16, ink);
+        transcript.setBackground(WakeIsland.surface(0x36c6e9ff,22,density));
+        transcript.setGravity(Gravity.CENTER_VERTICAL);
+        transcript.setMinHeight(dp(43));
+        transcript.setCompoundDrawablesRelativeWithIntrinsicBounds(new WakeIsland.Glyph(display,Icon.MIC,19,CYAN),null,null,null);
+        transcript.setCompoundDrawablePadding(dp(8));
+        transcript.setPadding(dp(12), dp(7), dp(12), dp(7));
         transcript.setMaxLines(4);
         transcript.setEllipsize(TextUtils.TruncateAt.END);
+        transcript.setHint(R.string.island_hint);
+        transcript.setHintTextColor(0xffc3d9e6);
         transcript.setVisibility(View.GONE);
         body.addView(transcript, -1, -2);
-        var status = label(display, 16, muted);
-        status.setPadding(dp(4), dp(8), dp(4), dp(10));
+        var status = label(display, 16, ink);
+        status.setPadding(dp(8), dp(7), dp(8), dp(6));
+        status.setLineSpacing(dp(2),1);
         status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status, -1, -2);
@@ -187,13 +203,17 @@ final class WakePanel {
         answerScroll.addView(body);
         card.addView(answerScroll, -1, -2);
         var stop = button(display, R.string.overlay_stop, teal, tint);
-        body.addView(stop, 0, new LinearLayout.LayoutParams(-1, -2));
+        var actions = new LinearLayout(display);
+        body.addView(actions, -1, -2);
+        actions.addView(stop, new LinearLayout.LayoutParams(0,-2,1));
         stop.setOnClickListener(view -> {
             if (panel == card && speechDeadline != null) speechDeadline.run();
         });
         var interrupt = button(display, R.string.voice_interrupt_new, onTeal, teal);
         interrupt.setVisibility(View.GONE);
-        body.addView(interrupt, 1, new LinearLayout.LayoutParams(-1, -2));
+        var nextParams = new LinearLayout.LayoutParams(0,-2,1.45f);
+        nextParams.setMarginStart(dp(4));
+        actions.addView(interrupt, nextParams);
         interrupt.setOnClickListener(view -> {
             if (panel != card || speechDeadline == null || compact || !interrupt.isShown()) return;
             if (!safeWindow() || ReaderActivity.isReading() || VoiceInput.inUse() && stopOnly == null) {
@@ -228,11 +248,14 @@ final class WakePanel {
         body.addView(reply, -1, -2);
         var topics = label(display, 14, muted);
         topics.setText(R.string.panel_local_topics);
-        topics.setPadding(dp(4), 0, dp(4), dp(8));
+        topics.setPadding(dp(4), 0, dp(4), dp(6));
+        topics.setTextSize(13);
         topics.setVisibility(View.GONE);
         body.addView(topics, -1, -2);
         var questions = button(display, R.string.panel_local_offer, teal, tint);
-        body.addView(questions, -1, -2);
+        var replies = new LinearLayout(display);
+        body.addView(replies,-1,-2);
+        replies.addView(questions,new LinearLayout.LayoutParams(0,-2,1.6f));
         questions.setOnClickListener(view -> {
             if (panel != card || !questions.isShown()) return;
             if (turns.active()) {
@@ -244,9 +267,9 @@ final class WakePanel {
             beginQuestion(display, card, transcript, status);
         });
         var again = button(display, R.string.overlay_again, onTeal, teal);
-        var buttonParams = new LinearLayout.LayoutParams(-1, -2);
-        buttonParams.topMargin = dp(6);
-        body.addView(again, buttonParams);
+        var buttonParams = new LinearLayout.LayoutParams(0,-2,1);
+        buttonParams.setMarginStart(dp(4));
+        replies.addView(again, buttonParams);
         again.setOnClickListener(view -> {
             if (panel != card || !again.isShown()) return;
             if (!canShow() || ReaderActivity.isReading() || display.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -258,39 +281,34 @@ final class WakePanel {
             startCommand(display, card, transcript, status, false);
         });
 
+        var quick = new IslandActions(display, () -> { if (panel==card) openAlarm(); }, query -> {
+            if (panel != card || !canTapSuggestion()) return;
+            if (!abandonInput()) return;
+            showTranscript(transcript,query);
+            answerScroll.scrollTo(0,0);
+            localTopic = session.resolvePanelTopic(query, SystemClock.elapsedRealtime()) != null;
+            int turn = cycle;
+            Consumer<String> result = value -> {
+                if (turn == cycle && panel == card) respond(display,card,transcript,status,value);
+            };
+            if (WebSummary.weather(query)) askGemini(display,card,transcript,status,query);
+            else if (!session.receiveIslandTopic(display,query,result)) close();
+        });
+        var quickParams = new LinearLayout.LayoutParams(-1,-2);
+        quickParams.topMargin = dp(8);
+        body.addView(quick,quickParams);
         int screen = context.getResources().getConfiguration().screenWidthDp;
-        int expanded = dp(Math.min(336, Math.max(1, screen - 24)));
+        int expanded = dp(Math.min(390, Math.max(1, screen - 24)));
         var params = new WindowManager.LayoutParams(expanded, -2,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_SECURE,
                 PixelFormat.TRANSLUCENT);
-        params.gravity = Gravity.TOP | Gravity.END;
-        params.x = dp(12);
-        params.y = dp(8);
+        params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        params.y = dp(3);
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
         if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(WindowInsets.Type.systemBars()
                 | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
         params.setTitle("Jovi wake panel");
-        toggle.setOnClickListener(view -> {
-            if (panel != card) return;
-            compact = answerScroll.getVisibility() == View.VISIBLE;
-            if (compact) {
-                finishInterrupt();
-                // Never keep an automatic question or a confirmation listening invisibly.
-                if (turns.active()) endQuestions(R.string.panel_local_ended);
-                else turns.reset(false);
-                if (session.waiting() && voice != null) {
-                    close();
-                    return;
-                }
-            }
-            answerScroll.setVisibility(compact ? View.GONE : View.VISIBLE);
-            home.setVisibility(compact ? View.GONE : View.VISIBLE);
-            toggle.setText(compact ? "+" : "−");
-            toggle.setContentDescription(display.getString(compact
-                    ? R.string.overlay_expand : R.string.overlay_collapse));
-            params.width = compact ? Math.min(dp(216), expanded) : expanded;
-            place(card, params, params.x, params.y);
-        });
         var handle = new android.widget.FrameLayout(display) {
             @Override public boolean performClick() {
                 return super.performClick();
@@ -313,7 +331,7 @@ final class WakePanel {
                         float dx = event.getRawX() - startX;
                         float dy = event.getRawY() - startY;
                         if (Math.hypot(dx, dy) > slop) moving = true;
-                        if (moving) place(card, params, x + (getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 1 : -1) * Math.round(dx), y + Math.round(dy));
+                        if (moving) place(card, params, x + Math.round(dx), y + Math.round(dy));
                     }
                     case android.view.MotionEvent.ACTION_UP -> {
                         if (!moving && Math.hypot(event.getRawX() - startX, event.getRawY() - startY) <= slop) {
@@ -325,20 +343,96 @@ final class WakePanel {
                 return true;
             }
         };
-        var title = label(display, 17, ink);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        handle.addView(title, -1, -1);
+        var identity = new LinearLayout(display);
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        identity.setPadding(dp(6),0,0,0);
+        identity.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        handle.addView(identity,-1,-1);
+        var moon = new ImageView(display);
+        moon.setImageDrawable(new WakeIsland.Glyph(display,Icon.MOON,28,INK));
+        identity.addView(moon,dp(29),dp(29));
+        var title = label(display, 18, ink);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setPadding(dp(8), 0, 0, 0);
-        title.setText(display.getString(R.string.drag_name, name));
+        title.setPadding(dp(6),0,dp(7),0);
+        title.setText(name);
+        title.setMaxWidth(Math.max(dp(52),expanded-dp(266)));
+        identity.addView(title,-2,-2);
+        var badge = label(display,10,INK);
+        badge.setText(R.string.island_ai);
+        badge.setGravity(Gravity.CENTER);
+        badge.setBackground(WakeIsland.surface(0x453acbbe,12,density));
+        badge.setPadding(dp(6),dp(2),dp(6),dp(2));
+        badge.setCompoundDrawablesRelativeWithIntrinsicBounds(shape(0xff83ffe7,5,6),null,null,null);
+        badge.setCompoundDrawablePadding(dp(4));
+        if (screen>=312 && display.getResources().getConfiguration().fontScale<=1.3f) identity.addView(badge,-2,-2);
+        var smallWave = new Wave(display,card.motion(),true);
+        handle.addView(smallWave,new FrameLayout.LayoutParams(dp(56),dp(24),Gravity.CENTER_VERTICAL|Gravity.START));
+        smallWave.setVisibility(View.GONE);
+        var smallState = label(display,13,CYAN);
+        smallState.setSingleLine();
+        smallState.setEllipsize(TextUtils.TruncateAt.END);
+        smallState.setGravity(Gravity.CENTER_VERTICAL);
+        smallState.setPaddingRelative(dp(64),0,0,0);
+        smallState.setVisibility(View.GONE);
+        handle.addView(smallState,-1,-1);
         handle.setContentDescription(display.getString(R.string.overlay_move, name));
         handle.setFocusable(true);
         handle.setFilterTouchesWhenObscured(true);
         header.addView(handle, 0, new LinearLayout.LayoutParams(0, dp(48), 1));
         handle.setOnClickListener(view -> toggle.performClick());
+        boolean centered = screen >= 388 && display.getResources().getConfiguration().fontScale <= 1.16f
+                && title.getPaint().measureText(name) + dp(13) <= expanded / 2 - dp(132);
+        if (centered) {
+            title.setMaxWidth(expanded / 2 - dp(132));
+            // Place the live wave between the name and the controls.
+            headerBox.topMargin = dp(24);
+            shine.topMargin = dp(32);
+            shine.width = dp(90);
+        } else {
+            // On narrow screens reserve a separate row to avoid name/control overlap.
+            headerBox.topMargin = dp(31);
+            shine.topMargin = dp(1);
+            shine.width = dp(98);
+        }
+        card.splitWave(!centered);
+        spectrum.setLayoutParams(shine);
+        header.setLayoutParams(headerBox);
+
+        toggle.setOnClickListener(view -> {
+            if (panel != card) return;
+            compact = !compact;
+            if (compact) {
+                finishInterrupt();
+                if (turns.active()) endQuestions(R.string.panel_local_ended);
+                else turns.reset(false);
+                if (session.waiting() && voice != null) {
+                    close();
+                    return;
+                }
+                if (panel != card) return;
+            }
+            quick.reset();
+            answerScroll.setVisibility(compact ? View.GONE : View.VISIBLE);
+            home.setVisibility(compact ? View.GONE : View.VISIBLE);
+            identity.setVisibility(compact ? View.GONE : View.VISIBLE);
+            activity.setVisibility(compact || activity.getText().length()==0 ? View.GONE : View.VISIBLE);
+            smallState.setVisibility(compact ? View.VISIBLE : View.GONE);
+            spectrum.setVisibility(compact ? View.GONE : View.VISIBLE);
+            smallWave.setVisibility(compact ? View.VISIBLE : View.GONE);
+            headerBox.topMargin = compact ? 0 : dp(centered ? 24 : 31);
+            header.setLayoutParams(headerBox);
+            card.size(compact);
+            if (!compact && voice == null && question == null && speechDeadline == null
+                    && !session.waiting() && !ReaderActivity.isReading() && safeWindow())
+                quickBar.setVisibility(View.VISIBLE);
+            toggle.setImageDrawable(new WakeIsland.Glyph(display,compact ? Icon.PLUS : Icon.MINUS,19,INK));
+            toggle.setContentDescription(display.getString(compact ? R.string.overlay_expand : R.string.overlay_collapse));
+            params.width = compact ? Math.min(dp(256), expanded) : expanded;
+            place(card,params,params.x,params.y);
+            card.post(() -> { if (panel == card) card.emerge(false); });
+        });
         card.addOnLayoutChangeListener((view, left, top, right, bottom, l, t, r, b) -> {
             if (panel == card && (right - left != r - l || bottom - top != b - t))
                 place(card, params, params.x, params.y);
@@ -352,6 +446,11 @@ final class WakePanel {
 
         panel = card;
         phase = activity;
+        wave = spectrum;
+        miniWave = smallWave;
+        miniStatus = smallState;
+        quickBar = quick;
+        card.post(() -> { if (panel == card) card.emerge(true); });
         localAction = questions;
         localTopics = topics;
         promptReply = reply;
@@ -384,6 +483,9 @@ final class WakePanel {
         localTopics.setVisibility(View.GONE);
         promptReply.setVisibility(View.GONE);
         followUp.setVisibility(View.GONE);
+        quickBar.reset();
+        quickBar.setVisibility(View.GONE);
+        transcript.setContentDescription(null);
         transcript.setText("");
         transcript.setVisibility(View.GONE);
         status.setText("");
@@ -399,9 +501,85 @@ final class WakePanel {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean canTapSuggestion() {
+        return panel != null && !compact && quickBar.isShown() && safeWindow() && !session.waiting()
+                && !turns.active() && !ReaderActivity.isReading() && question == null && speechDeadline == null;
+    }
+
+    private boolean abandonInput() {
+        cycle++;
+        VoiceInput old = voice;
+        voice = null;
+        if (old != null) old.close();
+        session.clear();
+        cancelPendingCommand.run();
+        // Clearing a pending command also forgets the service's page. Rebind only
+        // to the very same foreground window, otherwise dismiss the panel.
+        if (origin != activeWindow.getAsInt() || !safeWindow()) {
+            close();
+            return false;
+        }
+        localTopic = false;
+        localTopics.setVisibility(View.GONE);
+        localAction.setVisibility(View.GONE);
+        followUp.setVisibility(View.GONE);
+        quickBar.reset();
+        quickBar.setVisibility(View.GONE);
+        turns.reset(false);
+        indicate(0);
+        resetDismiss(15_000);
+        return true;
+    }
+
+    private void openAlarm() {
+        if (!canTapSuggestion()) return;
+        Context display = panel.getContext();
+        var request = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        var target = request.resolveActivity(display.getPackageManager());
+        if (target != null && !target.getPackageName().equals("android")) {
+            if (!AppPolicy.canLaunch(display, target.getPackageName())) {
+                android.widget.Toast.makeText(display, R.string.island_clock_access,
+                        android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            request.setComponent(target);
+            close();
+            try {
+                // Without a time or EXTRA_SKIP_UI, Android asks the user to choose the alarm.
+                display.startActivity(request);
+                return;
+            } catch (SecurityException | android.content.ActivityNotFoundException ignored) {}
+        }
+        android.widget.Toast.makeText(display,R.string.clock_unavailable,android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void bindMeter(VoiceInput source) {
+        Wave full = wave, small = miniWave;
+        source.setMeter(level -> {
+            full.level(level);
+            small.level(level);
+        });
+    }
+
     private void indicate(int message) {
-        if (message != 0) phase.setText(message);
-        phase.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+        if (phase == null) return;
+        Wave.Mode state = Wave.Mode.SPEAK;
+        if (message==0 || message==R.string.panel_local_ended || message==R.string.panel_local_unhandled)
+            state = Wave.Mode.IDLE;
+        else if (message==R.string.voice_preparing) state = Wave.Mode.READY;
+        else if (message==R.string.listening || message==R.string.panel_prompt_ready ||
+                message==R.string.voice_change_listening) state = Wave.Mode.LISTEN;
+        else if (message==R.string.voice_processing || message==R.string.island_work) state = Wave.Mode.WORK;
+        wave.mode(state);
+        miniWave.mode(state);
+        if (message==0) phase.setText("");
+        else phase.setText(message);
+        phase.setVisibility(message==0 || compact ? View.GONE : View.VISIBLE);
+        if (state==Wave.Mode.IDLE) miniStatus.setText(AssistantProfile.name(context));
+        else miniStatus.setText(message);
+        // Let the user pick a shortcut until the recognizer delivers a final command.
+        if (message==R.string.island_work) quickBar.setVisibility(View.GONE);
     }
 
     private void resetDismiss(long delay) {
@@ -423,6 +601,7 @@ final class WakePanel {
         // only for a new, explicit command, never a reply or a buffered wake query.
         VoiceInput source = new VoiceInput(display, !pending && !readingAtStart);
         voice = source;
+        bindMeter(source);
         indicate(combined ? R.string.voice_processing : R.string.voice_preparing);
         Runnable ready = () -> {
             if (voice != source || panel != card) return;
@@ -431,11 +610,16 @@ final class WakePanel {
                 return;
             }
             indicate(pending ? R.string.panel_prompt_ready : R.string.listening);
+            if (!pending && !readingAtStart) {
+                transcript.setVisibility(View.VISIBLE);
+                quickBar.setVisibility(View.VISIBLE);
+            }
             SpeechPace.listening(card);
         };
         Consumer<String> failure = error -> {
             if (panel != card || voice != source) return;
             voice = null;
+            if (transcript.length()==0) transcript.setVisibility(View.GONE);
             localTopic = false;
             session.clear();
             respond(display, card, transcript, status, error);
@@ -447,6 +631,7 @@ final class WakePanel {
                 return;
             }
             localTopic = false;
+            quickBar.setVisibility(View.GONE);
             status.setVisibility(View.VISIBLE);
             status.setText(prompt);
             resetDismiss(session.promptTimeout());
@@ -514,6 +699,9 @@ final class WakePanel {
                 close();
                 return;
             }
+            quickBar.setVisibility(View.GONE);
+            quickBar.reset();
+            indicate(R.string.island_work);
             String command = pending ? text : SpeechCorrections.resolve(display, text);
             if (text.equals(command)) showTranscript(transcript, text);
             else showTranscript(transcript, display.getString(R.string.panel_corrected, text, command));
@@ -556,6 +744,7 @@ final class WakePanel {
         session.startTurn();
         handler.removeCallbacks(dismiss);
         handler.postDelayed(stopQuestions, PanelFollowUp.LIMIT_MS);
+        quickBar.setVisibility(View.GONE);
         followUp.setVisibility(View.GONE);
         localTopics.setVisibility(View.GONE);
         localAction.setText(R.string.panel_local_end);
@@ -563,6 +752,7 @@ final class WakePanel {
         indicate(R.string.voice_preparing);
         VoiceInput source = new VoiceInput(display, true);
         voice = source;
+        bindMeter(source);
         // Use the on-device command path even if Android speech is enabled. Never
         // display partial ambient speech, apply corrections or execute an action.
         source.listenCommand(() -> {
@@ -572,6 +762,7 @@ final class WakePanel {
                 close();
                 return;
             }
+            indicate(R.string.listening);
             phase.setText(display.getString(R.string.panel_local_listening, turns.currentTurn(), PanelFollowUp.MAX_TURNS));
             phase.setVisibility(View.VISIBLE);
             SpeechPace.listening(card);
@@ -637,6 +828,9 @@ final class WakePanel {
         turns.reset(false);
         localTopic = false;
         phase = null;
+        wave = miniWave = null;
+        quickBar = null;
+        miniStatus = null;
         localAction = null;
         localTopics = null;
         promptReply = null;
@@ -678,6 +872,8 @@ final class WakePanel {
             return;
         }
         if (question != null) question.cancel(true);
+        quickBar.setVisibility(View.GONE);
+        indicate(R.string.island_work);
         int current = cycle;
         status.setVisibility(View.VISIBLE);
         status.setText(online ? R.string.ai_waiting : R.string.local_thinking);
@@ -709,6 +905,8 @@ final class WakePanel {
             return;
         }
         indicate(0);
+        quickBar.reset();
+        quickBar.setVisibility(View.GONE);
         followUp.setVisibility(View.GONE);
         localAction.setVisibility(View.GONE);
         localTopics.setVisibility(View.GONE);
@@ -747,6 +945,8 @@ final class WakePanel {
                 }
                 followUp.setVisibility(View.VISIBLE);
             }
+            if (!session.waiting() && !ReaderActivity.isReading() && safeWindow())
+                quickBar.setVisibility(View.VISIBLE);
             resetDismiss(Math.min(60_000L, readingTime));
         });
     }
@@ -831,6 +1031,7 @@ final class WakePanel {
         var mic = new VoiceInput(display, false);
         var window = new PanelInterrupt.Window(SystemClock.elapsedRealtime());
         stopOnly = mic;
+        bindMeter(mic);
         interruptWindow = window;
         handler.postDelayed(interruptTimeout, PanelInterrupt.LIMIT_MS);
         java.util.function.BooleanSupplier valid = () -> panel == card && generation == promptGeneration
@@ -981,7 +1182,8 @@ final class WakePanel {
             width = metrics.getBounds().width() - insets.left - insets.right;
             height = metrics.getBounds().height() - insets.top - insets.bottom;
         }
-        params.x = Math.max(0, Math.min(x, width - params.width));
+        int limit = Math.max(0,(width - params.width) / 2);
+        params.x = Math.max(-limit, Math.min(x, limit));
         params.y = Math.max(0, Math.min(y, height - card.getHeight()));
         try {
             windows.updateViewLayout(card, params);
@@ -990,12 +1192,22 @@ final class WakePanel {
         }
     }
 
-    private Button icon(Context display, String glyph, int description, int color) {
-        Button view = button(display, description, color, 0);
-        view.setText(glyph);
-        view.setTextSize(23);
-        view.setPadding(0, 0, 0, 0);
-        view.setVisibility(View.VISIBLE);
+    private GradientDrawable shape(int color,int radius,int size) {
+        var bg = shape(color,radius);
+        bg.setSize(dp(size),dp(size));
+        return bg;
+    }
+
+    private ImageButton icon(Context display, Icon glyph, int description) {
+        var view = new ImageButton(display);
+        view.setFilterTouchesWhenObscured(true);
+        view.setBackgroundTintList(null);
+        view.setPadding(0,0,0,0);
+        var disc = WakeIsland.surface(0x29d3eaff,18,display.getResources().getDisplayMetrics().density);
+        var bg = new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x5978ebdf), disc, shape(0xffffffff,18));
+        view.setBackground(new android.graphics.drawable.InsetDrawable(bg,dp(8)));
+        view.setImageDrawable(new WakeIsland.Glyph(display,glyph,19,INK));
         view.setContentDescription(display.getString(description));
         return view;
     }
@@ -1004,6 +1216,8 @@ final class WakePanel {
         Button view = new Button(display);
         view.setFilterTouchesWhenObscured(true);
         view.setAllCaps(false);
+        view.setStateListAnimator(null);
+        view.setTextSize(13);
         view.setText(text);
         view.setTextColor(color);
         view.setMinHeight(dp(48));

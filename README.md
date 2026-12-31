@@ -1,5 +1,13 @@
 # Jovi cho Android
 
+## Jovi 4.2.1 Beta · Lite Universal · mã 58
+
+**[Tải APK Lite debug cho Android 10 trở lên · 339,6 MB](https://github.com/lytuk5/AI/releases/download/v4.2.1-beta/Jovi-4.2.1-beta-Lite-debug.apk)** · [Ghi chú phát hành và kiểm thử](https://github.com/lytuk5/AI/releases/tag/v4.2.1-beta) · [SHA-256](https://github.com/lytuk5/AI/releases/download/v4.2.1-beta/Jovi-4.2.1-beta-SHA256.txt)
+
+Bản thử này cải thiện nhận dạng câu gọi, khôi phục đường thu micro, khung nổi và lệnh mở ứng dụng. Để thử, nhấn bút chì ở Trang chủ, chọn **Luna**, bật **Dùng câu gọi “Luna ơi”** rồi nhấn **Thử gọi**. Bật **Nghe nền khi dùng ứng dụng khác** và lưu nếu muốn gọi từ màn hình chính.
+
+**Lưu ý khi cài.** Bản Lite không kèm mô hình trò chuyện Qwen3. Đây là APK debug. Nếu Android báo xung đột chữ ký, hãy giữ lại bản đang cài để tránh mất dữ liệu. Chưa xác nhận khả năng đánh thức trên điện thoại thật. Thử qua loa và micro của cùng laptop chưa thành công.
+
 ## Jovi 4.2.0 Beta · mã 57
 
 **[Tải Jovi 4.2 Beta cho Android · APK 804,9 MB](https://github.com/lytuk5/AI/releases/download/v4.2.0-beta/Jovi-4.2.0-beta-FullUniversal.apk)** · [Ghi chú phát hành](https://github.com/lytuk5/AI/releases/tag/v4.2.0-beta) · [SHA-256](https://github.com/lytuk5/AI/releases/download/v4.2.0-beta/Jovi-4.2.0-beta-SHA256.txt)
@@ -186,7 +194,9 @@ Jovi là trợ lý tiếng Việt và tiếng Anh cho Android 10 trở lên. B�
 ## Dùng thử bản 3.0
 
 - Mở Jovi lần đầu, nhập tên trợ lý rồi nhấn **Bắt đầu**. Vào **Cài đặt → Đổi tên trợ lý, ảnh đại diện và giao diện** để đổi tên, chọn cách xưng hô, ảnh đại diện, màu sắc và giao diện. Nhấn **Lưu tên trợ lý**. Hỏi “Bạn tên gì?” để kiểm tra. Tên ứng dụng trên điện thoại vẫn là Jovi.
-- Muốn gọi bằng tên, chọn **Chọn tên hỗ trợ đánh thức** khi đặt tên. Lưu tên rồi vào **Cài đặt → Câu đánh thức và giọng nói → Thử gọi**. Có thể thử “Hey Luna” nếu đã chọn Luna. Cho phép nhận tên và bật nghe nền khi cần. “Jovi Jovi” luôn là câu dự phòng khi đang nghe nền. Đổi tên sẽ bỏ lựa chọn đánh thức cũ.
+- Để gọi khi đang dùng ứng dụng khác, nhấn bút chì ở Trang chủ, nhập hoặc chọn tên hỗ trợ (ví dụ **Luna**). Nhấn **Thử gọi “Luna ơi”** để nghe thử trước khi lưu. Kiểm tra **Dùng câu gọi “Luna ơi”**, bật **Nghe nền khi dùng ứng dụng khác** rồi lưu. Cho phép micro và thông báo khi Android hỏi. Lưu tên riêng lẻ không bật micro. Tên chỉ dùng để hiển thị sẽ có hướng dẫn ngay bên dưới. Bạn vẫn có thể gọi “Jovi ơi”.
+- Khi máy đã mở khóa, về màn hình chính Android, nói “Luna ơi” và ngừng một chút. Chạm thông báo để nói lệnh hoặc bật dịch vụ Trợ năng của Jovi nếu muốn dùng khung nổi. Đợi **Đang nghe** rồi nói “mở Đồng hồ”. Nếu Jovi báo chưa được phép mở, vào **Quyền truy cập ứng dụng**, chọn ứng dụng và nhấn **Lưu**. Bạn cũng có thể thử câu gọi trong **Cài đặt → Câu đánh thức và giọng nói → Thử gọi**.
+- Nếu Jovi ngừng nghe, kiểm tra thông báo nghe nền, quyền và công tắc micro. Jovi thử mở lại micro khi đường thu bị gián đoạn và vẫn còn quyền. Vào **Cài đặt** trong Jovi, chọn **Mở thông tin ứng dụng để kiểm tra pin** nếu Android giới hạn chạy nền. Mở lại Jovi sau khi buộc dừng ứng dụng.
 - **Hội thoại** có nút đọc lại, sửa lệnh và lịch sử. Tra cứu mạng và lưu hỏi đáp là hai lựa chọn riêng, ban đầu đều tắt khi cài mới. Bật lưu ở màn hình cá nhân hóa. Chỉ các câu trả lời mạng thành công có nguồn và qua bộ lọc riêng tư mới đủ điều kiện lưu. Vào lịch sử để xóa từng mục hoặc xóa tất cả.
 - **Tiện ích → Sổ tay** để thêm ghi chú, việc cần làm và lịch lặp. Chọn ngày, kiểm tra giờ và bật quyền thông báo khi cần. Android có thể báo trễ trong chế độ tiết kiệm pin. Hãy dùng báo thức hệ thống cho lịch quan trọng.
 - **Tiện ích → Tài liệu và ảnh** để mở tệp, chụp ảnh, tìm đoạn liên quan, tóm tắt hoặc tạo câu hỏi. Tối đa 20 MiB, 12 trang PDF và 60.000 ký tự. Mô hình dịch có thể cần tải lần đầu. Đối chiếu câu trả lời với phần văn bản gốc.

@@ -7,4 +7,6 @@
     <string name="wake_paused">Đang chuẩn bị hoặc tạm dừng nghe nền</string>
     <string name="wake_panel_ready">Thử gọi “%1$s ơi” rồi đợi khung nổi hiện ra.</string>
     <string name="wake_notification_ready">Thử gọi “%1$s ơi” rồi chạm thông báo để nói lệnh.</string>
+    <string name="wake_response_blocked">Để thấy thông báo khi gọi Jovi, hãy bật mục “Phản hồi khi gọi trợ lý” trong cài đặt thông báo của Android.</string>
+    <string name="wake_response_settings">Mở cài đặt thông báo phản hồi</string>
 </resources>

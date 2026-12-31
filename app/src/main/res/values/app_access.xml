@@ -8,4 +8,8 @@
     <string name="app_access_waiting">Pending · %1$s</string>
     <string name="app_access_choose">Choose apps Jovi can open. Grant reading and control permissions separately.</string>
     <string name="app_access_save">Save</string>
+    <string name="app_launch_permission">Jovi needs permission to open this app. In Jovi, go to App access, select the app and tap Save.</string>
+    <string name="app_launch_failed">App found, but Android could not open it. Try opening it from your home screen.</string>
+    <string name="app_lookup_missing">App not found. Try the name under its icon or set an app nickname in Jovi.</string>
+    <string name="app_no_approved">No apps are approved for launch. Check App access in Jovi.</string>
 </resources>

@@ -13,8 +13,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 
-/** One foreground capture, owned by the recorder thread. A positive is only
- * allowed to extend an existing turn. A negative never ends one. */
+/** One local VAD per recording. Command capture only extends on positives.
+ * The wake listener uses the score separately to suppress persistent noise. */
 final class SileroGuard implements AutoCloseable {
     private static final String MODEL = "vi-vad/silero_vad.onnx";
     private static final String DIGEST = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31";
@@ -27,6 +27,9 @@ final class SileroGuard implements AutoCloseable {
     private int used;
     private int processed;
     private boolean candidate;
+    private float lastScore;
+    float lastScore() { return lastScore; }
+    boolean available() { return engine != null; }
     private Engine engine;
 
     interface Engine {
@@ -98,7 +101,8 @@ final class SileroGuard implements AutoCloseable {
                     close();
                     break;
                 }
-                processed += STEP;
+                lastScore = probability;
+                processed = processed > Integer.MAX_VALUE - STEP ? STEP : processed + STEP;
                 // Require two consecutive windows, avoiding isolated clicks.
                 boolean positive = probability >= 0.5f;
                 if (positive && candidate) confirmed = processed;
@@ -117,6 +121,7 @@ final class SileroGuard implements AutoCloseable {
         engine = null;
         Arrays.fill(window, 0f);
         used = processed = 0;
+        lastScore = 0;
         candidate = false;
         if (old == null) return;
         try {

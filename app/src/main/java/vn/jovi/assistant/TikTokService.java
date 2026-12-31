@@ -107,6 +107,12 @@ public final class TikTokService extends AccessibilityService {
         }
     }
 
+    static boolean wakePanelConnected(android.content.Context context) {
+        TikTokService service = active.get();
+        // The overlay is created lazily on the first call after binding.
+        return service != null && configured(context) && PolicyConsent.accepted(context);
+    }
+
     static boolean showWakePanel() {
         TikTokService service = active.get();
         if (service == null || !service.permitted() || !service.preparePanel()) return false;

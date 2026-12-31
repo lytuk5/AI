@@ -10,6 +10,7 @@
     <string name="alias_now">Hãy nói câu đánh thức rồi ngừng một chút.</string>
     <string name="alias_default_ok">Đã nhận ra câu gọi Jovi.</string>
     <string name="alias_ok">Đã nhận ra câu đánh thức mới.</string>
+    <string name="alias_test_disabled">Để gọi bằng tên này, hãy chọn “Nhận thêm tên này” ở trên.</string>
     <string name="alias_miss">Chưa nhận ra câu gọi. Hãy thử lại ở nơi yên tĩnh.</string>
 
     <string name="alias_pitch">Cao độ · %1$d%%</string>
@@ -19,4 +20,10 @@
     <string name="alias_auto">Tự động</string>
     <string name="alias_no_voice">Chưa có giọng ngoại tuyến. Hãy chờ một chút hoặc cài giọng cho ngôn ngữ ứng dụng trong cài đặt Android.</string>
     <string name="alias_demo">Xin chào! Hôm nay mình giúp gì được cho bạn?</string>
+    <string name="alias_preview_title">Thử gọi “%1$s ơi”</string>
+    <string name="alias_preview_hint">Nhấn Thử gọi và đợi tín hiệu rồi đọc câu gọi. Jovi nghe trên máy tối đa 7 giây. Bước này không chạy lệnh, lưu tên hay bật nghe nền.</string>
+    <string name="alias_preview_permission">Cho phép dùng mic rồi nhấn Thử gọi lần nữa. Nếu Android chặn quyền, hãy kiểm tra Quyền trong thông tin ứng dụng.</string>
+    <string name="alias_preview_default">Đã nghe câu gọi Jovi. Hãy thử lại với tên mới.</string>
+    <string name="wake_power_hint">Nếu Jovi ngừng nghe sau một lúc, mở thông tin ứng dụng, tìm mục Pin và kiểm tra quyền hoạt động nền. Chọn Không hạn chế nếu cần. Máy có thể tốn pin hơn. Sau khi buộc dừng, hãy mở lại Jovi.</string>
+    <string name="wake_power_settings">Mở thông tin ứng dụng để kiểm tra pin</string>
 </resources>

@@ -29,6 +29,21 @@ final class AppNicknames {
         return c.getSharedPreferences(STORE, 0).getString(key(c, pkg), "");
     }
 
+    // Look up only saved aliases with the requested name. Validate their
+    // installation time before use, instead of querying every app on the phone.
+    static java.util.Set<String> matching(Context context, String foldedLabel) {
+        var matches = new HashSet<String>();
+        var prefs = context.getSharedPreferences(STORE, 0);
+        for (var item : prefs.getAll().entrySet()) {
+            int separator = item.getKey().lastIndexOf(':');
+            if (separator <= 0 || !(item.getValue() instanceof String nickname)
+                    || !AppPolicy.foldLabel(nickname).equals(foldedLabel)) continue;
+            String pkg = item.getKey().substring(0, separator);
+            if (item.getKey().equals(key(context, pkg))) matches.add(pkg);
+        }
+        return matches;
+    }
+
     static void manage(Activity a) {
         WORKER.execute(() -> {
             var entries = new ArrayList<Entry>();
@@ -47,7 +62,7 @@ final class AppNicknames {
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed() || !a.hasWindowFocus() || !WakeService.canHearCommand(a)) return;
                 if (entries.isEmpty()) {
-                    Toast.makeText(a, R.string.app_missing, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(a, R.string.app_no_approved, Toast.LENGTH_LONG).show();
                     return;
                 }
                 String[] choices = new String[entries.size()];

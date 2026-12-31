@@ -259,11 +259,19 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
 
 @Composable private fun WakeStatus(a:MainActivity,s:HomeState) {
     val warning = s.wakeStatus == R.string.wake_no_signal || s.wakeStatus == R.string.wake_needs_access ||
-        s.wakeStatus == R.string.mini_pack_required
+        s.wakeStatus == R.string.mini_pack_required || s.wakeStatus == R.string.wake_response_blocked ||
+        s.wakeStatus == R.string.wake_service_retry || s.wakeStatus == R.string.wake_service_muted ||
+        s.wakeStatus == R.string.wake_service_busy
     val caption = when(s.wakeStatus){
         R.string.mini_pack_required -> l("Thiếu gói giọng nói","Voice pack needed")
         R.string.wake_no_signal -> l("Mất tín hiệu","No input")
         R.string.wake_needs_access -> l("Thiếu quyền","Permissions needed")
+        R.string.wake_service_preparing -> l("Đang chuẩn bị mic","Starting microphone")
+        R.string.wake_service_muted -> l("Mic đang tắt","Microphone muted")
+        R.string.wake_service_busy -> l("Mic đang bận","Microphone busy")
+        R.string.wake_service_retry -> l("Đang kết nối lại mic","Reconnecting microphone")
+        R.string.wake_response_blocked -> l("Thông báo phản hồi bị chặn","Wake notifications blocked")
+        R.string.wake_service_command, R.string.wake_service_locked,
         R.string.wake_paused -> l("Nghe nền tạm dừng","Wake paused")
         R.string.wake_panel_ready -> l("Nghe nền bật","Wake on")
         R.string.wake_notification_ready -> l("Qua thông báo","Via notification")
@@ -336,7 +344,7 @@ private fun HomeTabs(a: MainActivity, titles: List<String>, selected: Int, layou
                 l("Nói lệnh của bạn.","Say your command.")
             s.status.isNotBlank() && s.status!=s.turns.lastOrNull()?.answer -> s.status
             busy -> ""
-            s.wakeStatus==R.string.wake_inactive -> l("Hôm nay bạn cần gì?","What can I help with?")
+            s.wakeStatus==R.string.wake_inactive -> l("Muốn gọi “${s.wakeName} ơi” khi dùng ứng dụng khác? Chạm Nghe nền tắt để thiết lập.","To say “Hey ${s.wakeName}” in other apps, tap Wake off to set it up.")
             s.wakeStatus==R.string.wake_needs_access -> l("Chạm bên dưới để kiểm tra quyền mic và thông báo.","Tap below to check mic and notification permissions.")
             else -> a.wakeLabel(s.wakeStatus,s.wakeName)
         }
@@ -708,26 +716,37 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
     val first=!initial.ready
     val cleanName=AssistantProfile.clean(draft.assistant)
     val supported=WakeAlias.supports(cleanName)
-    var useName by rememberSaveable(cleanName.lowercase()) {
-        mutableStateOf(supported && initial.assistant.equals(cleanName,true) && WakeAlias.selected(a).isNotEmpty())
-    }
-    fun save(profile:AssistantProfile){
-        val enableWakeName = useName && supported && profile==draft
+    // An alias is a vocabulary choice. Only an explicit mic switch can change consent.
+    var useName by rememberSaveable { mutableStateOf(WakeAlias.selected(a).isNotEmpty()) }
+    var wakeChange by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val background = wakeChange ?: WakeService.requested(a)
+    fun save(profile:AssistantProfile, skip:Boolean=false){
         m.save(profile)
-        WakeAlias.setEnabled(a,enableWakeName)
-        a.updateWakeOptions()
+        if (!skip) WakeAlias.setEnabled(a, useName && supported)
         m.page(if(first)0 else 3)
+        a.updateWakeOptions()
+        if (!skip) wakeChange?.let { a.changeBackgroundWake(it) }
         a.handleShortcut()
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(verticalAlignment=Alignment.CenterVertically) {
             Avatar(draft.avatar)
             Text("Jovi AI",fontWeight=titleWeight,fontSize=18.sp,modifier=Modifier.padding(start=12.dp).weight(1f))
-            TextButton(onClick={if(first)save(initial) else m.page(3)}){Text(if(first)l("Bỏ qua","Skip") else l("Hủy","Cancel"))}
+            TextButton(onClick={if(first)save(initial, skip=true) else m.page(3)}){Text(if(first)l("Bỏ qua","Skip") else l("Hủy","Cancel"))}
         }
         Text(if(first)l("Bạn muốn gọi mình là gì?","What should you call me?") else l("Cá nhân hóa","Make it yours"),fontSize=27.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold)
         Text(l("Tên được lưu trên máy. Bạn có thể đổi lại bằng nút bút chì ở Trang chủ.","Saved on your device. Use the pencil on Home to rename me later."),color=palette.onSurfaceVariant)
-        OutlinedTextField(draft.assistant,{draft=draft.copy(assistant=it.take(32))},Modifier.fillMaxWidth(),singleLine=true,isError=invalidName,label={Text(l("Tên trợ lý","Assistant name"))})
+        OutlinedTextField(draft.assistant,{
+            val next = it.take(32)
+            val nextName = AssistantProfile.clean(next)
+            if (!nextName.equals(cleanName, true)) {
+                // Typing a new supported name and choosing it from the list behave alike.
+                // Restoring the saved name keeps its previous choice, including opt-out.
+                useName = if (initial.assistant.equals(nextName, true)) WakeAlias.selected(a).isNotEmpty()
+                          else WakeAlias.supports(nextName)
+            }
+            draft=draft.copy(assistant=next)
+        },Modifier.fillMaxWidth(),singleLine=true,isError=invalidName,label={Text(l("Tên trợ lý","Assistant name"))})
         if (supported) {
             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(
                 value=useName,role=Role.Switch,onValueChange={useName=it}
@@ -738,19 +757,41 @@ private val examples = listOf(R.string.example_time,R.string.example_help,R.stri
         }
         if(!invalidName) Text(when {
             cleanName.equals("Jovi",true) -> l("Có thể gọi “Jovi ơi”, “Hey Jovi” hoặc “Jovi Jovi”.","Say “Hey Jovi”, “Jovi ơi” or “Jovi Jovi”.")
-            supported && useName -> l("Sau khi lưu, bật nghe nền trong Cài đặt để gọi “$cleanName ơi” hoặc “Hey $cleanName”.","Save and turn on background listening in Settings to say “Hey $cleanName”.")
+            supported && useName -> l("Khi bật nghe nền, bạn có thể gọi “$cleanName ơi” hoặc “Jovi ơi”.","With background listening on, say “Hey $cleanName” or “Hey Jovi”.")
             supported -> l("Bật tùy chọn trên để dùng tên này khi nghe nền.","Turn on the option above to use this wake name.")
             else -> l("Tên này dùng để hiển thị. Bạn vẫn gọi được “Jovi ơi” hoặc chọn một tên hỗ trợ bên dưới.","This is a display name. Say “Hey Jovi” or choose a supported name below.")
         },style=MaterialTheme.typography.bodySmall,color=palette.onSurfaceVariant)
+        if (!invalidName && (supported || cleanName.equals("Jovi", true))) {
+            OutlinedButton(onClick={a.stopTurn(); WakeAlias.preview(a, cleanName)},
+                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                Text(a.getString(R.string.alias_preview_title, cleanName))
+            }
+        }
         var menu by remember {mutableStateOf(false)}
         Box {
             TextButton(onClick={menu=true}){Text(l("Chọn tên hỗ trợ đánh thức","Choose a supported wake name"))}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false},modifier=Modifier.heightIn(max=260.dp)) {
                 WakeAlias.options().forEach { name ->
-                    DropdownMenuItem(text={Text(name)},onClick={draft=draft.copy(assistant=name);menu=false})
+                    DropdownMenuItem(text={Text(name)},onClick={
+                        draft=draft.copy(assistant=name)
+                        useName=true
+                        menu=false
+                    })
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(
+            value=background,role=Role.Switch,onValueChange={wakeChange=it}
+        ),verticalAlignment=Alignment.CenterVertically){
+            Text(l("Nghe nền khi dùng ứng dụng khác","Listen while using other apps"),Modifier.weight(1f))
+            Switch(background,onCheckedChange=null)
+        }
+        Text(if (background) l(
+            "Jovi cần micro và thông báo. Khi máy đã mở khóa, hãy gọi rồi chạm thông báo để nói lệnh. Bật Trợ năng trong Cài đặt Jovi nếu muốn dùng khung nổi.",
+            "Allow the microphone and notifications. When unlocked, say the wake phrase and tap the notification. For a floating panel, set up Accessibility in Jovi settings."
+        ) else l("Micro sẽ không tự bật khi lưu tên. Để gọi sau khi rời Jovi, hãy bật nghe nền.",
+            "To wake Jovi by voice after leaving the app, turn on background listening."),
+            style=MaterialTheme.typography.bodySmall,color=palette.onSurfaceVariant)
         OutlinedTextField(draft.owner,{draft=draft.copy(owner=it.take(32))},Modifier.fillMaxWidth(),singleLine=true,isError=invalidOwner,label={Text(l("Tên bạn (tùy chọn)","Your name (optional)"))})
         if(invalidName||invalidOwner)Text(l("Nhập tên có chữ cái, tối đa 32 ký tự và tránh số riêng tư.","Enter a name with letters, up to 32 characters. Avoid private numbers."),color=palette.error)
         else Surface(color=palette.primaryContainer,shape=corners,modifier=Modifier.fillMaxWidth()){

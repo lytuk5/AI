@@ -7,4 +7,6 @@
     <string name="wake_paused">Preparing or paused</string>
     <string name="wake_panel_ready">Say “Hey %1$s” and wait for the voice panel.</string>
     <string name="wake_notification_ready">Say “Hey %1$s” and tap the notification to speak.</string>
+    <string name="wake_response_blocked">To receive an alert when you call, enable the wake response channel in Android notification settings.</string>
+    <string name="wake_response_settings">Open wake notification settings</string>
 </resources>

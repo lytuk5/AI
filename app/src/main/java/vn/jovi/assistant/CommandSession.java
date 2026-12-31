@@ -187,6 +187,13 @@ final class CommandSession {
         return answerPanelTopic(context, panelTopic(dialogue, text, now), feedback);
     }
 
+    // Only fixed local shortcuts selected by touch. Never run a general command.
+    boolean receiveIslandTopic(Context context, String text, Consumer<String> feedback) {
+        if (waiting() || !WakeService.canHearCommand(context)) return false;
+        clear();
+        return answerPanelTopic(context, panelTopic(dialogue, text, SystemClock.elapsedRealtime()), feedback);
+    }
+
     boolean receiveWakeTopic(Context context, String text, Consumer<String> feedback) {
         if (waiting() || !WakeQuery.allowed(text) || !WakeQuery.enabled(context)) return false;
         clear();

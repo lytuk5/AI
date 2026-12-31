@@ -41,6 +41,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private CheckBox screenOff;
     private CheckBox handsFree;
     private TextView wakeStatus;
+    private Button responseSettings;
     private CheckBox reviewVoice;
     private static final String REVIEW_VOICE = "review_main_voice";
     private final Runnable refreshWake = this::updateWakeOptions;
@@ -57,6 +58,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     };
     private boolean enableScreenOffPending;
     private boolean awaitingNotificationSettings;
+    private boolean awaitingWakePacks;
     private VoiceInput voice;
     private boolean systemVoicePending;
     private boolean systemVoiceLaunched;
@@ -76,6 +78,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         enableScreenOffPending = state != null && state.getBoolean("enable_screen_off_pending");
         awaitingNotificationSettings = state != null && state.getBoolean("awaiting_wake_notifications");
+        awaitingWakePacks = state != null && state.getBoolean("awaiting_wake_packs");
         Boolean retainedVoice = (Boolean) getLastCustomNonConfigurationInstance();
         systemVoiceLaunched = retainedVoice != null ? retainedVoice
                 : state != null && state.getBoolean("system_voice_launched");
@@ -98,22 +101,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         wakeStatus.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         wakeStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         wake.addView(wakeStatus);
-        handsFree = checkOption(R.string.wake_toggle);
-        wake.addView(handsFree, new LinearLayout.LayoutParams(-1, -2));
-        handsFree.setOnClickListener(view -> {
-            if (handsFree.isChecked()) {
-                handsFree.setChecked(false);
-                configureWake();
-            } else {
-                enableScreenOffPending = false;
-                setWakeRequested(false);
-                WakeService.setScreenOffEnabled(this, false);
-                stopService(new Intent(this, WakeService.class));
-                TikTokService.dismissWakePanel();
-                updateWakeOptions();
-                notice(R.string.wake_stopped);
+        responseSettings = action(getString(R.string.wake_response_settings));
+        responseSettings.setVisibility(View.GONE);
+        responseSettings.setOnClickListener(view -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, WakeService.RESPONSE_CHANNEL));
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                notice(R.string.wake_response_blocked);
             }
         });
+        wake.addView(responseSettings, new LinearLayout.LayoutParams(-1, -2));
+        handsFree = checkOption(R.string.wake_toggle);
+        wake.addView(handsFree, new LinearLayout.LayoutParams(-1, -2));
+        handsFree.setOnClickListener(view -> changeBackgroundWake(handsFree.isChecked()));
         screenOff = checkOption(R.string.wake_screen_off_toggle);
         wake.addView(screenOff, new LinearLayout.LayoutParams(-1, -2));
         screenOff.setOnClickListener(view -> {
@@ -131,6 +133,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         panel.setOnClickListener(v -> explainAccess());
         wake.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         wake.addView(label(getString(R.string.usage_note)));
+        wake.addView(label(getString(R.string.wake_power_hint)));
+        Button batteryInfo = action(getString(R.string.wake_power_settings));
+        batteryInfo.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null)));
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                notice(R.string.wake_power_hint);
+            }
+        });
+        wake.addView(batteryInfo, new LinearLayout.LayoutParams(-1, -2));
         Button alias = action(getString(R.string.alias_title));
         alias.setOnClickListener(v -> WakeAlias.configure(this));
         wake.addView(alias, new LinearLayout.LayoutParams(-1, -2));
@@ -398,6 +411,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         state.putBoolean("system_voice_launched", systemVoiceLaunched);
         state.putBoolean("enable_screen_off_pending", enableScreenOffPending);
         state.putBoolean("awaiting_wake_notifications", awaitingNotificationSettings);
+        state.putBoolean("awaiting_wake_packs", awaitingWakePacks);
     }
 
     @Override public Object onRetainCustomNonConfigurationInstance() {
@@ -414,7 +428,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         handleShortcut();
         if (!WakeService.ACTION_COMMAND.equals(shortcut) && !systemVoicePending && !conversation.waiting()
                 && !VoiceInput.inUse()) AppAccess.review(this);
-        if (awaitingNotificationSettings) {
+        if (awaitingWakePacks) {
+            awaitingWakePacks = false;
+            // Only resume the explicit opt-in that opened the pack picker.
+            if (WakeService.packsAvailable(this)) configureWake();
+            else {
+                enableScreenOffPending = false;
+                notice(R.string.mini_pack_required);
+            }
+        } else if (awaitingNotificationSettings) {
             awaitingNotificationSettings = false;
             finishScreenOffSetup();
         }
@@ -444,7 +466,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private boolean wakeRequested() {
-        return getSharedPreferences("wake_settings", MODE_PRIVATE).getBoolean("requested", false);
+        return WakeService.requested(this);
     }
 
     void updateWakeOptions() {
@@ -457,14 +479,16 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         String name = WakeAlias.selected(this).isEmpty() ? "Jovi" : AssistantProfile.name(this);
         int status = !requested ? R.string.wake_inactive :
                 !running && !WakeService.packsAvailable(this) ? R.string.mini_pack_required : !allowed ? R.string.wake_needs_access :
-                !running ? R.string.wake_paused : WakeService.missingInput() ? R.string.wake_no_signal :
-                        TikTokService.configured(this)
-                        ? R.string.wake_panel_ready : R.string.wake_notification_ready;
+                WakeService.homeStatus(this);
+        responseSettings.setVisibility(status == R.string.wake_response_blocked ? View.VISIBLE : View.GONE);
         String label = wakeLabel(status, name);
         if (!label.contentEquals(wakeStatus.getText())) wakeStatus.setText(label);
         model.wakeState(name, status);
         main.removeCallbacks(refreshWake);
-        if (accepting && requested) main.postDelayed(refreshWake, running ? 3500 : 1800);
+        if (accepting && requested) {
+            int delay = status == R.string.wake_service_preparing ? 600 : running ? 3500 : 1800;
+            main.postDelayed(refreshWake, delay);
+        }
     }
 
     String wakeLabel(int status, String name) {
@@ -491,9 +515,27 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
     }
 
+    void changeBackgroundWake(boolean enabled) {
+        enableScreenOffPending = false;
+        awaitingWakePacks = false;
+        awaitingNotificationSettings = false;
+        if (enabled) {
+            handsFree.setChecked(wakeRequested());
+            configureWake();
+            return;
+        }
+        setWakeRequested(false);
+        WakeService.setScreenOffEnabled(this, false);
+        stopService(new Intent(this, WakeService.class));
+        WakeBootReceiver.clear(this);
+        TikTokService.dismissWakePanel();
+        updateWakeOptions();
+        notice(R.string.wake_stopped);
+    }
+
     private void configureWake() {
         if (!WakeService.packsAvailable(this)) {
-            enableScreenOffPending = false;
+            awaitingWakePacks = true;
             VoiceImportActivity.open(this, false);
             return;
         }
@@ -661,7 +703,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         if (!granted && (code == 6 || code == 7)) {
             enableScreenOffPending = false;
-            screenOff.setChecked(false);
+            updateWakeOptions();
             notice(code == 7 ? R.string.wake_notification_required : R.string.permission_hint);
         } else if (!granted && results.length > 0 && code == 1) {
             notice(R.string.permission_hint);

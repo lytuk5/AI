@@ -40,7 +40,7 @@ final class AppPolicy {
             "\\b(?:settings|security|securitycenter|installer|packageinstaller|permissioncontroller|launcher[0-9]*|"
                     + "permission controller|devicepolicy|device policy|systemui|system ui|cai dat|bao mat|trinh cai dat)\\b");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
-    private static final Pattern SPACES = Pattern.compile("\\s+");
+    private static final Pattern SPACES = Pattern.compile("[\\s\\p{Z}]+");
 
     static String normalizeLabel(String label) {
         return SPACES.matcher(Normalizer.normalize(label, Normalizer.Form.NFC)
@@ -126,19 +126,38 @@ final class AppPolicy {
         return new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"));
     }
 
+    // A missing grant is actionable only for a launchable, non-financial app.
+    private record LaunchCheck(ApplicationInfo app, int problem) {}
+
+    static int launchProblem(Context context, String packageName) {
+        return checkLaunch(context, packageName, true).problem;
+    }
+
     private static ApplicationInfo approved(Context context, String packageName) {
-        if (packageName == null || packageName.isEmpty()) return null;
+        return checkLaunch(context, packageName, false).app;
+    }
+
+    private static LaunchCheck checkLaunch(Context context, String packageName, boolean explain) {
+        var blocked = new LaunchCheck(null, R.string.app_policy_blocked);
+        if (packageName == null || packageName.isEmpty()) return blocked;
         try {
             PackageManager manager = context.getPackageManager();
             var installed = manager.getPackageInfo(packageName, 0);
             var app = installed.applicationInfo;
             if (app == null || !app.enabled || (app.flags & ApplicationInfo.FLAG_SUSPENDED) != 0
-                    || !AppAccess.allowed(context, installed)) return null;
+                    || installed.firstInstallTime <= 0 || context.getPackageName().equals(packageName)
+                    || "android".equals(packageName)) return blocked;
+            boolean allowed = AppAccess.allowed(context, installed);
+            if (!allowed && !explain) return blocked;
             var icons = manager.queryIntentActivities(new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName), 0);
-            return financial(manager, app, icons) ? null : app;
-        } catch (PackageManager.NameNotFoundException | SecurityException error) {
-            return null;
+            if (financial(manager, app, icons)) return blocked;
+            if (!allowed) return new LaunchCheck(null, R.string.app_launch_permission);
+            return new LaunchCheck(app, 0);
+        } catch (PackageManager.NameNotFoundException missing) {
+            return new LaunchCheck(null, R.string.app_missing);
+        } catch (SecurityException error) {
+            return blocked;
         }
     }
 }

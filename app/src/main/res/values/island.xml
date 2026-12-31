@@ -1,0 +1,21 @@
+<resources>
+    <string name="island_ai" translatable="false">AI</string>
+    <string name="island_hint">How can I help?</string>
+    <string name="island_work">Working…</string>
+    <string name="island_alarm">Set alarm</string>
+    <string name="island_weather">Weather</string>
+    <string name="island_more">Ask more</string>
+    <string name="island_close">Close suggestions</string>
+    <string name="island_hn">Hanoi</string>
+    <string name="island_hcm">HCMC</string>
+    <string name="island_dn">Da Nang</string>
+    <string name="island_forecast">Weather in %1$s today</string>
+    <string name="island_time_query">What time is it</string>
+    <string name="island_date_query">What day is it</string>
+    <string name="island_battery_query">Battery level</string>
+    <string name="island_time">Time</string>
+    <string name="island_date">Date</string>
+    <string name="island_battery">Battery</string>
+    <string name="island_hcm_full">Ho Chi Minh City</string>
+    <string name="island_clock_access">Allow Clock in Jovi’s app access settings to set an alarm.</string>
+</resources>

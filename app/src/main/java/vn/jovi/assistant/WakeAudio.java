@@ -5,11 +5,13 @@ import java.util.Arrays;
 /**
  * Short, local wake segments. Skip idle microphone noise, retain consonants before
  * onset and bring quiet microphones into the acoustic model's amplitude range.
- * Only opted-in captures on unlocked devices can buffer a whole wake segment.
+ * An unlocked name check may retain up to four seconds locally. Only an
+ * opted-in question can retain the longer segment or extract a suffix.
  */
 final class WakeAudio {
     static final int RATE = 16_000;
     static final int MAX_READ = RATE / 10;
+    static final int MIN_ONSET_RMS = 18;
     private static final int FRAME = RATE / 100;
     private static final int LEAD = 30 * FRAME;
     private static final int ONSET = 28 * FRAME;
@@ -19,6 +21,8 @@ final class WakeAudio {
     private static final int MAX_ONSET = 125 * FRAME;
     private final short[] block = new short[LEAD + MAX_ONSET + MAX_READ];
     private final short[] question;
+    private final short[] call;
+    static final int CALL_LIMIT = 4 * RATE;
     private int pending = LEAD + FRAME;
     private int emitted;
     private int quiet;
@@ -35,7 +39,12 @@ final class WakeAudio {
     private boolean started;
 
     WakeAudio(boolean allowQuestion) {
+        this(allowQuestion, false);
+    }
+
+    WakeAudio(boolean allowQuestion, boolean verifyShortCall) {
         question = allowQuestion ? new short[LIMIT] : null;
+        call = allowQuestion ? question : verifyShortCall ? new short[CALL_LIMIT] : null;
     }
 
     // Assess 10 ms at a time, even when AudioRecord returns a partial buffer.
@@ -49,7 +58,7 @@ final class WakeAudio {
             // above that cap would otherwise pin the decoder on indefinitely.
             // Require two seconds of sustained energy before raising the cap.
             double ceiling = sustainedFloor == 0 ? 180 : Math.min(2400, 80 + sustainedFloor * 1.4);
-            double threshold = Math.max(18, Math.min(ceiling, noise * 2.7));
+            double threshold = Math.max(MIN_ONSET_RMS, Math.min(ceiling, noise * 2.7));
             if (rms >= threshold) {
                 if (!started) first = i + 1 - FRAME;
                 started = true;
@@ -111,8 +120,10 @@ final class WakeAudio {
         }
         int size = pending;
         pending = 0;
-        if (question != null && emitted + size <= LIMIT) {
-            System.arraycopy(block, 0, question, emitted, size);
+        if (call != null && emitted + size <= call.length) {
+            System.arraycopy(block, 0, call, emitted, size);
+        } else if (call != null && emitted <= call.length) {
+            Arrays.fill(call, (short) 0);
         }
         emitted += size;
         return size;
@@ -150,6 +161,13 @@ final class WakeAudio {
                 && emitted <= 9 * RATE ? question : null;
     }
 
+    short[] callBuffer() {
+        // The wake-only Vosk endpoint can fire after 550 ms, before the
+        // 720 ms energy endpoint. Require actual trailing silence in both cases.
+        return call != null && quiet >= 42 * FRAME && hasSpeech() && emitted <= CALL_LIMIT
+                && active >= 22 * FRAME ? call : null;
+    }
+
     int verificationSamples() { return emitted; }
 
     short[] questionAfter(double endSeconds) {
@@ -170,7 +188,7 @@ final class WakeAudio {
             sustainedFloor = 0;
         }
         Arrays.fill(block, (short) 0);
-        if (question != null) Arrays.fill(question, 0, Math.min(emitted, LIMIT), (short) 0);
+        if (call != null) Arrays.fill(call, 0, Math.min(emitted, call.length), (short) 0);
         emitted = quiet = active = frameSamples = 0;
         power = 0;
         pending = LEAD + FRAME;

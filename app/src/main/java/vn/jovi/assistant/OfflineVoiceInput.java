@@ -43,6 +43,9 @@ final class OfflineVoiceInput {
     private short[] combined;
     private volatile int previewRevision;
     private int signalFailure;
+    private VoiceInput.Meter meter;
+
+    void setMeter(VoiceInput.Meter sink) { meter = sink; }
 
 
     private void releaseInherited() {
@@ -192,32 +195,24 @@ final class OfflineVoiceInput {
                     text = WakeQuery.decode(context, combined, () ->
                             !cancelled && !stopRequested && WakeQuery.enabled(context));
                 } else {
-                    text = listen(null, null, null, null);
+                    text = listen(null, null, null);
                 }
             } else {
                 var path = SpeechModel.directory(context, pack.cache, pack.asset,
                         pack.folder, () -> !cancelled && !stopRequested);
                 if (!cancelled && !stopRequested) {
-                    WakeAlias fallback = trial == null ? null : trial.separateDefault();
                     try (Model model = new Model(path.getAbsolutePath());
-                         Recognizer defaults = fallback == null ? null : new Recognizer(model, SAMPLE_RATE, fallback.grammar());
-                         Recognizer recognizer = trial == null ? new Recognizer(model, SAMPLE_RATE)
-                                 : new Recognizer(model, SAMPLE_RATE, trial.grammar());
+                         Recognizer recognizer = trial == null ? new Recognizer(model, SAMPLE_RATE) : null;
                          Recognizer hints = review == null || android.os.Process.is64Bit() ? null
                                  : new Recognizer(model, SAMPLE_RATE, Grammar.REVIEW)) {
-                        if (trial != null || appCommands || followUp) recognizer.setWords(true);
+                        if (trial == null && (appCommands || followUp)) recognizer.setWords(true);
                         if (hints != null) hints.setWords(true);
-                        if (appCommands || dictating || followUp) {
+                        if (trial == null && (appCommands || dictating || followUp)) {
                             // The Vietnamese pack can end an utterance after just 0.5 s.
                             // Allow a pause between a verb and its object or time.
                             recognizer.setEndpointerDelays(12f, CommandPause.read(context) / 1000f, 20f);
                         }
-                        if (trial != null) recognizer.setEndpointerDelays(5f, 0.55f, 12f);
-                        if (defaults != null) {
-                            defaults.setWords(true);
-                            defaults.setEndpointerDelays(5f, 0.55f, 12f);
-                        }
-                        text = listen(recognizer, hints, defaults, fallback);
+                        text = listen(recognizer, hints, model);
                     }
                 }
             }
@@ -252,7 +247,7 @@ final class OfflineVoiceInput {
 
     @SuppressLint("MissingPermission") // captureAllowed also checks permission on every startup attempt.
     private String listen(Recognizer recognizer, Recognizer hints,
-                          Recognizer defaults, WakeAlias fallback) throws Exception {
+                          Model model) throws Exception {
         if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
         int bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
@@ -263,14 +258,20 @@ final class OfflineVoiceInput {
         short[] samples = new short[1600];
         VoiceRecorder handoff = inherited;
         inherited = null;
-        VoiceRecorder mic = CommandMic.open(handoff, trial == null && !appCommands,
+        VoiceRecorder mic = CommandMic.open(handoff, trial != null || !appCommands,
                 Math.max(bufferSize, SAMPLE_RATE * 4), VoiceRecorder.Devices::acquire, this::captureAllowed);
         if (mic == null) return "";
         long startedAt = SystemClock.elapsedRealtime();
         long lastVoice = 0;
         // Optional VAD may extend the pause for a soft correction. A prediction alone
         // never creates a command. Release its native state even on privacy changes.
-        try (SileroGuard guard = speech != null ? SileroGuard.open(context) : null) {
+        try (SileroGuard guard = speech != null ? SileroGuard.open(context) : null;
+             WakeVoiceGate gate = trial == null ? null : new WakeVoiceGate(SileroGuard.open(context));
+             WakeDetector detector = trial == null ? null : new WakeDetector(model, trial, false,
+                     () -> WakeService.mediaActive(context),
+                     pack != VoicePack.VI || !android.os.Process.is64Bit() ? null :
+                         (pcm, length) -> CommandDecoders.verifyCall(context, pcm, length, trial,
+                             () -> captureAllowed() && !WakeService.mediaActive(context)))) {
             if (cancelled || stopRequested || !WakeService.canHearCommand(context)) return "";
             if (BuildConfig.DEBUG && mic == handoff) Log.d("JoviVoice", "Continuing wake recorder");
             handler.post(() -> { if (!cancelled && !stopRequested && WakeService.canHearCommand(context)) ready.run(); });
@@ -296,31 +297,43 @@ final class OfflineVoiceInput {
                 }
                 int count = mic.read(samples, 0, samples.length, AudioRecord.READ_NON_BLOCKING);
                 if (count < 0) {
-                    if (speech != null) signalFailure = R.string.mic_interrupted;
+                    if (speech != null || trial != null) signalFailure = R.string.mic_interrupted;
                     throw new IllegalStateException("AudioRecord read: " + count);
                 }
                 if (count == 0) {
                     if (InputContinuity.stalled(lastRead, SystemClock.elapsedRealtime())) {
-                        if (speech != null) signalFailure = R.string.mic_interrupted;
+                        if (speech != null || trial != null) signalFailure = R.string.mic_interrupted;
                         throw new IllegalStateException("Microphone stalled");
                     }
                     Thread.sleep(speech != null ? speech.nextReadDelayMs() : 20);
                     continue;
                 }
                 lastRead = SystemClock.elapsedRealtime();
+                if (trial != null || speech != null) input.observe(samples, count);
                 if (segments == null) {
                     long energy = 0;
                     for (int i = 0; i < count; i++) energy += samples[i] * samples[i];
-                    HomeUi.meter((float) Math.sqrt(energy / (double) count) / 4000f);
+                    float level = (float) Math.sqrt(energy / (double) count) / 4000f;
+                    HomeUi.meter(level);
+                    if (meter != null) meter.level(level);
                 } else {
                     segmentSamples += count;
+                }
+                if (detector != null) {
+                    // The tester owns this mic. It cannot dispatch a command or
+                    // retain a suffix even when the background option is on.
+                    gate.process(samples, count);
+                    MicHandoff match = detector.accept(samples, count, mic);
+                    if (match == null) continue;
+                    match.decline();
+                    if (mic.silenced()) throw new CommandMic.Silenced();
+                    return captureAllowed() ? detector.matchedPhrase() : "";
                 }
                 // The restricted decoder can endpoint earlier. Finalize it only at the
                 // unrestricted endpoint, so an early app name cannot replace a longer request.
                 if (speech != null) {
                     // The two decoders may each take seconds on a slow phone. Keep
                     // reading the microphone until the whole turn has been captured.
-                    input.observe(samples, count);
                     int previous = speech.revision();
                     speech.append(samples, count);
                     speech.extendVoice(guard.append(samples, count));
@@ -379,10 +392,6 @@ final class OfflineVoiceInput {
                 } else if (hints != null) {
                     hints.acceptWaveForm(samples, count);
                 }
-                if (defaults != null && defaults.acceptWaveForm(samples, count)) {
-                    JSONObject result = new JSONObject(defaults.getResult());
-                    if (fallback.detected(result)) return result.optString("text");
-                }
                 boolean endpoint = speech == null && recognizer.acceptWaveForm(samples, count);
                 // Bound the decoder even if speech never pauses. A reset starts a fresh utterance.
                 if (endpoint || speech != null || segmentSamples >= 30 * SAMPLE_RATE) {
@@ -393,10 +402,6 @@ final class OfflineVoiceInput {
                         segmentSamples = 0;
                         preview = "";
                         publishSegment(text);
-                        continue;
-                    }
-                    if (trial != null) {
-                        if (trial.detected(segment)) return text;
                         continue;
                     }
                     if (!text.isEmpty()) {
@@ -444,7 +449,7 @@ final class OfflineVoiceInput {
             }
             // A hard time limit is not evidence that the user finished the command.
             // Do not execute a truncated prefix, e.g. before a correction or negation.
-            if (speech != null && input.emptyStream()) signalFailure = R.string.mic_empty;
+            if ((speech != null || trial != null) && input.emptyStream()) signalFailure = R.string.mic_empty;
             if (cancelled || trial != null || appCommands || dictating || followUp) return "";
             // Release audio capture before the potentially expensive last decode.
             if (mic.silenced()) throw new CommandMic.Silenced();

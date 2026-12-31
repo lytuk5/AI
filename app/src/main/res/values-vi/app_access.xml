@@ -8,4 +8,8 @@
     <string name="app_access_waiting">Chờ duyệt · %1$s</string>
     <string name="app_access_choose">Chọn ứng dụng Jovi được mở. Quyền đọc và điều khiển cần được cấp riêng.</string>
     <string name="app_access_save">Lưu</string>
+    <string name="app_launch_permission">Jovi chưa được phép mở ứng dụng này. Trong Jovi, vào “Quyền truy cập ứng dụng”, chọn ứng dụng rồi nhấn Lưu.</string>
+    <string name="app_launch_failed">Đã tìm thấy ứng dụng nhưng Android không mở được. Hãy thử mở từ màn hình chính.</string>
+    <string name="app_lookup_missing">Chưa tìm thấy ứng dụng. Hãy thử tên dưới biểu tượng hoặc đặt “Biệt danh ứng dụng” trong Jovi.</string>
+    <string name="app_no_approved">Chưa có ứng dụng nào được phép mở. Hãy kiểm tra “Quyền truy cập ứng dụng” trong Jovi.</string>
 </resources>

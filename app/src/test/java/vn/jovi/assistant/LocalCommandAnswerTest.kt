@@ -18,6 +18,18 @@ class LocalCommandAnswerTest {
         assertNull(local.resolve("Thành phố đó thuộc miền nào?", true, 56))
     }
 
+    @Test fun currentTimeIsNotAConversionOfSevenHours() {
+        val local = LocalCommandAnswer()
+        for (input in listOf("bây giờ là mấy giờ", "Bây giờ mấy giờ?", "bay gio la may gio",
+                "Cho tôi biết bây giờ là mấy giờ rồi?")) {
+            assertNotNull(local.resolve("3 + 4", true, 1))
+            assertNull(input, local.resolve(input, true, 2))
+            assertEquals(input, QuestionRoute.TIME, QuestionRoute.classify(input))
+            assertNull(local.resolve("Giải thích cách tính", true, 3))
+        }
+        assertNotNull(local.resolve("bảy giờ bằng bao nhiêu phút", true, 4))
+    }
+
     @Test fun neverDispatchCommandsOrReusePrivateText() {
         val local = LocalCommandAnswer()
         for (t in listOf("Mở YouTube", "Gọi mẹ", "Nhắn An là 7 + 8", "Đừng mở Facebook",

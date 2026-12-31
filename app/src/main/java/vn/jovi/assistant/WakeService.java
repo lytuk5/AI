@@ -22,7 +22,7 @@ public final class WakeService extends Service {
     private static final int ID = 18;
     static final String ACTION_COMMAND = "vn.jovi.assistant.WAKE_COMMAND";
     private static final String EXTRA_TOKEN = "wake_request_token";
-    private static final String RESPONSE_CHANNEL = "jovi_wake_response";
+    static final String RESPONSE_CHANNEL = "jovi_wake_response";
     private static final int RESPONSE_ID = 20;
     private final WakeRequest request = new WakeRequest();
     private static final int SAMPLE_RATE = WakeAudio.RATE;
@@ -91,7 +91,7 @@ public final class WakeService extends Service {
                 commandGeneration++;
                 clearResponse();
                 captureBoundary++;
-            } else if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && WakeQuery.requested(context)) {
+            } else if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
                 captureBoundary++;
             }
             if (!authorized()) stopListening();
@@ -138,10 +138,25 @@ public final class WakeService extends Service {
         return service != null && service.running;
     }
 
-    static boolean missingInput() {
+    // Starting the service does not mean that the wake recorder has started.
+    static int homeStatus(Context context) {
         WakeService service = current;
-        return service != null && service.running && commandSessions == 0
-                && (service.privacyBlocked() || service.input.interrupted());
+        if (service == null || !service.running) return R.string.wake_paused;
+        int status = service.notificationStatus();
+        if (status != R.string.wake_waiting && status != R.string.wake_screen_off_notification) return status;
+        boolean ready = capturing.get() && service.pausedUntil <= SystemClock.elapsedRealtime();
+        boolean panel = TikTokService.wakePanelConnected(context);
+        // The response channel does not exist until the first wake.
+        NotificationChannel response = context.getSystemService(NotificationManager.class)
+                .getNotificationChannel(RESPONSE_CHANNEL);
+        return readyStatus(ready, panel, response != null
+                && response.getImportance() == NotificationManager.IMPORTANCE_NONE);
+    }
+
+    static int readyStatus(boolean ready, boolean panel, boolean blocked) {
+        if (!ready) return R.string.wake_service_preparing;
+        if (panel) return R.string.wake_panel_ready;
+        return blocked ? R.string.wake_response_blocked : R.string.wake_notification_ready;
     }
 
     private static SharedPreferences settings(Context context) {
@@ -243,8 +258,10 @@ public final class WakeService extends Service {
             stopListening();
             return;
         }
+        if (running) input = BackgroundWake.Input.PREPARING;
         activeAlias = next;
         clearResponse();
+        if (running) scheduleNotification();
         signalListener();
     }
 
@@ -669,10 +686,12 @@ public final class WakeService extends Service {
         }
     }
 
-    private boolean mediaActive() {
+    private boolean mediaActive() { return mediaActive(this); }
+
+    static boolean mediaActive(Context context) {
         // Playback is a risk signal only. No app, track or speaker identification.
         try {
-            return getSystemService(AudioManager.class).isMusicActive();
+            return context.getSystemService(AudioManager.class).isMusicActive();
         } catch (SecurityException | IllegalStateException unavailable) {
             return true;
         }
@@ -684,7 +703,7 @@ public final class WakeService extends Service {
         int retryDelay = BackgroundWake.FIRST_RETRY_MS;
         int bufferBytes = 0;
         Thread owner = Thread.currentThread();
-        var stream = new WakeStream(SAMPLE_RATE);
+        var stream = new WakeStream(SAMPLE_RATE, true);
         while (listening() && alias == activeAlias) {
             awaitListening();
             if (!listening() || alias != activeAlias) return;
@@ -706,7 +725,9 @@ public final class WakeService extends Service {
                 // Up to two seconds of scheduling slack. Each read is at most 100 ms.
                 bufferBytes = Math.max(size, 2 * SAMPLE_RATE * Short.BYTES);
             }
-            boolean questions = alias.pack() == VoicePack.VI && WakeQuery.enabled(this);
+            boolean verifyCall = alias.pack() == VoicePack.VI && android.os.Process.is64Bit()
+                    && canHearCommand(this);
+            boolean questions = verifyCall && WakeQuery.enabled(this);
             boolean retryCapture;
             boolean streamRetry = false;
             VoiceRecorder mic = null;
@@ -714,7 +735,13 @@ public final class WakeService extends Service {
                 Thread.sleep(100);
                 continue;
             }
-            try (var detector = new WakeDetector(model, alias, questions, this::mediaActive)) {
+            try (var gate = new WakeVoiceGate(SileroGuard.open(this));
+                 var detector = new WakeDetector(model, alias, questions, this::mediaActive,
+                    !verifyCall ? null : (pcm, length) -> CommandDecoders.verifyCall(this, pcm, length, alias,
+                            () -> running && current == this && listener == owner && alias == activeAlias
+                                    && commandGeneration == generation && captureBoundary == boundary
+                                    && !privacyBlocked() && canHearCommand(this)
+                                    && authorized() && !mediaActive()))) {
                 if (!stillCapturing(alias, generation, boundary)
                         || (!listenWithScreenOff && !canHearCommand(this))) continue;
                 // A device may temporarily reject one source during a call or
@@ -722,7 +749,7 @@ public final class WakeService extends Service {
                 try {
                     mic = VoiceRecorder.Devices.acquire(stream.useSpeechSource(), bufferBytes);
                     if (!stillCapturing(alias, generation, boundary)
-                            || ((!listenWithScreenOff || questions) && !canHearCommand(this))) continue;
+                            || ((!listenWithScreenOff || verifyCall) && !canHearCommand(this))) continue;
                     retryCapture = !startCapture(mic);
                 } catch (IllegalStateException | IllegalArgumentException unavailable) {
                     retryCapture = true;
@@ -736,8 +763,8 @@ public final class WakeService extends Service {
                 long lastRead = SystemClock.elapsedRealtime();
                 long lastSilenceCheck = -1;
                 boolean silenced = false;
-                boolean checkUnlock = !questions && listenWithScreenOff && alias.pack() == VoicePack.VI
-                        && WakeQuery.requested(this);
+                boolean checkUnlock = !verifyCall && listenWithScreenOff && alias.pack() == VoicePack.VI
+                        && android.os.Process.is64Bit();
                 while (!retryCapture && stillCapturing(alias, generation, boundary)) {
                     int count;
                     try {
@@ -760,12 +787,12 @@ public final class WakeService extends Service {
                     // Empty reads do not need keyguard IPC. Verify every actual
                     // packet before feeding even one sample to a wake decoder.
                     if (!stillCapturing(alias, generation, boundary)
-                            || ((!listenWithScreenOff || questions) && !canHearCommand(this))) break;
+                            || ((!listenWithScreenOff || verifyCall) && !canHearCommand(this))) break;
                     lastRead = now;
                     if (lastSilenceCheck < 0 || lastRead - lastSilenceCheck
                             >= BackgroundWake.silenceCheckDelay(detector.inPhrase(), silenced)) {
                         // Do not repurpose samples queued while the phone was locked.
-                        if (checkUnlock && WakeQuery.enabled(this)) break;
+                        if (checkUnlock && canHearCommand(this)) break;
                         boolean clientSilenced;
                         try {
                             clientSilenced = mic.silenced();
@@ -776,7 +803,10 @@ public final class WakeService extends Service {
                             break;
                         }
                         if (clientSilenced != silenced) {
+                            // A fresh recorder discards delayed speech and native VAD state.
+                            if (silenced) break;
                             detector.reset();
+                            gate.close();
                             stream.newCapture();
                         }
                         silenced = clientSilenced;
@@ -792,6 +822,7 @@ public final class WakeService extends Service {
                     }
                     if (silenced || frame == WakeStream.Frame.SILENT) continue;
                     if (!stream.missingInput()) retryDelay = BackgroundWake.FIRST_RETRY_MS;
+                    gate.process(audio, count);
                     MicHandoff handoff = detector.accept(audio, count, mic);
                     if (handoff == null) continue;
                     // Another recorder can take the microphone while the last
@@ -848,6 +879,9 @@ public final class WakeService extends Service {
                     updateInputStatus(BackgroundWake.Input.RETRYING);
                     retryCapture = true;
                 } finally {
+                    if (input == BackgroundWake.Input.LISTENING) {
+                        updateInputStatus(BackgroundWake.Input.PREPARING);
+                    }
                     capturing.set(false);
                 }
             }

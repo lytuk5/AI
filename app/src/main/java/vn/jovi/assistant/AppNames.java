@@ -13,13 +13,17 @@ final class AppNames {
             "\\b(?:roi|va|hoac|hay|then|and|gui|nhan tin|goi|call|send|text|tim|search|play|phat|dont|not|dung|khong|huy|cancel|nhac|music|otp|password|mat khau)\\b");
 
     static String polite(String phrase) {
-        String raw = CommandParser.command(phrase);
+        // Drop the Vietnamese courtesy particle only with its accent. "Camera A" is a valid title.
+        String raw = CommandParser.command(phrase).replaceFirst(",? ạ$", "");
         String folded = CommandParser.foldAccents(raw);
         if (raw.length() != folded.length() || raw.length() > 160) return phrase;
         var m = REQUEST.matcher(folded);
-        if (!m.matches() || !safe(m.group(2))) return phrase;
+        if (!m.matches()) return phrase;
+        String verb = raw.substring(m.start(1), m.end(1));
+        if (!verb.matches("mở|mo|vào|vao|bật|bat|open|launch|start")) return phrase;
         String label = raw.substring(m.start(2), m.end(2));
-        if (m.group(1).equals("bat") && alias(label).isEmpty()) return phrase;
+        // CH Play and YouTube Music contain words normally reserved for media commands.
+        if ((!safe(label) || m.group(1).equals("bat")) && launcherAlias(label).isEmpty()) return phrase;
         String candidate = "open " + label;
         if (DeviceInput.parse("mở " + label) != null || !CommandSession.simpleLaunch(candidate)) return phrase;
         if (AppCommands.opensApp(phrase) && raw.endsWith(" " + label)
@@ -52,6 +56,30 @@ final class AppNames {
         };
     }
 
+    // Foreground app lookup only. Keep the wake and multi-step allowlists separate.
+    static String launcherAlias(String label) {
+        String known = alias(label);
+        if (!known.isEmpty()) return known;
+        return switch (AppPolicy.foldLabel(label).replace(" ", "")) {
+            case "chrome", "googlechrome", "crom", "gugocrom" -> "Chrome";
+            case "gmail", "gmeo", "gimail", "gimeil" -> "Gmail";
+            case "chplay", "cuahangplay", "googleplay", "googleplaystore", "playstore" -> "Google Play Store";
+            case "google", "gugo", "gugol" -> "Google";
+            case "maps", "bandogoogle" -> "Google Maps";
+            case "youtubemusic", "ytmusic" -> "YouTube Music";
+            case "netflix" -> "Netflix";
+            case "grab" -> "Grab";
+            case "lazada" -> "Lazada";
+            case "viber" -> "Viber";
+            case "capcut" -> "CapCut";
+            case "zoom", "zoomworkplace" -> "Zoom Workplace";
+            case "msteams", "microsoftteams" -> "Microsoft Teams";
+            case "googlemeet", "meet" -> "Google Meet";
+            case "googledrive", "drive" -> "Google Drive";
+            default -> "";
+        };
+    }
+
     static String official(String canonical) {
         return switch (canonical) {
             case "Facebook" -> "com.facebook.katana";
@@ -67,6 +95,20 @@ final class AppNames {
             case "Google Maps" -> "com.google.android.apps.maps";
             case "ChatGPT" -> "com.openai.chatgpt";
             case "Telegram" -> "org.telegram.messenger";
+            case "Chrome" -> "com.android.chrome";
+            case "Gmail" -> "com.google.android.gm";
+            case "Google Play Store" -> "com.android.vending";
+            case "Google" -> "com.google.android.googlequicksearchbox";
+            case "YouTube Music" -> "com.google.android.apps.youtube.music";
+            case "Netflix" -> "com.netflix.mediaclient";
+            case "Grab" -> "com.grabtaxi.passenger";
+            case "Lazada" -> "com.lazada.android";
+            case "Viber" -> "com.viber.voip";
+            case "CapCut" -> "com.lemon.lvoverseas";
+            case "Zoom Workplace" -> "us.zoom.videomeetings";
+            case "Microsoft Teams" -> "com.microsoft.teams";
+            case "Google Meet" -> "com.google.android.apps.tachyon";
+            case "Google Drive" -> "com.google.android.apps.docs";
             default -> "";
         };
     }

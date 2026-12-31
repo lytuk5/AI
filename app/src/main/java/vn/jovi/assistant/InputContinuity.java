@@ -14,12 +14,7 @@ final class InputContinuity {
     void observe(short[] samples, int count) {
         if (signal) return;
         length += count;
-        for (int i = 0; i < count; i++) {
-            if (samples[i] < -2 || samples[i] > 2) {
-                signal = true;
-                break;
-            }
-        }
+        signal = !MicSignal.noiseOnly(samples, count);
     }
 
     boolean emptyStream() { return !signal && length >= 2 * VietnameseSpeech.RATE; }

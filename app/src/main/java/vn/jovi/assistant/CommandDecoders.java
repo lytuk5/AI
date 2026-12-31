@@ -78,6 +78,46 @@ final class CommandDecoders {
         }
     }
 
+    // Only the short, unlocked local wake segment can reach this worker.
+    // Do not run command parsing, corrections, a provider or any actions here.
+    static String verifyCall(Context context, short[] audio, int length, WakeAlias alias,
+                              BooleanSupplier active) throws InterruptedException {
+        if (!active.getAsBoolean() || length < RATE || length > WakeAudio.CALL_LIMIT || length > audio.length)
+            return "";
+        var app = context.getApplicationContext();
+        float[] input = new float[length];
+        for (int i = 0; i < length; i++) input[i] = audio[i] / 32768f;
+        long until = SystemClock.elapsedRealtime() + 1400;
+        Future<String> decision = PRIMARY.submit(() -> {
+            try {
+                if (!active.getAsBoolean() || SystemClock.elapsedRealtime() >= until) return "";
+                loadPrimary(app);
+                if (primary == null || !active.getAsBoolean() || SystemClock.elapsedRealtime() >= until)
+                    return "";
+                var stream = primary.createStream();
+                try {
+                    stream.acceptWaveform(input, RATE);
+                    primary.decode(stream);
+                    if (!active.getAsBoolean()) return "";
+                    String result = WakeQuery.normalize(primary.getResult(stream).getText());
+                    return alias.completeCall(result) ? result : "";
+                } finally {
+                    stream.release();
+                }
+            } catch (LinkageError | RuntimeException ignored) {
+                return "";
+            } finally {
+                Arrays.fill(input, 0f);
+            }
+        }, CommandDecoders::dropPrimary);
+        try {
+            String result = decision.get(1400, TimeUnit.MILLISECONDS);
+            return active.getAsBoolean() ? result : "";
+        } catch (TimeoutException | ExecutionException ignored) {
+            return "";
+        }
+    }
+
     private static void loadCheck(Context app) throws Exception {
         if (secondary != null) return;
         var pack = VoicePack.VI;

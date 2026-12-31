@@ -1,0 +1,20 @@
+<resources>
+    <string name="island_hint">Bạn muốn mình giúp gì?</string>
+    <string name="island_work">Đang xử lý…</string>
+    <string name="island_alarm">Đặt báo thức</string>
+    <string name="island_weather">Thời tiết</string>
+    <string name="island_more">Hỏi thêm</string>
+    <string name="island_close">Đóng gợi ý</string>
+    <string name="island_hn">Hà Nội</string>
+    <string name="island_hcm">TP.HCM</string>
+    <string name="island_dn">Đà Nẵng</string>
+    <string name="island_forecast">Thời tiết hôm nay ở %1$s</string>
+    <string name="island_time_query">Mấy giờ rồi</string>
+    <string name="island_date_query">Hôm nay là thứ mấy</string>
+    <string name="island_battery_query">Pin còn bao nhiêu</string>
+    <string name="island_time">Giờ</string>
+    <string name="island_date">Ngày</string>
+    <string name="island_battery">Pin</string>
+    <string name="island_hcm_full">Hồ Chí Minh</string>
+    <string name="island_clock_access">Hãy cho phép Đồng hồ trong Quyền truy cập ứng dụng của Jovi để đặt báo thức.</string>
+</resources>

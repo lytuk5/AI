@@ -26,6 +26,11 @@ final class WakeStream {
     boolean useSpeechSource() { return speechSource; }
 
     WakeStream(int sampleRate) {
+        this(sampleRate, false);
+    }
+
+    WakeStream(int sampleRate, boolean preferSpeech) {
+        speechSource = preferSpeech;
         rate = sampleRate;
         history = new short[rate * 512 / 1000];
         zeroLimit = 4 * rate;
@@ -86,7 +91,10 @@ final class WakeStream {
         for (int i = 0; i < count; i++) {
             peak = Math.max(peak, Math.abs((int) audio[i]));
         }
-        if (peak > 2 && !silencedBySystem) {
+        // A working noise gate can emit the same very quiet comfort noise
+        // indefinitely. Reopening on it loses the start of a real wake word.
+        // Exact zeros, disconnected dither and system mute have separate checks.
+        if (peak >= WakeAudio.MIN_ONSET_RMS && !silencedBySystem) {
             if (frozen(audio, count)) {
                 failedCapture();
                 return Frame.RETRY;
@@ -94,9 +102,10 @@ final class WakeStream {
         } else if (filled > 0) {
             clearHistory();
         }
-        // Some drivers emit dither (+/-2) on a disconnected route. Never
+        // A disconnected route may still deliver dither with short spikes. Never
         // use this estimate to discard samples, even at the quietest levels.
-        if (silencedBySystem || peak <= 2) {
+        boolean noiseOnly = MicSignal.noiseOnly(audio, count);
+        if (silencedBySystem || noiseOnly) {
             noSignalSamples = Math.min(2 * zeroLimit, noSignalSamples + count);
             if (noSignalSamples >= zeroLimit) noSignal = true;
         } else {
@@ -105,7 +114,7 @@ final class WakeStream {
         }
         // Only retry sustained dither. Occasional quiet samples between gaps
         // must keep an otherwise healthy recorder open.
-        ditherSamples = peak > 0 && peak <= 2 && !silencedBySystem
+        ditherSamples = peak > 0 && noiseOnly && !silencedBySystem
                 ? Math.min(2 * zeroLimit, ditherSamples + count) : 0;
         if (peak != 0) {
             heardAudio = true;

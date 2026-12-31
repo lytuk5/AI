@@ -22,6 +22,9 @@ internal class LocalCommandAnswer {
         val text = input.trim()
         val q = CommandParser.command(text)
         if (q.isBlank() || CommandParser.isCancel(q) || CommandSession.negated(q)) return null
+        // Accent folding makes “bây giờ” (now) look like “bảy giờ” (seven hours).
+        // Leave clock questions to the device clock, even after a calculation.
+        if (vi && QuestionRoute.classify(text) == QuestionRoute.TIME) return null
         val calculation = QuickAnswer.resolve(text, vi) ?: if (vi) QuantityConversion.solve(text) else null
         if (calculation != null) {
             previous = AiExchange(text, calculation, useAsContext = false, skipForContext = true)

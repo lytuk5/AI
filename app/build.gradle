@@ -53,8 +53,8 @@ android {
         applicationId 'vn.jovi.assistant'
         minSdk 29
         targetSdk 36
-        versionCode 57
-        versionName '4.2.0-beta'
+        versionCode 58
+        versionName '4.2.1-beta'
         buildConfigField 'boolean', 'MINI', miniBuild.toString()
         buildConfigField 'boolean', 'LITE', liteBuild.toString()
         if (onlyArm) {

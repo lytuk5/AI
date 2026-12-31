@@ -31,6 +31,12 @@ final class VoiceInput {
     private SpeechRecognizer recognizer;
     private boolean needsProviderConsent;
     private OfflineVoiceInput offline;
+    private Meter meter;
+
+    interface Meter { void level(float value); }
+
+    // Optional scalar-only display sink. The offline recorder calls it on its own thread.
+    void setMeter(Meter sink) { meter = sink; }
 
     VoiceInput(Context context) {
         this(context, context instanceof MainActivity);
@@ -180,8 +186,9 @@ final class VoiceInput {
                 }
             }
             @Override public void onRmsChanged(float rms) {
-                if (context instanceof MainActivity && recognizer == session && !turn.ended && Float.isFinite(rms)) {
-                    HomeUi.meter((rms + 2f) / 12f);
+                if (recognizer == session && !turn.ended && Float.isFinite(rms)) {
+                    if (context instanceof MainActivity) HomeUi.meter((rms + 2f) / 12f);
+                    if (meter != null) meter.level((rms + 2f) / 12f);
                 }
             }
             @Override public void onBufferReceived(byte[] buffer) {}
@@ -344,6 +351,7 @@ final class VoiceInput {
             close();
             error.accept(message);
         });
+        offline.setMeter(meter);
         if (!appCommands) {
             offline.startFollowUp();
             return;
